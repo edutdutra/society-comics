@@ -1,0 +1,6 @@
+allowBuilds:
+  '@parcel/watcher': false
+  '@swc/core': false
+  mongodb-memory-server: true
+  sharp: false
+  unrs-resolver: false
