@@ -14,7 +14,7 @@ App pessoal (que vai abrir para amigos e talvez para o público) para organizar 
 - `src/components/`: componentes React compartilhados entre páginas.
 - `src/i18n/`: configuração do `next-intl` e `messages/pt-BR.json`. Todo texto de interface vem daqui.
 - `src/lib/`: utilitários genéricos sem regra de negócio.
-- `src/server/`: todo o back. `api/` é o app Hono, criado por `createApi(deps)` para injetar dependências nos testes; `db/` é a conexão com o Mongo; `env.ts` valida variáveis de ambiente; `testing/` tem os helpers de teste.
+- `src/server/`: todo o back. `api/` é o app Hono, criado por `createApi(deps)` para injetar dependências nos testes; `db/` é a conexão com o Mongo (e o Mongo em memória para testes, `test-db.ts`); `env.ts` valida variáveis de ambiente.
 - `e2e/`: testes Playwright.
 
 Fronteiras (o Biome as verifica):
@@ -32,7 +32,7 @@ Cada funcionalidade segue: `/prd` → `/spec` (só quando há complexidade técn
 ## Testes
 
 - Testes existem para **regras de negócio** (ex.: interpretar o "conteúdo original" da Panini em Issues, uma Correction sobreviver à reimportação). Infraestrutura (conexão com o banco, logs, health check, ponte do Hono) não tem teste.
-- O seam de cada regra (rota Hono via `api.request()` ou função do server) é decidido na spec. Quando a regra envolve o banco, use o Mongo em memória de `src/server/testing/mongo.ts`. Arquivos `*.test.ts` ficam ao lado do código testado.
+- O seam de cada regra (rota Hono via `api.request()` ou função do server) é decidido na spec. Quando a regra envolve o banco, use o Mongo em memória de `src/server/db/test-db.ts`. Arquivos `*.test.ts` ficam ao lado do código testado.
 - Front: só Playwright em `e2e/`; sem testes de componente.
 - Antes de declarar qualquer trabalho pronto: `pnpm check` verde, e `pnpm test:e2e` quando tocar em páginas.
 
