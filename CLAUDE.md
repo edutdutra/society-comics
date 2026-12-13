@@ -25,6 +25,14 @@ Fronteiras (o Biome as verifica):
 
 `cacheComponents` está ligado: um Server Component que lê o banco precisa de `<Suspense>` ou `'use cache'`. Consulte a doc do Next em `node_modules/next/dist/docs/` (ver AGENTS.md).
 
+## Erros
+
+- Erro esperado é uma subclasse de `AppError` (`src/server/errors.ts`) com um `ErrorCode` e uma mensagem em inglês para quem desenvolve: `throw new NotFoundError("publication_not_found", "Publication 123 not found", { context: { publicationId } })`. Embrulhe falhas de terceiros passando o erro original em `cause`.
+- Dados de fora (requisição, importador) passam por `validate(schema, input)`, que lança `ValidationError` com os campos inválidos.
+- O handler central (`src/server/api/error-handler.ts`) responde `{ error: { code, message, fields?, requestId? } }` com o status do erro e loga com o `requestId`. Erro que não é `AppError` vira `500 internal_error`, sem detalhes na resposta. Rotas não capturam erro só para responder: deixam subir.
+- Código novo em `ErrorCode` exige tradução em `Errors` no `pt-BR.json`; o typecheck falha se faltar. O front mostra a tradução do `code`, nunca a `message`.
+- Páginas: `app/error.tsx` (erro inesperado, com `retry`) e `app/not-found.tsx` (via `notFound()`).
+
 ## Fluxo de trabalho
 
 Cada funcionalidade segue: `/prd` → `/spec` (só quando há complexidade técnica real) → `/issues` → `/implement`. Ordem das funcionalidades em [docs/ROADMAP.md](docs/ROADMAP.md).

@@ -6,5 +6,22 @@
   "Home": {
     "title": "Society Comics",
     "tagline": "Seus quadrinhos, organizados."
+  },
+  "ErrorPage": {
+    "title": "Algo deu errado",
+    "description": "Não conseguimos carregar esta página.",
+    "retry": "Tentar de novo",
+    "reference": "Código para referência: {digest}"
+  },
+  "NotFoundPage": {
+    "title": "Página não encontrada",
+    "description": "O endereço que você tentou acessar não existe.",
+    "backHome": "Voltar ao início"
+  },
+  "Errors": {
+    "validation_failed": "Alguns dados estão inválidos.",
+    "route_not_found": "Endereço não encontrado.",
+    "internal_error": "Algo deu errado do nosso lado.",
+    "database_unavailable": "Não foi possível acessar o banco de dados agora. Tente de novo em instantes."
   }
 }

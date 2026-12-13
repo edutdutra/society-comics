@@ -1,9 +1,6 @@
 import { type Db, MongoClient } from "mongodb";
-import {
-  describeMongoTarget,
-  explainMongoError,
-} from "@/server/db/diagnostics";
 import { getEnv } from "@/server/env";
+import { ServiceUnavailableError } from "@/server/errors";
 import { createLogger } from "@/server/log";
 
 const log = createLogger("mongo");
@@ -16,7 +13,9 @@ const globalForMongo = globalThis as unknown as {
 
 async function connect(): Promise<MongoClient> {
   const { MONGODB_URI, MONGODB_DB } = getEnv();
-  const target = `${describeMongoTarget(MONGODB_URI)}/${MONGODB_DB}`;
+  // só o host, nunca usuário e senha
+  const host = MONGODB_URI.match(/^[^:]+:\/\/(?:[^@/]*@)?([^/?]+)/)?.[1] ?? "?";
+  const target = `${host}/${MONGODB_DB}`;
   const startedAt = Date.now();
   log.info(`conectando em ${target}...`);
 
@@ -27,12 +26,28 @@ async function connect(): Promise<MongoClient> {
     }).connect();
     log.info(`conectado em ${target} (${Date.now() - startedAt}ms)`);
     return client;
-  } catch (error) {
-    const { message, hint } = explainMongoError(error);
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause);
     log.error(`falha ao conectar em ${target}: ${message}`);
-    if (hint) log.error(hint);
-    throw error;
+    const hint = connectionHint(message);
+    if (hint) log.error(`provável causa: ${hint}`);
+    throw new ServiceUnavailableError(
+      "database_unavailable",
+      `Could not connect to MongoDB at ${target}`,
+      { cause },
+    );
   }
+}
+
+/** Dica para os erros de conexão mais comuns com o Atlas. */
+function connectionHint(message: string): string | undefined {
+  if (/SSL alert number 80|tlsv1 alert internal error/i.test(message))
+    return "seu IP não está liberado no Network Access do Atlas.";
+  if (/bad auth|authentication failed/i.test(message))
+    return "usuário ou senha incorretos na MONGODB_URI.";
+  if (/ENOTFOUND|querySrv/i.test(message))
+    return "host do cluster errado na MONGODB_URI ou sem internet.";
+  return undefined;
 }
 
 function getClient(): Promise<MongoClient> {
