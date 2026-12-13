@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 Produza a spec técnica do PRD indicado no argumento (número ou caminho). Se não houver argumento, use o PRD mais recente com status `aprovado`.
 
-1. **Contexto.** Leia o PRD inteiro, o [GLOSSARY.md](../../../GLOSSARY.md), os ADRs em `docs/adr/` e o código das áreas que a funcionalidade toca (`src/modules`, `src/server/api`, `src/app`). Termina quando você sabe quais módulos, rotas e páginas mudam.
+1. **Contexto.** Leia o PRD inteiro, o [GLOSSARY.md](../../../GLOSSARY.md), os ADRs em `docs/adr/` e o código das áreas que a funcionalidade toca (`src/server`, `src/app`, `src/components`). Termina quando você sabe quais módulos, rotas e páginas mudam.
 
 2. **Seams.** Proponha onde a funcionalidade será testada, preferindo seams existentes e o mais alto possível (ver CLAUDE.md, seção Testes). Confirme os seams com o usuário antes de seguir.
 

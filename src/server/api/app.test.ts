@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { startTestMongo } from "../../../tests/helpers/mongo";
+import { startTestMongo } from "@/server/testing/mongo";
 import { createApi } from "./app";
 
 describe("GET /api/health", () => {

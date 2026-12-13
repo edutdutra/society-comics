@@ -8,13 +8,20 @@ App pessoal (que vai abrir para amigos e talvez para o público) para organizar 
 
 [GLOSSARY.md](GLOSSARY.md) é a fonte da verdade dos termos. Use-os em código, issues, PRDs e conversas; quando um termo novo surgir ou um existente ficar ambíguo, resolva com a skill `domain-modeling` e atualize o glossário. Decisões de arquitetura ficam em [docs/adr/](docs/adr/): leia os ADRs da área antes de mudá-la.
 
-## Arquitetura
+## Estrutura
 
-Três camadas (ADR 0003):
+- `src/app/`: rotas do Next (páginas, layout). `app/api/[[...route]]/route.ts` é só a ponte que repassa `/api/*` ao Hono.
+- `src/components/`: componentes React compartilhados entre páginas.
+- `src/i18n/`: configuração do `next-intl` e `messages/pt-BR.json`. Todo texto de interface vem daqui.
+- `src/lib/`: utilitários genéricos sem regra de negócio.
+- `src/server/`: todo o back. `api/` é o app Hono, criado por `createApi(deps)` para injetar dependências nos testes; `db/` é a conexão com o Mongo; `env.ts` valida variáveis de ambiente; `testing/` tem os helpers de teste.
+- `e2e/`: testes Playwright.
 
-- `src/modules/<módulo>`: domínio puro. Recebe o `Db` do Mongo por parâmetro, valida com Zod. O Biome bloqueia imports de Next, React e Hono aqui.
-- `src/server/api`: app Hono montado em `/api`. Ações do usuário, importadores, clientes externos. Construído por `createApi(deps)` para injetar dependências nos testes.
-- `src/app`: páginas. Server Components leem direto do domínio, sem passar pela API.
+Fronteiras (o Biome as verifica):
+
+- `src/server` é independente do front: a API devolve códigos (ex.: `{ "error": "publication_not_found" }`), nunca texto para a pessoa ler; o front traduz.
+- O front (`app/`, `components/`) usa a API (HTTP) para ações. Para leitura, um Server Component chama código de domínio do server direto, sem passar por HTTP (ADR 0003). Ele nunca importa `server/api` ou `server/db`.
+- A organização do domínio dentro de `src/server` ainda não está fixada: ela sai da primeira funcionalidade e vira regra aqui.
 
 `cacheComponents` está ligado: um Server Component que lê o banco precisa de `<Suspense>` ou `'use cache'`. Consulte a doc do Next em `node_modules/next/dist/docs/` (ver AGENTS.md).
 
@@ -24,8 +31,8 @@ Cada funcionalidade segue: `/prd` → `/spec` (só quando há complexidade técn
 
 ## Testes
 
-- Domínio e API: Vitest com Mongo real em memória (`tests/helpers/mongo.ts`); a API é exercitada por `api.request()`, sem subir servidor.
-- Páginas (inclusive Server Components async): Playwright em `tests/e2e/`.
+- Back: testado pela API (`api.request()` com Mongo real em memória via `src/server/testing/mongo.ts`), em `*.test.ts` ao lado do código testado. Lógica pura com muitos casos (parsers, tradução de erros) ganha teste de unidade direto.
+- Front: só pelo Playwright em `e2e/`; sem testes de componente.
 - Antes de declarar qualquer trabalho pronto: `pnpm check` verde, e `pnpm test:e2e` quando tocar em páginas.
 
 ## Regras do repositório (ele é público)
@@ -33,4 +40,3 @@ Cada funcionalidade segue: `/prd` → `/spec` (só quando há complexidade técn
 - Dados da Panini ficam no banco, nunca no git: fixtures de teste são mínimas e escritas à mão. Sinopses e capas têm restrição de reprodução pelos termos da Panini.
 - Segredos só no `.env` (ignorado); toda variável nova entra no `.env.example` sem valor e em `src/server/env.ts`.
 - Código, identificadores e termos do glossário em inglês; textos de UI, docs, PRDs e issues em português.
-- Todo texto de interface vem de `messages/pt-BR.json` via `next-intl`.

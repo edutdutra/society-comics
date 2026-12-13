@@ -47,7 +47,7 @@
   },
   "overrides": [
     {
-      "includes": ["src/modules/**"],
+      "includes": ["src/server/**"],
       "linter": {
         "rules": {
           "style": {
@@ -57,20 +57,42 @@
                 "patterns": [
                   {
                     "group": [
-                      "next",
-                      "next/**",
-                      "next-intl",
-                      "next-intl/**",
                       "react",
                       "react/**",
                       "react-dom",
                       "react-dom/**",
-                      "hono",
-                      "hono/**",
+                      "next-intl",
+                      "next-intl/**",
                       "@/app/**",
-                      "@/server/api/**"
+                      "@/components/**",
+                      "@/i18n/**"
                     ],
-                    "message": "O dom\u00ednio (src/modules) n\u00e3o pode depender de Next, React ou Hono. Ver docs/adr/0003."
+                    "message": "O back (src/server) n\u00e3o depende de front: nada de React, next-intl, app/, components/ ou i18n/. A API devolve c\u00f3digos, o front traduz."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/app/**", "src/components/**", "!src/app/api/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@/server/api",
+                      "@/server/api/**",
+                      "@/server/db",
+                      "@/server/db/**"
+                    ],
+                    "message": "O front n\u00e3o fala direto com o Hono nem com o banco. A\u00e7\u00f5es passam pela API (HTTP); leituras usam o c\u00f3digo de dom\u00ednio do server."
                   }
                 ]
               }

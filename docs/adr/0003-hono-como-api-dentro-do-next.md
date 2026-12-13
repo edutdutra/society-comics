@@ -4,5 +4,6 @@ A API HTTP do app é um app Hono montado numa rota catch-all do Next (`/api/[[..
 
 ## Consequences
 
-- Três camadas: **domínio** em `src/modules/*` (puro, sem Next nem Hono), **Hono** para escrita/ações e clientes externos, **Server Components** leem direto do domínio (sem round-trip HTTP dentro do mesmo servidor).
+- Todo o back vive em `src/server` (Hono em `src/server/api`); `app/api/[[...route]]/route.ts` é só a ponte.
+- Ações do front passam pela API; Server Components leem chamando código de domínio do server direto, sem round-trip HTTP dentro do mesmo servidor.
 - Se um dia a API precisar virar serviço próprio (ex.: Fastify em `apps/api`), troca-se só a camada HTTP.

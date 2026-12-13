@@ -4,7 +4,7 @@ const PORT = 3100;
 const isCI = !!process.env.CI;
 
 export default defineConfig({
-  testDir: "tests/e2e",
+  testDir: "e2e",
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
   reporter: isCI ? "github" : "list",

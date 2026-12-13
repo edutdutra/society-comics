@@ -6,5 +6,5 @@ export const defaultLocale = "pt-BR";
 
 export default getRequestConfig(async () => ({
   locale: defaultLocale,
-  messages: (await import(`../../messages/${defaultLocale}.json`)).default,
+  messages: (await import(`./messages/${defaultLocale}.json`)).default,
 }));

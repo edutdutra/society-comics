@@ -4,7 +4,7 @@
 
 ## Seams de teste
 
-Onde a funcionalidade será testada, preferindo seams existentes e o mais alto possível (idealmente um só). Ex.: "funções do módulo `catalog` contra Mongo em memória" ou "rotas Hono via `api.request()`".
+Onde a funcionalidade será testada, preferindo seams existentes e o mais alto possível (idealmente um só). Ex.: "rotas Hono via `api.request()` com Mongo em memória" ou "parser X com teste de unidade".
 
 ## Modelo de dados
 
@@ -12,7 +12,7 @@ Coleções do Mongo, schemas Zod (formato, não código completo), índices, ref
 
 ## Interfaces
 
-Funções públicas dos módulos de domínio, rotas da API (método, caminho, entrada, saída, erros) e páginas afetadas.
+Funções de domínio do server, rotas da API (método, caminho, entrada, saída, erros) e páginas afetadas.
 
 ## Decisões técnicas
 
