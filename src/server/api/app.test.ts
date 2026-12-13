@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { startTestMongo } from "../../../tests/helpers/mongo";
 import { createApi } from "./app";
 
@@ -23,6 +23,9 @@ describe("GET /api/health", () => {
   });
 
   it("responde 503 quando o banco está fora", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
     const api = createApi({
       getDb: async () => {
         throw new Error("sem conexão");
@@ -33,5 +36,10 @@ describe("GET /api/health", () => {
 
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ status: "degraded", db: "down" });
+    expect(consoleError).toHaveBeenCalledWith(
+      "[api]",
+      expect.stringContaining("sem conexão"),
+    );
+    consoleError.mockRestore();
   });
 });
