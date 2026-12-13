@@ -31,8 +31,9 @@ Cada funcionalidade segue: `/prd` → `/spec` (só quando há complexidade técn
 
 ## Testes
 
-- Back: testado pela API (`api.request()` com Mongo real em memória via `src/server/testing/mongo.ts`), em `*.test.ts` ao lado do código testado. Lógica pura com muitos casos (parsers, tradução de erros) ganha teste de unidade direto.
-- Front: só pelo Playwright em `e2e/`; sem testes de componente.
+- Testes existem para **regras de negócio** (ex.: interpretar o "conteúdo original" da Panini em Issues, uma Correction sobreviver à reimportação). Infraestrutura (conexão com o banco, logs, health check, ponte do Hono) não tem teste.
+- O seam de cada regra (rota Hono via `api.request()` ou função do server) é decidido na spec. Quando a regra envolve o banco, use o Mongo em memória de `src/server/testing/mongo.ts`. Arquivos `*.test.ts` ficam ao lado do código testado.
+- Front: só Playwright em `e2e/`; sem testes de componente.
 - Antes de declarar qualquer trabalho pronto: `pnpm check` verde, e `pnpm test:e2e` quando tocar em páginas.
 
 ## Regras do repositório (ele é público)
