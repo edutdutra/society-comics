@@ -31,7 +31,10 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": true
+      "recommended": true,
+      "complexity": {
+        "noStaticOnlyClass": "off"
+      }
     },
     "domains": {
       "next": "recommended",
@@ -67,7 +70,11 @@
                       "@/components/**",
                       "@/i18n/**"
                     ],
-                    "message": "O back (src/server) n\u00e3o depende de front: nada de React, next-intl, app/, components/ ou i18n/. A API devolve c\u00f3digos, o front traduz."
+                    "message": "O back (src/server) não depende de front: nada de React, next-intl, app/, components/ ou i18n/. A API devolve códigos, o front traduz."
+                  },
+                  {
+                    "group": ["@/cli", "@/cli/**"],
+                    "message": "O back (src/server) não depende do CLI: o CLI é apresentação e chama os services."
                   }
                 ]
               }
@@ -90,9 +97,38 @@
                       "@/server/api",
                       "@/server/api/**",
                       "@/server/db",
-                      "@/server/db/**"
+                      "@/server/db/**",
+                      "@/server/repositories",
+                      "@/server/repositories/**"
                     ],
-                    "message": "O front n\u00e3o fala direto com o Hono nem com o banco. A\u00e7\u00f5es passam pela API (HTTP); leituras usam o c\u00f3digo de dom\u00ednio do server."
+                    "message": "O front não fala direto com o Hono, com o banco nem com os repositórios. Ações passam pela API (HTTP); leituras usam os services do server."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/cli/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@/server/api",
+                      "@/server/api/**",
+                      "@/server/db",
+                      "@/server/db/**",
+                      "@/server/repositories",
+                      "@/server/repositories/**"
+                    ],
+                    "message": "O CLI é apresentação: recebe os services prontos de getServices(), sem tocar no Hono, no banco nem nos repositórios."
                   }
                 ]
               }

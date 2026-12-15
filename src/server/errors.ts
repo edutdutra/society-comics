@@ -10,8 +10,11 @@ export type ErrorCode =
   | "validation_failed"
   | "route_not_found"
   | "internal_error"
+  | "record_not_found"
   // infraestrutura
-  | "database_unavailable";
+  | "database_unavailable"
+  // importação
+  | "import_url_unsupported";
 
 export type ErrorStatus = 400 | 404 | 409 | 500 | 503;
 
@@ -53,6 +56,11 @@ export class ValidationError extends AppError {
   ) {
     super("validation_failed", message, options);
   }
+}
+
+/** O pedido não pode ser atendido como veio (ex.: URL de uma fonte desconhecida). */
+export class BadRequestError extends AppError {
+  readonly status = 400;
 }
 
 export class NotFoundError extends AppError {

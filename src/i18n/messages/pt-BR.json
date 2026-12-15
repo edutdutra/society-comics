@@ -22,6 +22,8 @@
     "validation_failed": "Alguns dados estão inválidos.",
     "route_not_found": "Endereço não encontrado.",
     "internal_error": "Algo deu errado do nosso lado.",
-    "database_unavailable": "Não foi possível acessar o banco de dados agora. Tente de novo em instantes."
+    "record_not_found": "O registro não foi encontrado.",
+    "database_unavailable": "Não foi possível acessar o banco de dados agora. Tente de novo em instantes.",
+    "import_url_unsupported": "Esta URL não é de uma fonte que o importador conhece."
   }
 }
