@@ -1,8 +1,8 @@
 # PRD 0001: Importador do Catalog a partir de URLs da Panini
 
-**Status:** aprovado
+**Status:** em andamento
 **Spec:** [0001](../specs/0001-importador-panini.md)
-**Issues:** –
+**Issues:** [#1](https://github.com/edutdutra/society-comics/issues/1), [#2](https://github.com/edutdutra/society-comics/issues/2), [#3](https://github.com/edutdutra/society-comics/issues/3), [#4](https://github.com/edutdutra/society-comics/issues/4), [#5](https://github.com/edutdutra/society-comics/issues/5), [#6](https://github.com/edutdutra/society-comics/issues/6), [#7](https://github.com/edutdutra/society-comics/issues/7)
 
 ## Problema
 
