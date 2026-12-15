@@ -64,6 +64,15 @@ function getClient(): Promise<MongoClient> {
   return globalForMongo.mongoClient;
 }
 
+/** Fecha a conexão, se houver (para processos curtos, como o CLI). */
+export async function closeDb(): Promise<void> {
+  const pending = globalForMongo.mongoClient;
+  globalForMongo.mongoClient = undefined;
+  if (!pending) return;
+  const client = await pending.catch(() => undefined);
+  await client?.close();
+}
+
 export async function getDb(): Promise<Db> {
   const client = await getClient();
   return client.db(getEnv().MONGODB_DB);

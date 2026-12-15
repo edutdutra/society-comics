@@ -50,11 +50,9 @@ Neste PRD nada cria aliases. Eles chegam com o item Corrections, mas o intérpre
 | Campo | Tipo | Nota |
 |---|---|---|
 | `_id` | ObjectId | |
-| `source` | `{ name: "panini", sku, urlKey }` | **Índice único** em `(source.name, source.sku)`. Define "já existe" |
+| `source` | `{ name: "panini", sku, urlKey, collection: { code, name } \| null, collectionNumber: string \| null }` | **Índice único** em `(source.name, source.sku)`. Define "já existe". `collection` é a coleção da editora, um dado da fonte: não é Series nem a Collection de um usuário |
 | `isbn` | string \| null | índice não único |
 | `title` | string | |
-| `collection` | `{ code, name }` \| null | coleção da Panini, não Series |
-| `numberInCollection` | string \| null | |
 | `pages` | number \| null | |
 | `binding` | string \| null | |
 | `releaseDate` | string (`AAAA-MM-DD`) \| null | |
@@ -107,7 +105,7 @@ execute(plan: ImportPlan): Promise<ImportReport>   // só grava no banco
 ```
 {
   sku, urlKey, title,                       // obrigatórios
-  isbn?, collection?: { code, name }, numberInCollection?, pages?, binding?,
+  isbn?, sourceCollection?: { code, name }, sourceCollectionNumber?, pages?, binding?,
   releaseDate?, authors[], editorial?, isPreSale, coverUrl?,
   price?: { cents, currency: "BRL" },
   originalContentHtml?,                     // texto bruto da fonte; a base tira o HTML
@@ -208,8 +206,8 @@ Função pura, texto → `{ candidates: [{ title, startYear, number }], unparsed
 |---|---|
 | `sku`, `urlKey`, `title` | `sku`, `url_key`, `name` |
 | `isbn` | `isbn` |
-| `collection` | `collection_code` + `collection` |
-| `numberInCollection` | `number` |
+| `sourceCollection` | `collection_code` + `collection` |
+| `sourceCollectionNumber` | `number` |
 | `pages` | `pages` (inteiro) |
 | `binding` | `binding_description` (rótulo; "Não disponível" vira ausente) |
 | `releaseDate` | `release_date` |

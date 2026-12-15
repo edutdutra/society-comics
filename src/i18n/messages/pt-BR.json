@@ -18,10 +18,39 @@
     "description": "O endereço que você tentou acessar não existe.",
     "backHome": "Voltar ao início"
   },
+  "ImportCli": {
+    "usage": "Uso: pnpm catalog:import <url> [--yes]",
+    "fetching": "Buscando em {source}...",
+    "planFound": "{count, plural, =0 {Nenhuma Publication encontrada} one {# Publication encontrada} other {# Publications encontradas}}",
+    "planExisting": "Já no Catalog: {count}",
+    "planToImport": "A importar: {count}",
+    "planFailures": "Com falha: {count}",
+    "confirm": "Importar {count, plural, one {# Publication} other {# Publications}}? (s/N) ",
+    "confirmYes": "s",
+    "nothingToImport": "Nada a importar. Nada foi gravado.",
+    "cancelled": "Importação cancelada. Nada foi gravado.",
+    "created": "Novas ({count})",
+    "existing": "Já existiam ({count})",
+    "pending": "Pendentes ({count})",
+    "preSale": "Em pré-venda ({count})",
+    "missingFields": "Com dados faltando ({count})",
+    "failures": "Falhas ({count})",
+    "item": "{sku} · {title}",
+    "unknownItem": "(sem identificação)",
+    "pendingItem": "{sku} · {title}: não interpretado: {unparsed}",
+    "pendingItemNoIssues": "{sku} · {title}: nenhuma Issue reconhecida",
+    "preSaleItem": "{sku} · {title} (lançamento: {releaseDate})",
+    "preSaleItemNoDate": "{sku} · {title} (sem data de lançamento)",
+    "missingFieldsItem": "{sku} · {title}: {fields}",
+    "failureItem": "{item}: {reason}",
+    "error": "Erro: {message}"
+  },
   "Errors": {
     "validation_failed": "Alguns dados estão inválidos.",
     "route_not_found": "Endereço não encontrado.",
     "internal_error": "Algo deu errado do nosso lado.",
-    "database_unavailable": "Não foi possível acessar o banco de dados agora. Tente de novo em instantes."
+    "record_not_found": "O registro não foi encontrado.",
+    "database_unavailable": "Não foi possível acessar o banco de dados agora. Tente de novo em instantes.",
+    "import_url_unsupported": "Esta URL não é de uma fonte que o importador conhece."
   }
 }
