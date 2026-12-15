@@ -75,7 +75,7 @@ A sinopse nunca é pedida à Panini nem gravada.
 ### Camadas (regra registrada no CLAUDE.md)
 
 - `schemas/models`: schemas Zod de `Series`, `Issue` e `Publication`; `schemas/importer`: o `ImportRecord`.
-- `repositories`: `BaseRepository<T>`, com `create`, `createMany`, `findById`, `findOne`, `find`, `update`, `upsert` e `softDelete`. Valida com Zod só na escrita; preenche `createdAt`/`updatedAt`; as leituras ignoram os apagados; `update` de id inexistente ou apagado lança `NotFoundError`. `findExistingSkus` conta também os apagados: a importação não traz de volta uma Publication apagada.
+- `repositories`: `BaseRepository<T>`, com `create`, `createMany`, `findById`, `findOne`, `find`, `update`, `upsert` e `softDelete`. Valida com Zod só na escrita; preenche `createdAt`/`updatedAt`; as leituras ignoram os apagados, salvo com `{ withDeleted: true }`; `update` de id inexistente ou apagado lança `NotFoundError`. `findExistingSkus` conta também os apagados: a importação não traz de volta uma Publication apagada.
   - Um repositório por entidade, com os métodos específicos dela:
     - `SeriesRepository.findByKeyOrAlias(key)`
     - `PublicationRepository.findExistingSkus(source, skus)`

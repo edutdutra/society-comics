@@ -25,12 +25,10 @@ export class PublicationRepository extends BaseRepository<Publication> {
    */
   async findExistingSkus(source: string, skus: string[]): Promise<Set<string>> {
     if (skus.length === 0) return new Set();
-    const docs = await this.collection
-      .find(
-        { "source.name": source, "source.sku": { $in: skus } },
-        { projection: { "source.sku": 1 } },
-      )
-      .toArray();
+    const docs = await this.find(
+      { "source.name": source, "source.sku": { $in: skus } },
+      { withDeleted: true },
+    );
     return new Set(docs.map((doc) => doc.source.sku));
   }
 }

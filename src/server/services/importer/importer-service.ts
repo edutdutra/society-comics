@@ -145,6 +145,11 @@ export abstract class ImporterService {
     return report;
   }
 
+  /**
+   * Só monta o documento: quem o valida contra o `PublicationSchema` é o
+   * `publications.create`, antes de gravar. Um documento inválido vira
+   * falha no relatório, em `execute`.
+   */
   private toPublication(record: ImportRecord): NewDocument<Publication> {
     const now = this.now();
     return {

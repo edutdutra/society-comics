@@ -90,6 +90,20 @@ describe("BaseRepository", () => {
     );
   });
 
+  it("devolve os apagados quando a leitura pede withDeleted", async () => {
+    const kept = await publications.create(publication("ABC001"));
+    const deleted = await publications.softDelete(
+      (await publications.create(publication("ABC002")))._id,
+    );
+
+    expect(
+      await publications.findById(deleted._id, { withDeleted: true }),
+    ).toEqual(deleted);
+    expect(
+      await publications.find({}, { withDeleted: true, sort: { _id: 1 } }),
+    ).toEqual([kept, deleted]);
+  });
+
   it("upsert cria com os campos de controle e, na segunda vez, devolve o mesmo documento", async () => {
     const filter = { "source.name": "fake", "source.sku": "ABC001" };
     const first = await publications.upsert(filter, publication("ABC001"));

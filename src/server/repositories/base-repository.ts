@@ -19,6 +19,11 @@ export type NewDocument<T extends BaseDocument> = Omit<T, ManagedField>;
 /** O que quem chama pode alterar num documento. */
 export type DocumentChanges<T extends BaseDocument> = Partial<NewDocument<T>>;
 
+export type ReadOptions = {
+  /** Inclui os documentos apagados. Por padrão as leituras os ignoram. */
+  withDeleted?: boolean;
+};
+
 /**
  * CRUD genérico sobre uma coleção do Mongo. Cada entidade tem um
  * repositório que herda daqui, troca os tipos e acrescenta as consultas
@@ -27,7 +32,8 @@ export type DocumentChanges<T extends BaseDocument> = Partial<NewDocument<T>>;
  *
  * Preenche `createdAt` e `updatedAt` em toda criação e alteração. Apagar é
  * soft delete: `softDelete` preenche `deletedAt`, e as leituras e
- * alterações daqui ignoram os documentos apagados.
+ * alterações daqui ignoram os documentos apagados. Uma leitura que precise
+ * deles passa `{ withDeleted: true }`.
  */
 export abstract class BaseRepository<T extends BaseDocument> {
   protected readonly collection: Collection<T>;
@@ -57,17 +63,25 @@ export abstract class BaseRepository<T extends BaseDocument> {
     return valid;
   }
 
-  async findById(id: ObjectId): Promise<T | null> {
-    return this.findOne({ _id: id } as Filter<T>);
+  async findById(id: ObjectId, options: ReadOptions = {}): Promise<T | null> {
+    return this.findOne({ _id: id } as Filter<T>, options);
   }
 
-  async findOne(filter: Filter<T>): Promise<T | null> {
-    return (await this.collection.findOne(this.notDeleted(filter))) as T | null;
+  async findOne(
+    filter: Filter<T>,
+    { withDeleted = false }: ReadOptions = {},
+  ): Promise<T | null> {
+    return (await this.collection.findOne(
+      withDeleted ? filter : this.notDeleted(filter),
+    )) as T | null;
   }
 
-  async find(filter: Filter<T>, options?: FindOptions): Promise<T[]> {
+  async find(
+    filter: Filter<T>,
+    { withDeleted = false, ...options }: FindOptions & ReadOptions = {},
+  ): Promise<T[]> {
     return (await this.collection
-      .find(this.notDeleted(filter), options)
+      .find(withDeleted ? filter : this.notDeleted(filter), options)
       .toArray()) as T[];
   }
 
