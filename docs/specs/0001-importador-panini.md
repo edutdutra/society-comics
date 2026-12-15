@@ -14,7 +14,7 @@ O cliente GraphQL da Panini, o CLI e os repositórios são infraestrutura e fica
 
 ## Modelo de dados
 
-Três coleções. `series` e `issues` são a fonte da verdade; `issues` e `publications` embutem cópias delas (ADR 0004). Ids são `ObjectId`. Os schemas Zod ficam em `schemas/models` e validam toda escrita.
+Três coleções. `series` e `issues` são a fonte da verdade; `issues` e `publications` embutem cópias delas (ADR 0004). Ids são `ObjectId`. Os schemas Zod ficam em `schemas/models` e validam toda escrita. Todo documento tem ainda `createdAt`, `updatedAt` e `deletedAt` (soft delete), preenchidos pelo `BaseRepository`; as tabelas abaixo não os repetem. Índice só existe para unicidade ou para uma consulta que já existe: os de busca entram com o item Navegar e buscar.
 
 ### `series`
 
@@ -25,7 +25,6 @@ Três coleções. `series` e `issues` são a fonte da verdade; `issues` e `publi
 | `title` | string | como apareceu na primeira vez |
 | `startYear` | number \| null | |
 | `aliases` | string[] | chaves normalizadas de Series Alias. **Índice multikey**, não único: um índice único trataria todos os arrays vazios como o mesmo valor. Que dois Series não dividam um alias, nem um alias repita a `key` de outra Series, é garantido pelo código de quem cria aliases (item Corrections) |
-| `createdAt` | Date | |
 
 **Normalização da chave:**
 - Unicode NFKC, aspas tipográficas viram `'`, travessões viram `-`.
@@ -41,7 +40,6 @@ Neste PRD nada cria aliases. Eles chegam com o item Corrections, mas o intérpre
 | `_id` | ObjectId | |
 | `number` | string \| null | `null` = Issue sem número |
 | `series` | `{ _id, title, startYear }` | cópia da Series |
-| `createdAt` | Date | |
 
 **Índice único** em `(series._id, number)`: uma Issue por número em cada Series, e uma só Issue sem número.
 
@@ -51,7 +49,7 @@ Neste PRD nada cria aliases. Eles chegam com o item Corrections, mas o intérpre
 |---|---|---|
 | `_id` | ObjectId | |
 | `source` | `{ name: "panini", sku, urlKey, collection: { code, name } \| null, collectionNumber: string \| null }` | **Índice único** em `(source.name, source.sku)`. Define "já existe". `collection` é a coleção da editora, um dado da fonte: não é Series nem a Collection de um usuário |
-| `isbn` | string \| null | índice não único |
+| `isbn` | string \| null | |
 | `title` | string | |
 | `pages` | number \| null | |
 | `binding` | string \| null | |
@@ -63,9 +61,8 @@ Neste PRD nada cria aliases. Eles chegam com o item Corrections, mas o intérpre
 | `prices` | `[{ cents, currency: "BRL", seenAt }]` | nasce com uma entrada; cresce no item de atualização |
 | `contents` | `[{ issueId, number, series: { _id, title, startYear } }]` | cópia das Issues, na ordem do texto, sem repetição. **Índice multikey** em `contents.issueId` |
 | `originalContent` | `{ text: string \| null, unparsed: string[] }` | texto já sem HTML; `null` se não foi lido |
-| `pending` | boolean | `unparsed` não vazio **ou** `contents` vazio. Indexado |
+| `pending` | boolean | `unparsed` não vazio **ou** `contents` vazio |
 | `missingFields` | string[] | campos que a fonte não entregou |
-| `importedAt` | Date | |
 
 **Regras de integridade que o código garante:**
 - Toda `contents.issueId` existe em `issues`. Por isso, Series e Issues são gravadas antes da Publication.
@@ -77,8 +74,8 @@ A sinopse nunca é pedida à Panini nem gravada.
 
 ### Camadas (regra registrada no CLAUDE.md)
 
-- `schemas/models`: schemas Zod de `Series`, `Issue` e `Publication`.
-- `repositories`: `BaseRepository<T>`, com `create`, `createMany`, `findById`, `findOne`, `find`, `update` e `upsert`. Valida com Zod só na escrita; `update` de id inexistente lança `NotFoundError`.
+- `schemas/models`: schemas Zod de `Series`, `Issue` e `Publication`; `schemas/importer`: o `ImportRecord`.
+- `repositories`: `BaseRepository<T>`, com `create`, `createMany`, `findById`, `findOne`, `find`, `update`, `upsert` e `softDelete`. Valida com Zod só na escrita; preenche `createdAt`/`updatedAt`; as leituras ignoram os apagados; `update` de id inexistente ou apagado lança `NotFoundError`. `findExistingSkus` conta também os apagados: a importação não traz de volta uma Publication apagada.
   - Um repositório por entidade, com os métodos específicos dela:
     - `SeriesRepository.findByKeyOrAlias(key)`
     - `PublicationRepository.findExistingSkus(source, skus)`

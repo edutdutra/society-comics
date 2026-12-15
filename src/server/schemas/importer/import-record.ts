@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  PriceSchema,
+  SourceCollectionSchema,
+} from "@/server/schemas/models/publication";
 
 /**
  * O que um importador entrega para cada produto da fonte. A classe base
@@ -9,10 +13,7 @@ export const ImportRecordSchema = z.object({
   urlKey: z.string().min(1),
   title: z.string().min(1),
   isbn: z.string().min(1).optional(),
-  /** Coleção da editora; não é Series nem a Collection de um usuário. */
-  sourceCollection: z
-    .object({ code: z.string().min(1), name: z.string().min(1) })
-    .optional(),
+  sourceCollection: SourceCollectionSchema.optional(),
   sourceCollectionNumber: z.string().min(1).optional(),
   pages: z.number().int().positive().optional(),
   binding: z.string().min(1).optional(),
@@ -21,12 +22,7 @@ export const ImportRecordSchema = z.object({
   editorial: z.string().min(1).optional(),
   isPreSale: z.boolean().default(false),
   coverUrl: z.url().optional(),
-  price: z
-    .object({
-      cents: z.number().int().nonnegative(),
-      currency: z.literal("BRL"),
-    })
-    .optional(),
+  price: PriceSchema.optional(),
   /** "Conteúdo original" bruto da fonte, possivelmente com HTML. */
   originalContentHtml: z.string().optional(),
   /** Campos que a fonte não conseguiu entregar. */

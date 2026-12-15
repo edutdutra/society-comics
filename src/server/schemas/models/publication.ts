@@ -1,28 +1,42 @@
-import { ObjectId } from "mongodb";
 import { z } from "zod";
+import { BaseDocumentSchema } from "@/server/schemas/models/base-document";
 
-/** Um preço visto na fonte, numa data. A lista cresce com as atualizações. */
-export const PriceEntrySchema = z.object({
+/** Um preço em centavos. */
+export const PriceSchema = z.object({
   cents: z.number().int().nonnegative(),
   currency: z.literal("BRL"),
+});
+
+/** Um preço visto na fonte, numa data. A lista cresce com as atualizações. */
+export const PriceEntrySchema = PriceSchema.extend({
   seenAt: z.date(),
 });
 
+/** Coleção da editora (ex.: "A Saga do Batman"). Não é Series nem a Collection de um usuário. */
+export const SourceCollectionSchema = z.object({
+  code: z.string().min(1),
+  name: z.string().min(1),
+});
+
+/** De onde a Publication veio e como a fonte a identifica e agrupa. `name` + `sku` é único. */
+export const PublicationSourceSchema = z.object({
+  name: z.string().min(1),
+  sku: z.string().min(1),
+  urlKey: z.string().min(1),
+  collection: SourceCollectionSchema.nullable(),
+  /** Número da Publication na coleção da editora. */
+  collectionNumber: z.string().min(1).nullable(),
+});
+
+/** "Conteúdo original" da fonte, já sem HTML, e os trechos não interpretados. */
+export const OriginalContentSchema = z.object({
+  text: z.string().nullable(),
+  unparsed: z.array(z.string()),
+});
+
 /** Publication: um produto físico lançado no Brasil (ver GLOSSARY.md). */
-export const PublicationSchema = z.object({
-  _id: z.instanceof(ObjectId),
-  /** De onde veio e como a fonte a identifica e agrupa. `name` + `sku` é único. */
-  source: z.object({
-    name: z.string().min(1),
-    sku: z.string().min(1),
-    urlKey: z.string().min(1),
-    /** Coleção da editora (ex.: "A Saga do Batman"). Não é Series nem a Collection de um usuário. */
-    collection: z
-      .object({ code: z.string().min(1), name: z.string().min(1) })
-      .nullable(),
-    /** Número da Publication nessa coleção da editora. */
-    collectionNumber: z.string().min(1).nullable(),
-  }),
+export const PublicationSchema = BaseDocumentSchema.extend({
+  source: PublicationSourceSchema,
   isbn: z.string().min(1).nullable(),
   title: z.string().min(1),
   pages: z.number().int().positive().nullable(),
@@ -34,16 +48,11 @@ export const PublicationSchema = z.object({
   /** Endereço da capa no site da fonte; nunca uma cópia da imagem. */
   coverUrl: z.url().nullable(),
   prices: z.array(PriceEntrySchema),
-  /** "Conteúdo original" da fonte, já sem HTML, e os trechos não interpretados. */
-  originalContent: z.object({
-    text: z.string().nullable(),
-    unparsed: z.array(z.string()),
-  }),
+  originalContent: OriginalContentSchema,
   /** Pending Publication: o "Conteúdo original" não foi interpretado por inteiro. */
   pending: z.boolean(),
   /** Campos que a fonte não entregou. */
   missingFields: z.array(z.string()),
-  importedAt: z.date(),
 });
 
 export type Publication = z.infer<typeof PublicationSchema>;

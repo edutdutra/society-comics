@@ -5,18 +5,31 @@ import {
   type FindOptions,
   ObjectId,
   type OptionalUnlessRequiredId,
-  type WithoutId,
 } from "mongodb";
 import type { z } from "zod";
 import { NotFoundError, validate } from "@/server/errors";
+import type { BaseDocument } from "@/server/schemas/models/base-document";
+
+/** Campos que o repositório preenche sozinho. */
+type ManagedField = keyof BaseDocument;
+
+/** O que quem chama entrega para criar um documento. */
+export type NewDocument<T extends BaseDocument> = Omit<T, ManagedField>;
+
+/** O que quem chama pode alterar num documento. */
+export type DocumentChanges<T extends BaseDocument> = Partial<NewDocument<T>>;
 
 /**
  * CRUD genérico sobre uma coleção do Mongo. Cada entidade tem um
  * repositório que herda daqui, troca os tipos e acrescenta as consultas
  * próprias. Valida com Zod só na escrita: o que sai do banco já entrou
  * validado. Não tem regra de negócio (isso fica nos services).
+ *
+ * Preenche `createdAt` e `updatedAt` em toda criação e alteração. Apagar é
+ * soft delete: `softDelete` preenche `deletedAt`, e as leituras e
+ * alterações daqui ignoram os documentos apagados.
  */
-export abstract class BaseRepository<T extends { _id: ObjectId }> {
+export abstract class BaseRepository<T extends BaseDocument> {
   protected readonly collection: Collection<T>;
 
   constructor(
@@ -30,15 +43,16 @@ export abstract class BaseRepository<T extends { _id: ObjectId }> {
   /** Cria os índices da coleção. Idempotente. */
   abstract ensureIndexes(): Promise<void>;
 
-  async create(doc: WithoutId<T>): Promise<T> {
-    const valid = this.withNewId(doc);
+  async create(doc: NewDocument<T>): Promise<T> {
+    const valid = this.toNewDocument(doc, new Date());
     await this.collection.insertOne(valid as OptionalUnlessRequiredId<T>);
     return valid;
   }
 
-  async createMany(docs: WithoutId<T>[]): Promise<T[]> {
+  async createMany(docs: NewDocument<T>[]): Promise<T[]> {
     if (docs.length === 0) return [];
-    const valid = docs.map((doc) => this.withNewId(doc));
+    const now = new Date();
+    const valid = docs.map((doc) => this.toNewDocument(doc, now));
     await this.collection.insertMany(valid as OptionalUnlessRequiredId<T>[]);
     return valid;
   }
@@ -48,28 +62,39 @@ export abstract class BaseRepository<T extends { _id: ObjectId }> {
   }
 
   async findOne(filter: Filter<T>): Promise<T | null> {
-    return (await this.collection.findOne(filter)) as T | null;
+    return (await this.collection.findOne(this.notDeleted(filter))) as T | null;
   }
 
   async find(filter: Filter<T>, options?: FindOptions): Promise<T[]> {
-    return (await this.collection.find(filter, options).toArray()) as T[];
+    return (await this.collection
+      .find(this.notDeleted(filter), options)
+      .toArray()) as T[];
   }
 
   /**
    * Aplica `changes` ao documento. Valida o documento resultante, mas grava
-   * só os campos alterados, para não desfazer o que outra escrita mudou nos
-   * demais. Lança `NotFoundError` se o id não existe.
+   * só os campos alterados (e `updatedAt`), para não desfazer o que outra
+   * escrita mudou nos demais. Lança `NotFoundError` se o id não existe ou
+   * foi apagado.
    */
-  async update(id: ObjectId, changes: Partial<WithoutId<T>>): Promise<T> {
+  async update(id: ObjectId, changes: DocumentChanges<T>): Promise<T> {
     const current = await this.findById(id);
     if (!current) throw this.notFound(id);
 
-    const next = validate(this.schema, { ...current, ...changes, _id: id });
+    const next = validate(this.schema, {
+      ...current,
+      ...changes,
+      _id: id,
+      updatedAt: new Date(),
+    });
     const changed = Object.fromEntries(
-      Object.keys(changes).map((key) => [key, next[key as keyof T]]),
+      [...Object.keys(changes), "updatedAt"].map((key) => [
+        key,
+        next[key as keyof T],
+      ]),
     );
     const result = await this.collection.findOneAndUpdate(
-      { _id: id } as Filter<T>,
+      this.notDeleted({ _id: id } as Filter<T>),
       { $set: changed as Partial<T> },
       { returnDocument: "after" },
     );
@@ -78,14 +103,30 @@ export abstract class BaseRepository<T extends { _id: ObjectId }> {
   }
 
   /** Devolve o documento que casa com `filter`; se não houver, cria `doc`. */
-  async upsert(filter: Filter<T>, doc: WithoutId<T>): Promise<T> {
-    const valid = this.withNewId(doc);
+  async upsert(filter: Filter<T>, doc: NewDocument<T>): Promise<T> {
+    const valid = this.toNewDocument(doc, new Date());
     const result = await this.collection.findOneAndUpdate(
-      filter,
+      this.notDeleted(filter),
       { $setOnInsert: valid as Partial<T> },
       { upsert: true, returnDocument: "after" },
     );
     return result as T;
+  }
+
+  /** Marca o documento como apagado. Lança `NotFoundError` se ele não existe ou já foi apagado. */
+  async softDelete(id: ObjectId): Promise<T> {
+    const now = new Date();
+    const result = await this.collection.findOneAndUpdate(
+      this.notDeleted({ _id: id } as Filter<T>),
+      { $set: { deletedAt: now, updatedAt: now } as Partial<T> },
+      { returnDocument: "after" },
+    );
+    if (!result) throw this.notFound(id);
+    return result as T;
+  }
+
+  private notDeleted(filter: Filter<T>): Filter<T> {
+    return { ...filter, deletedAt: null } as Filter<T>;
   }
 
   private notFound(id: ObjectId): NotFoundError {
@@ -93,13 +134,17 @@ export abstract class BaseRepository<T extends { _id: ObjectId }> {
     return new NotFoundError(
       "record_not_found",
       `${collection} ${id} not found`,
-      {
-        context: { collection, id },
-      },
+      { context: { collection, id } },
     );
   }
 
-  private withNewId(doc: WithoutId<T>): T {
-    return validate(this.schema, { ...doc, _id: new ObjectId() });
+  private toNewDocument(doc: NewDocument<T>, now: Date): T {
+    return validate(this.schema, {
+      ...doc,
+      _id: new ObjectId(),
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    });
   }
 }

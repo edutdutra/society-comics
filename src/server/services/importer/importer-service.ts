@@ -1,4 +1,5 @@
 import { MongoServerError } from "mongodb";
+import { HtmlUtils } from "@/lib/html-utils";
 import {
   AppError,
   type ErrorCode,
@@ -6,13 +7,13 @@ import {
   validate,
 } from "@/server/errors";
 import { createLogger } from "@/server/log";
+import type { NewDocument } from "@/server/repositories/base-repository";
 import type { PublicationRepository } from "@/server/repositories/publication-repository";
-import type { Publication } from "@/server/schemas/models/publication";
 import {
   type ImportRecord,
   ImportRecordSchema,
-} from "@/server/services/importer/import-record";
-import { htmlToText } from "@/server/services/importer/original-content";
+} from "@/server/schemas/importer/import-record";
+import type { Publication } from "@/server/schemas/models/publication";
 
 const log = createLogger("importer");
 
@@ -82,13 +83,13 @@ export abstract class ImporterService {
       } catch (error) {
         if (!(error instanceof ValidationError)) throw error;
         failures.push({
-          ...identify(item),
+          ...this.identify(item),
           code: error.code,
           fields: error.fields,
         });
       }
     }
-    const records = uniqueBySku(valid);
+    const records = this.uniqueBySku(valid);
 
     const existingSkus = await this.deps.publications.findExistingSkus(
       this.source,
@@ -101,7 +102,7 @@ export abstract class ImporterService {
       found: raw.length,
       existing: records
         .filter((record) => existingSkus.has(record.sku))
-        .map(refOf),
+        .map((record) => this.refOf(record)),
       toImport: records
         .filter((record) => !existingSkus.has(record.sku))
         .map((record) => ({ record })),
@@ -125,16 +126,16 @@ export abstract class ImporterService {
         const publication = await this.deps.publications.create(
           this.toPublication(record),
         );
-        addToReport(report, publication);
+        this.addToReport(report, publication);
       } catch (error) {
         if (error instanceof MongoServerError && error.code === DUPLICATE_KEY) {
           // outra importação gravou este SKU depois do plano
-          report.existing.push(refOf(record));
+          report.existing.push(this.refOf(record));
           continue;
         }
         log.error(`falha ao gravar ${this.source} ${record.sku}`, error);
         report.failures.push({
-          ...refOf(record),
+          ...this.refOf(record),
           code: error instanceof AppError ? error.code : "internal_error",
           ...(error instanceof ValidationError && { fields: error.fields }),
         });
@@ -144,7 +145,7 @@ export abstract class ImporterService {
     return report;
   }
 
-  private toPublication(record: ImportRecord): Omit<Publication, "_id"> {
+  private toPublication(record: ImportRecord): NewDocument<Publication> {
     const now = this.now();
     return {
       source: {
@@ -168,56 +169,55 @@ export abstract class ImporterService {
         text:
           record.originalContentHtml === undefined
             ? null
-            : htmlToText(record.originalContentHtml),
+            : HtmlUtils.toText(record.originalContentHtml),
         unparsed: [],
       },
       pending: true,
       missingFields: record.missingFields,
-      importedAt: now,
     };
   }
 
   private now(): Date {
     return this.deps.now?.() ?? new Date();
   }
-}
 
-function addToReport(report: ImportReport, publication: Publication) {
-  const ref = { sku: publication.source.sku, title: publication.title };
-  report.created.push(ref);
-  if (publication.pending) {
-    report.pending.push({
-      ...ref,
-      unparsed: publication.originalContent.unparsed,
+  private addToReport(report: ImportReport, publication: Publication) {
+    const ref = { sku: publication.source.sku, title: publication.title };
+    report.created.push(ref);
+    if (publication.pending) {
+      report.pending.push({
+        ...ref,
+        unparsed: publication.originalContent.unparsed,
+      });
+    }
+    if (publication.isPreSale) {
+      report.preSale.push({ ...ref, releaseDate: publication.releaseDate });
+    }
+    if (publication.missingFields.length > 0) {
+      report.missingFields.push({ ...ref, fields: publication.missingFields });
+    }
+  }
+
+  /** A fonte pode repetir um produto (ex.: entre páginas); vale o primeiro. */
+  private uniqueBySku(records: ImportRecord[]): ImportRecord[] {
+    const seen = new Set<string>();
+    return records.filter((record) => {
+      if (seen.has(record.sku)) return false;
+      seen.add(record.sku);
+      return true;
     });
   }
-  if (publication.isPreSale) {
-    report.preSale.push({ ...ref, releaseDate: publication.releaseDate });
+
+  /** O que dá para aproveitar de um registro inválido para identificá-lo. */
+  private identify(item: unknown): Pick<ImportFailure, "sku" | "title"> {
+    const { sku, title } = (item ?? {}) as Record<string, unknown>;
+    return {
+      sku: typeof sku === "string" && sku ? sku : undefined,
+      title: typeof title === "string" && title ? title : undefined,
+    };
   }
-  if (publication.missingFields.length > 0) {
-    report.missingFields.push({ ...ref, fields: publication.missingFields });
+
+  private refOf(record: ImportRecord): PublicationRef {
+    return { sku: record.sku, title: record.title };
   }
-}
-
-/** A fonte pode repetir um produto (ex.: entre páginas); vale o primeiro. */
-function uniqueBySku(records: ImportRecord[]): ImportRecord[] {
-  const seen = new Set<string>();
-  return records.filter((record) => {
-    if (seen.has(record.sku)) return false;
-    seen.add(record.sku);
-    return true;
-  });
-}
-
-/** O que dá para aproveitar de um registro inválido para identificá-lo. */
-function identify(item: unknown): Pick<ImportFailure, "sku" | "title"> {
-  const { sku, title } = (item ?? {}) as Record<string, unknown>;
-  return {
-    sku: typeof sku === "string" && sku ? sku : undefined,
-    title: typeof title === "string" && title ? title : undefined,
-  };
-}
-
-function refOf(record: ImportRecord): PublicationRef {
-  return { sku: record.sku, title: record.title };
 }

@@ -1,7 +1,8 @@
 /**
  * `pnpm catalog:import <url> [--yes]`: importa Publications de uma fonte
  * para o Catalog (PRD 0001). É apresentação: escolhe o importador, pede
- * confirmação e traduz o plano, o relatório e os erros.
+ * confirmação e escreve o plano, o relatório e os erros. Os textos ficam
+ * aqui mesmo; só os erros vêm traduzidos do `pt-BR.json`, pelo `code`.
  */
 import { stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
@@ -16,14 +17,18 @@ import type {
   ImportReport,
 } from "@/server/services/importer/importer-service";
 
-const locale = "pt-BR";
-const t = createTranslator({ locale, messages, namespace: "ImportCli" });
-const tError = createTranslator({ locale, messages, namespace: "Errors" });
+const tError = createTranslator({
+  locale: "pt-BR",
+  messages,
+  namespace: "Errors",
+});
+
+const CONFIRM_YES = "s";
 
 async function main(argv: string[]): Promise<number> {
   const args = readArgs(argv);
   if (!args) {
-    console.error(t("usage"));
+    console.error("Uso: pnpm catalog:import <url> [--yes]");
     return 1;
   }
 
@@ -38,16 +43,16 @@ async function main(argv: string[]): Promise<number> {
     );
   }
 
-  console.info(t("fetching", { source: importer.source }));
+  console.info(`Buscando em ${importer.source}...`);
   const plan = await importer.plan(url);
   printPlan(plan);
 
   if (plan.toImport.length === 0) {
-    console.info(t("nothingToImport"));
+    console.info("Nada a importar. Nada foi gravado.");
     return 0;
   }
   if (!args.yes && !(await confirm(plan.toImport.length))) {
-    console.info(t("cancelled"));
+    console.info("Importação cancelada. Nada foi gravado.");
     return 0;
   }
 
@@ -84,91 +89,91 @@ function parseUrl(raw: string): URL {
 async function confirm(count: number): Promise<boolean> {
   const readline = createInterface({ input: stdin, output: stdout });
   try {
-    const answer = await readline.question(t("confirm", { count }));
-    return answer.trim().toLowerCase() === t("confirmYes");
+    const answer = await readline.question(
+      `Importar ${publications(count)}? (${CONFIRM_YES}/N) `,
+    );
+    return answer.trim().toLowerCase() === CONFIRM_YES;
   } finally {
     readline.close();
   }
 }
 
 function printPlan(plan: ImportPlan) {
-  console.info(t("planFound", { count: plan.found }));
-  console.info(`  ${t("planExisting", { count: plan.existing.length })}`);
-  console.info(`  ${t("planToImport", { count: plan.toImport.length })}`);
+  console.info(
+    plan.found === 0
+      ? "Nenhuma Publication encontrada"
+      : `${publications(plan.found)} ${plan.found === 1 ? "encontrada" : "encontradas"}`,
+  );
+  console.info(`  Já no Catalog: ${plan.existing.length}`);
+  console.info(`  A importar: ${plan.toImport.length}`);
   if (plan.failures.length > 0) {
-    console.info(`  ${t("planFailures", { count: plan.failures.length })}`);
-    printSection("failures", plan.failures.map(failureLine));
+    console.info(`  Com falha: ${plan.failures.length}`);
+    printSection("Falhas", plan.failures.map(failureLine));
   }
 }
 
 function printReport(report: ImportReport, plan: ImportPlan) {
+  printSection("Novas", report.created.map(item));
+  printSection("Já existiam", report.existing.map(item));
   printSection(
-    "created",
-    report.created.map((ref) => t("item", ref)),
-  );
-  printSection(
-    "existing",
-    report.existing.map((ref) => t("item", ref)),
-  );
-  printSection(
-    "pending",
+    "Pendentes",
     report.pending.map(({ unparsed, ...ref }) =>
       unparsed.length > 0
-        ? t("pendingItem", { ...ref, unparsed: unparsed.join(" | ") })
-        : t("pendingItemNoIssues", ref),
+        ? `${item(ref)}: não interpretado: ${unparsed.join(" | ")}`
+        : `${item(ref)}: nenhuma Issue reconhecida`,
     ),
   );
   printSection(
-    "preSale",
+    "Em pré-venda",
     report.preSale.map(({ releaseDate, ...ref }) =>
       releaseDate
-        ? t("preSaleItem", { ...ref, releaseDate })
-        : t("preSaleItemNoDate", ref),
+        ? `${item(ref)} (lançamento: ${releaseDate})`
+        : `${item(ref)} (sem data de lançamento)`,
     ),
   );
   printSection(
-    "missingFields",
-    report.missingFields.map(({ fields, ...ref }) =>
-      t("missingFieldsItem", { ...ref, fields: fields.join(", ") }),
+    "Com dados faltando",
+    report.missingFields.map(
+      ({ fields, ...ref }) => `${item(ref)}: ${fields.join(", ")}`,
     ),
   );
   // as falhas do plano já apareceram antes da confirmação
   const newFailures = report.failures.filter(
     (failure) => !plan.failures.includes(failure),
   );
-  printSection("failures", newFailures.map(failureLine));
+  printSection("Falhas", newFailures.map(failureLine));
 }
 
-type Section =
-  | "created"
-  | "existing"
-  | "pending"
-  | "preSale"
-  | "missingFields"
-  | "failures";
-
-function printSection(section: Section, lines: string[]) {
+function printSection(title: string, lines: string[]) {
   if (lines.length === 0) return;
-  console.info(`\n${t(section, { count: lines.length })}`);
+  console.info(`\n${title} (${lines.length})`);
   for (const line of lines) console.info(`  - ${line}`);
 }
 
 function failureLine({ sku, title, code, fields }: ImportFailure): string {
-  const item =
+  const label =
     sku && title
-      ? t("item", { sku, title })
-      : (sku ?? title ?? t("unknownItem"));
+      ? item({ sku, title })
+      : (sku ?? title ?? "(sem identificação)");
   const fieldNames = fields ? ` (${Object.keys(fields).join(", ")})` : "";
-  return t("failureItem", { item, reason: `${tError(code)}${fieldNames}` });
+  return `${label}: ${tError(code)}${fieldNames}`;
+}
+
+function item({ sku, title }: { sku: string; title: string }): string {
+  return `${sku} · ${title}`;
+}
+
+function publications(count: number): string {
+  return `${count} ${count === 1 ? "Publication" : "Publications"}`;
 }
 
 function printError(error: unknown) {
   if (error instanceof AppError) {
-    console.error(t("error", { message: tError(error.code) }));
+    console.error(`Erro: ${tError(error.code)}`);
     return;
   }
   console.error(error);
-  console.error(t("error", { message: tError("internal_error") }));
+  console.error(`Erro: ${tError("internal_error")}`);
 }
 
 main(process.argv.slice(2))
