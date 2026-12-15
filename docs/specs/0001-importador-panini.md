@@ -4,13 +4,14 @@
 
 ## Seams de teste
 
-Nenhuma página nem rota HTTP muda, então não há Playwright nem `api.request()`. São três seams:
+Nenhuma página nem rota HTTP muda, então não há Playwright nem `api.request()`. São quatro seams:
 
 1. **Intérprete do "Conteúdo original"**: função pura, texto → Issues candidatas mais trechos não interpretados. Teste de unidade com uma tabela de exemplos escritos à mão. Cobre o grosso das regras (PRD, histórias 19–30).
 2. **`ImporterService` (plan → execute)**: testado por uma classe filha de teste, `FakeImporterService`, que devolve registros de importação escritos à mão. Usa o Mongo em memória e `createServices(db)`. Cobre: ignorar o que já existe, mesma Issue em duas Publications, pendentes, Series Alias, desnormalização, relatório e falha parcial.
 3. **Tradutor de URL da Panini** (`PaniniImporterService.parseUrl`): função estática pura. Cobre os filtros aceitos, ignorados e recusados (PRD, histórias 1–7 e 35–37).
+4. **Mapeamento do produto da Panini** (`PaniniImporterService.toRecord`): função estática pura, produto da API → `ImportRecord`. Cobre preço em centavos, rótulos, "Não disponível", pré-venda e `missingFields`, com produtos escritos à mão.
 
-O cliente GraphQL da Panini, o CLI e os repositórios são infraestrutura e ficam sem teste (CLAUDE.md, seção Testes).
+O cliente GraphQL da Panini e o CLI são infraestrutura e ficam sem teste (CLAUDE.md, seção Testes); a conversa real com a Panini é verificada à mão.
 
 ## Modelo de dados
 
@@ -186,7 +187,7 @@ Função pura, texto → `{ candidates: [{ title, startYear, number }], unparsed
 1. **Resolve o caminho com `route(url:)`.**
    - Um 301 é seguido: a resposta traz o caminho certo.
    - Produto → filtro por `sku`; categoria → filtro por `category_id` mais os filtros da URL.
-   - `null` ou um link para fora da loja → `import_page_not_found`.
+   - `null`, página institucional ou um link para fora da loja → `import_page_not_found`.
    - Busca (`/catalogsearch/result/`) → `products(search:)` mais os filtros.
 2. **Traduz os filtros.**
    - Valor único vira `{ eq }`, múltiplo vira `{ in }`, e `price` vira `{ from, to }`.
@@ -231,17 +232,17 @@ Função pura, texto → `{ candidates: [{ title, startYear, number }], unparsed
 | `AppError` | 1, com a tradução do `code` |
 | Outro erro | 1, como `internal_error`; o erro completo vai para o log |
 
-**Textos:** `createTranslator` do next-intl com o `pt-BR.json`. O relatório usa o namespace novo `ImportCli`, e os erros usam `Errors`.
+**Textos:** em português, no próprio comando. Só os erros vêm do `pt-BR.json` (`Errors`), pelo `code`, com o `createTranslator` do next-intl.
 
 ### Códigos de erro novos (`ErrorCode` e `Errors`)
 
 | Código | Status | Quando |
 |---|---|---|
-| `import_url_unsupported` | 400 | nenhum importador aceita a URL, ou a URL é inválida |
+| `import_url_unsupported` | 400 | nenhum importador aceita a URL, a URL é inválida, ou o tipo de página ainda não é aceito (categoria e busca até a fatia de listagens) |
 | `import_filter_unsupported` | 400 | a URL tem um parâmetro desconhecido |
 | `import_page_not_found` | 404 | a página não existe na fonte, ou aponta para fora da loja |
 | `import_collection_not_found` | 404 | nenhum produto bate com o texto da coleção |
-| `import_source_unavailable` | 503 | a fonte falhou depois das novas tentativas, ou devolveu erro do GraphQL na listagem |
+| `import_source_unavailable` | 503 | a fonte falhou depois das novas tentativas, ou devolveu erro do GraphQL. Erro só em `custom_attributesV2` não conta: os campos vão para `missingFields` |
 
 ### Rotas e páginas
 
@@ -263,7 +264,7 @@ Nenhuma.
   - Até 2 novas tentativas, com 1 s e depois 3 s de espera, para erro de rede ou 5xx.
   - Erro do GraphQL não é repetido.
 - **Preço em centavos inteiros**, para não ter erro de arredondamento de float.
-- **O CLI traduz com o next-intl.** A regra é a mesma da web: o server devolve códigos e dados, e a apresentação traduz.
+- **O server devolve códigos, o CLI escreve os textos.** Os erros saem traduzidos do `Errors`, como na web; o resto do texto fica no comando.
 - **Biome.**
   - `@/server/repositories` entra nas importações proibidas para `app/`, `components/` e `cli/`.
   - `@/server/db` entra nas proibidas para `cli/`.
@@ -322,6 +323,13 @@ Fixtures mínimas, escritas à mão, sem copiar dados da Panini.
 - Filtros de valor único e múltiplo, e `price`.
 - `p` e os parâmetros de ordenação são ignorados.
 - `author` lança `import_filter_unsupported`.
+
+**`PaniniImporterService.toRecord`** (produtos escritos à mão):
+- Produto completo: todos os campos da tabela de mapeamento, com o preço em centavos (`199.9` → `19990`).
+- Encadernação "Não disponível" vira ausente.
+- Pré-venda por `is_pre_sale = "1"` ou por `erp_product_type = "pre_sale"`.
+- `custom_attributesV2` nulo: todos os campos que ele traria vão para `missingFields`.
+- Atributo ilegível (`pages` não positivo, `release_date` fora de `AAAA-MM-DD`) vai para `missingFields`; data com horário é aceita.
 
 ## Fora de escopo
 
