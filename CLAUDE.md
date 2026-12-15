@@ -15,13 +15,18 @@ App pessoal (que vai abrir para amigos e talvez para o público) para organizar 
 - `src/i18n/`: configuração do `next-intl` e `messages/pt-BR.json`. Todo texto de interface vem daqui.
 - `src/lib/`: utilitários genéricos sem regra de negócio.
 - `src/server/`: todo o back. `api/` é o app Hono, criado por `createApi(deps)` para injetar dependências nos testes; `db/` é a conexão com o Mongo (e o Mongo em memória para testes, `test-db.ts`); `env.ts` valida variáveis de ambiente.
+- `src/cli/`: comandos de terminal (ex.: importar). É apresentação, como `app/`: monta o texto com as traduções do `pt-BR.json` e chama os services.
 - `e2e/`: testes Playwright.
 
 Fronteiras (o Biome as verifica):
 
 - `src/server` é independente do front: a API devolve códigos (ex.: `{ "error": "publication_not_found" }`), nunca texto para a pessoa ler; o front traduz.
 - O front (`app/`, `components/`) usa a API (HTTP) para ações. Para leitura, um Server Component chama código de domínio do server direto, sem passar por HTTP (ADR 0003). Ele nunca importa `server/api` ou `server/db`.
-- A organização do domínio dentro de `src/server` ainda não está fixada: ela sai da primeira funcionalidade e vira regra aqui.
+- Organização do domínio dentro de `src/server` (definida na spec 0001):
+  - `schemas/models/`: schemas Zod dos documentos do Mongo, um por entidade.
+  - `repositories/`: acesso ao Mongo. Um `BaseRepository<T>` genérico (create, find, update, upsert…) e um repositório por entidade herdando dele. Sem regra de negócio; quando a entidade é copiada em outros documentos (ADR 0004), o repositório dela propaga a mudança para as cópias.
+  - `services/`: regras de negócio, em classes que recebem os repositórios no construtor. Uma família de services com a mesma forma usa uma classe base abstrata (ex.: `ImporterService`, com uma classe filha por fonte).
+  - Quem está fora de `src/server` recebe os services prontos de `getServices()`, que conecta no banco e monta repositórios e services (os testes usam `createServices(db)` com o Mongo em memória). Nunca importa `repositories` nem `db`. Os Server Components leem pelos services, as ações do front passam pela API e o CLI chama os services direto.
 
 `cacheComponents` está ligado: um Server Component que lê o banco precisa de `<Suspense>` ou `'use cache'`. Consulte a doc do Next em `node_modules/next/dist/docs/` (ver AGENTS.md).
 

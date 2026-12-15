@@ -4,11 +4,13 @@ Ordem planejada das funcionalidades. Cada item vira um PRD (`/prd`) quando chega
 
 | # | Funcionalidade | Status | PRD |
 |---|---|---|---|
-| 1 | Importador do Catalog a partir da Panini (DC), com Corrections que sobrevivem a reimportações | a fazer | – |
+| 1 | Importador do Catalog a partir de URLs da Panini | em PRD | [0001](prd/0001-importador-panini.md) |
 | 2 | Navegar e buscar no Catalog | a fazer | – |
 | 3 | Collection e Wishlist | a fazer | – |
-| 4 | Cronologia baseada em Issues | a fazer | – |
-| 5 | Login e acesso para amigos | a fazer | – |
+| 4 | Corrections (resolve as Pending Publications; vem antes da cronologia, que depende de Issues certas) | a fazer | – |
+| 5 | Cronologia baseada em Issues | a fazer | – |
+| 6 | Login e acesso para amigos | a fazer | – |
+| 7 | Atualizar Publications já importadas, respeitando as Corrections (datas de pré-venda, histórico de preço) | a fazer | – |
 
 Status: `a fazer` → `em PRD` → `em andamento` → `feito`.
 
@@ -18,6 +20,17 @@ Status: `a fazer` → `em PRD` → `em andamento` → `feito`.
 - Importar a base do Notion: avaliar depois de ver a exportação.
 - Exibir sinopses e capas da Panini para outros usuários (restrição dos termos da Panini).
 
-## Notas para o PRD do importador
+## Notas para a spec do importador
 
-Levantado em 2026-12-12: a Panini expõe uma API GraphQL pública em `https://panini.com.br/graphql` (Magento 2), sem login. A categoria DC é a de id `20`. Cada produto traz ISBN, coleção, número do volume, preço, páginas, acabamento, data de lançamento, autores e o campo `product_contains` ("Conteúdo original"), em texto livre como `Batman (2016) 45-50; DC Nation (2018) 0`. Ainda não confirmado: se produtos esgotados aparecem, se todo produto tem `product_contains` e se há limite de requisições.
+Levantado em 2026-12-13 contra a API GraphQL pública da Panini (`https://panini.com.br/graphql`, Magento 2, sem login):
+
+- **Atributos:** os atributos próprios da Panini só vêm por `custom_attributesV2`: `isbn`, `product_contains` ("Conteúdo original", em HTML), `collection`/`collection_code`, `number`, `author`, `pages`, `binding_description`, `release_date`, `is_pre_sale`, `cloudimage_base_image_full` (capa). Esse campo dá erro do servidor em cerca de 11% dos produtos. Dividir a consulta em partes com `filters:` recupera a maioria dos valores.
+- **Identidade:** o ISBN é único e válido em quase todos os produtos, e as capas variantes têm ISBN próprio. O SKU também é único, no padrão `[A-Z]{5}\d{3}`, com sufixo `V…` para variante e `R…` para reimpressão.
+- **URLs de produto:** `panini.com.br/<url_key>`. O `route(url:)` da API resolve produto, categoria e redirecionamentos 301.
+- **URLs de listagem:**
+  - Os filtros do site são `?<atributo>=<texto>` (valores múltiplos como `attr[0]=`, `attr[1]=`) e correspondem a `products(filter:)` com `{eq|in: texto}`.
+  - Busca: `/catalogsearch/result/?q=` corresponde a `products(search:)`.
+  - Exceções: `collection=<texto>` não funciona na API, que só filtra por `collection_code`; `author` não existe como filtro.
+  - Ordenação e página: `product_list_order`, `p` e `product_list_limit`.
+- **Paginação:** o `total_count` às vezes passa da quantidade de itens entregues. Pagine até a lista vir vazia e tire duplicatas por SKU.
+- **Limites:** não há limite de requisições visível. A API recusa mais de 10 aliases por consulta.
