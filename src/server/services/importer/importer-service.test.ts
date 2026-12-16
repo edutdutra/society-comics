@@ -48,10 +48,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await db.dropDatabase();
   repos = await createRepositories(db);
-  importer = new FakeImporterService({
-    publications: repos.publications,
-    now: () => NOW,
-  });
+  importer = new FakeImporterService({ ...repos, now: () => NOW });
 });
 
 async function importRecords(records: unknown[]) {
@@ -79,6 +76,25 @@ describe("ImporterService", () => {
       { sku: "ABC001", title: "Batman Vol. 1" },
       { sku: "ABC002", title: "Batman Vol. 2" },
     ]);
+  });
+
+  it("não traz de volta uma Publication apagada do Catalog", async () => {
+    await importRecords([record({ sku: "ABC001", title: "Batman Vol. 1" })]);
+    const imported = await repos.publications.findOne({
+      "source.sku": "ABC001",
+    });
+    if (!imported) throw new Error("Publication não foi gravada");
+    await repos.publications.softDelete(imported._id);
+
+    importer.records = [
+      record({ sku: "ABC001", title: "Batman Vol. 1" }),
+      record({ sku: "ABC002", title: "Batman Vol. 2" }),
+    ];
+    const plan = await importer.plan(URL_);
+
+    // já no plano, para a confirmação não contá-la como "a importar"
+    expect(plan.existing).toEqual([{ sku: "ABC001", title: "Batman Vol. 1" }]);
+    expect(plan.toImport.map(({ record }) => record.sku)).toEqual(["ABC002"]);
   });
 
   it("importa uma vez só um SKU que a fonte devolve repetido", async () => {
@@ -160,7 +176,7 @@ describe("ImporterService", () => {
         fields: ["isbn", "originalContent"],
       },
     ]);
-    // sem o intérprete do "Conteúdo original", nenhuma Issue é reconhecida
+    // sem "Conteúdo original", nenhuma Issue é reconhecida
     expect(report.pending).toEqual([
       { sku: "ABC001", title: "Batman Vol. 1", unparsed: [] },
       { sku: "ABC002", title: "Batman Vol. 2", unparsed: [] },
@@ -204,5 +220,193 @@ describe("ImporterService", () => {
     expect(publication?.originalContent.text).toBe(
       "Batman (2016) 1\nWorld\u2019s Finest (2022) 2\nCaçador \ufffd\nNightwing (2019) 84-86",
     );
+  });
+
+  describe("Issues e Series do Conteúdo original", () => {
+    async function publication(sku: string) {
+      const found = await repos.publications.findOne({ "source.sku": sku });
+      if (!found) throw new Error(`Publication ${sku} não foi gravada`);
+      return found;
+    }
+
+    /** As Issues da Publication como `Título (ano) #número`. */
+    async function contentsOf(sku: string) {
+      const { contents } = await publication(sku);
+      return contents.map(
+        ({ series, number }) =>
+          `${series.title} (${series.startYear ?? "?"}) #${number ?? "-"}`,
+      );
+    }
+
+    it("cria as Series e as Issues, e a Publication as embute iguais à fonte", async () => {
+      const report = await importRecords([
+        record({
+          sku: "ABC001",
+          originalContentHtml: "Batman (2016) 45-46; DC Nation (2018) 0",
+        }),
+      ]);
+
+      expect(report.pending).toEqual([]);
+      expect(await contentsOf("ABC001")).toEqual([
+        "Batman (2016) #45",
+        "Batman (2016) #46",
+        "DC Nation (2018) #0",
+      ]);
+
+      const { contents, pending } = await publication("ABC001");
+      expect(pending).toBe(false);
+      for (const ref of contents) {
+        const issue = await repos.issues.findById(ref.issueId);
+        expect(issue).toMatchObject({ number: ref.number, series: ref.series });
+        const series = await repos.series.findById(ref.series._id);
+        expect(series).toMatchObject({
+          _id: ref.series._id,
+          title: ref.series.title,
+          startYear: ref.series.startYear,
+        });
+      }
+      const series = await repos.series.find({}, { sort: { key: 1 } });
+      expect(series.map(({ key, aliases }) => ({ key, aliases }))).toEqual([
+        { key: "batman|2016", aliases: [] },
+        { key: "dc nation|2018", aliases: [] },
+      ]);
+    });
+
+    it("liga à mesma Issue duas Publications que a citam, sem duplicar a Series", async () => {
+      await importRecords([
+        record({ sku: "ABC001", originalContentHtml: "Batman (2016) 1-2" }),
+        record({ sku: "ABC002", originalContentHtml: "BATMAN (2016) 2-3" }),
+      ]);
+      await importRecords([
+        record({ sku: "ABC003", originalContentHtml: "Batman (2016) 3" }),
+      ]);
+
+      const first = await publication("ABC001");
+      const second = await publication("ABC002");
+      const third = await publication("ABC003");
+      expect(second.contents[0]?.issueId).toEqual(first.contents[1]?.issueId);
+      expect(third.contents[0]?.issueId).toEqual(second.contents[1]?.issueId);
+      expect(await repos.series.find({})).toHaveLength(1);
+      expect(await repos.issues.find({})).toHaveLength(3);
+      // a Series guarda o título como apareceu na primeira vez
+      expect(await contentsOf("ABC002")).toEqual([
+        "Batman (2016) #2",
+        "Batman (2016) #3",
+      ]);
+    });
+
+    it("guarda as Issues na ordem do texto, sem repetição", async () => {
+      await importRecords([
+        record({
+          sku: "ABC001",
+          originalContentHtml:
+            "Robin (2021) 2, 1; Batman: The World; Robin (2021) 1",
+        }),
+      ]);
+
+      expect(await contentsOf("ABC001")).toEqual([
+        "Robin (2021) #2",
+        "Robin (2021) #1",
+        "Batman: The World (?) #-",
+      ]);
+    });
+
+    it("deixa pendente a Publication com um trecho não interpretado, com as Issues que reconheceu", async () => {
+      const report = await importRecords([
+        record({
+          sku: "ABC001",
+          title: "Batman Vol. 1",
+          originalContentHtml: "Batman (2016) 1; Wayne Family Adventures TPB 1",
+        }),
+      ]);
+
+      expect(report.pending).toEqual([
+        {
+          sku: "ABC001",
+          title: "Batman Vol. 1",
+          unparsed: ["Wayne Family Adventures TPB 1"],
+        },
+      ]);
+      expect(await contentsOf("ABC001")).toEqual(["Batman (2016) #1"]);
+      expect((await publication("ABC001")).originalContent).toEqual({
+        text: "Batman (2016) 1; Wayne Family Adventures TPB 1",
+        unparsed: ["Wayne Family Adventures TPB 1"],
+      });
+    });
+
+    it("deixa pendente a Publication com o Conteúdo original vazio ou ausente", async () => {
+      const report = await importRecords([
+        record({
+          sku: "ABC001",
+          title: "Vazio",
+          originalContentHtml: "<p> </p>",
+        }),
+        record({ sku: "ABC002", title: "Ausente" }),
+      ]);
+
+      expect(report.pending).toEqual([
+        { sku: "ABC001", title: "Vazio", unparsed: [] },
+        { sku: "ABC002", title: "Ausente", unparsed: [] },
+      ]);
+      expect((await publication("ABC002")).originalContent.text).toBeNull();
+      expect(await repos.issues.find({})).toEqual([]);
+    });
+
+    it("põe nas falhas, e não em já existentes, um erro de chave duplicada que não é do SKU", async () => {
+      await importRecords([
+        record({ sku: "ABC001", originalContentHtml: "Batman (2016) 1" }),
+      ]);
+      const [issue] = await repos.issues.find({});
+      if (!issue) throw new Error("Issue não foi gravada");
+      // a Issue apagada ainda ocupa o índice único de (Series, número)
+      await repos.issues.softDelete(issue._id);
+
+      const report = await importRecords([
+        record({
+          sku: "ABC002",
+          title: "Batman Vol. 2",
+          originalContentHtml: "Batman (2016) 1",
+        }),
+      ]);
+
+      expect(report.existing).toEqual([]);
+      expect(report.created).toEqual([]);
+      expect(report.failures).toEqual([
+        { sku: "ABC002", title: "Batman Vol. 2", code: "internal_error" },
+      ]);
+    });
+
+    it("mostra no plano as Series que já existem e as que serão criadas, sem gravar nada", async () => {
+      await importRecords([
+        record({ sku: "ABC001", originalContentHtml: "Batman (2016) 1" }),
+      ]);
+      importer.records = [
+        record({
+          sku: "ABC002",
+          originalContentHtml: "Batman (2016) 2; Robin (2021) 1",
+        }),
+      ];
+
+      const plan = await importer.plan(URL_);
+
+      const [batman] = await repos.series.find({});
+      expect(plan.toImport[0]?.contents).toEqual([
+        {
+          series: {
+            id: batman?._id,
+            key: "batman|2016",
+            title: "Batman",
+            startYear: 2016,
+          },
+          number: "2",
+        },
+        {
+          series: { key: "robin|2021", title: "Robin", startYear: 2021 },
+          number: "1",
+        },
+      ]);
+      expect(plan.toImport[0]?.pending).toBe(false);
+      expect(await repos.series.find({})).toHaveLength(1);
+    });
   });
 });

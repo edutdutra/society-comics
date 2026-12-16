@@ -19,8 +19,8 @@ const IMPORTERS: ImporterClass[] = [PaniniImporterService];
 
 /** Monta repositórios e services sobre um banco (os testes passam o Mongo em memória). */
 export async function createServices(db: Db): Promise<Services> {
-  const { publications } = await createRepositories(db);
-  const importerDeps: ImporterDeps = { publications };
+  const { series, issues, publications } = await createRepositories(db);
+  const importerDeps: ImporterDeps = { series, issues, publications };
   return {
     importers: IMPORTERS.map((Importer) => new Importer(importerDeps)),
   };

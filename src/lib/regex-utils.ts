@@ -36,6 +36,58 @@ export class RegexUtils {
   /** Data `AAAA-MM-DD`, com ou sem horário depois; o grupo 1 é a data. */
   static readonly DATE_PREFIX = /^(\d{4}-\d{2}-\d{2})(?:[ T].*)?$/;
 
+  // "Conteúdo original" da fonte (ver o intérprete no importador)
+
+  /** Separa os trechos do texto: `;` ou quebra de linha. */
+  static readonly FRAGMENT_SEPARATOR = /[;\n]/;
+  /** Quebra de linha antes de uma continuação de números (`84\n-86`). */
+  static readonly CONTINUATION_LINE_BREAK = /\n(?=\s*[-/,]\s*\d)/g;
+  /** Pontuação e espaços sobrando nas pontas de um trecho. */
+  static readonly EDGE_PUNCTUATION = /^[\s,;.]+|[\s,;.]+$/g;
+  /** Marcador de parte de uma Issue: `(I)`, `(II)`, `(II,III)`, `(II-III)`. */
+  static readonly PART_MARKER = /\s*\((?:[IVX]+\s*[,-]\s*)*[IVX]+\)/g;
+  /** Termo que indica um encadernado estrangeiro, que não é uma Issue. */
+  static readonly BOUND_EDITION =
+    /\b(?:TPB|HC|Vol|Omnibus|Deluxe Edition|Absolute Edition|Compendium)\b/i;
+  /** Separa as Series de um trecho (vírgula, `e`, `E` ou `and`); o grupo guarda o separador. */
+  static readonly SERIES_SEPARATOR = /(\s*,\s*|\s+(?:e|E|and)\s+)/;
+  /** Um texto que é só números, intervalos e `/`. */
+  static readonly ONLY_NUMBERS = /^#?[\d\s/-]+$/;
+  /** Um texto que termina num número. */
+  static readonly ENDS_WITH_NUMBER = /\d$/;
+  /**
+   * Um pedaço `<título> [#]<números>` (a Series e as suas Issues): os
+   * números são valores ou intervalos `a-b`, com ou sem `#`, separados por
+   * `,`, `/`, `e`, `E` ou `and`.
+   */
+  static readonly ISSUE_PIECE =
+    /^(?<title>.+?)(?:\s*#\s*|\s+)(?<numbers>\d+(?:\s*-\s*#?\d+)?(?:\s*(?:,|\/|\s(?:e|E|and)\s)\s*#?\d+(?:\s*-\s*#?\d+)?)*)$/;
+  /** Um título com o ano de início entre parênteses no fim: `Batman (2016)`. */
+  static readonly TITLE_WITH_YEAR = /^(?<title>.+?)\s*\((?<year>\d{4})\)$/;
+  /** Separador entre os números de uma lista: `,`, `/`, `e`, `E` ou `and`. */
+  static readonly NUMBER_SEPARATOR = /\s*(?:,|\/|\s(?:e|E|and)\s)\s*/;
+  /** Um intervalo de números `a-b`; os grupos 1 e 2 são as pontas. */
+  static readonly NUMBER_RANGE = /^#?(\d+)\s*-\s*#?(\d+)$/;
+  /** Um número com `#` opcional; o grupo 1 é o número sem os zeros à esquerda. */
+  static readonly ISSUE_NUMBER = /^#?0*(\d+)$/;
+  /** Uma letra, de qualquer alfabeto. */
+  static readonly LETTER = /\p{L}/u;
+  /** Um parêntese, de abrir ou de fechar. */
+  static readonly PARENTHESIS = /[()]/;
+
+  // Tipografia
+
+  /** Aspas simples e apóstrofos tipográficos (`’`, `‘`, `‛`, `′`). */
+  static readonly TYPOGRAPHIC_APOSTROPHE = /[\u2018\u2019\u201B\u2032]/g;
+  /** Marcas combinantes (acentos, cedilha) que sobram depois de `normalize("NFD")`. */
+  static readonly COMBINING_MARK = /\p{M}/gu;
+  /** Sequência de espaços em branco. */
+  static readonly WHITESPACE_RUN = /\s+/g;
+  /** Pontuação no fim de um texto. */
+  static readonly TRAILING_PUNCTUATION = /[\s.,;:!?]+$/;
+  /** Hífens e travessões tipográficos (`‐`, `–`, `—`, `−`…). */
+  static readonly TYPOGRAPHIC_DASH = /[\u2010-\u2015\u2212]/g;
+
   // Erros de conexão com o Mongo Atlas
 
   /** O IP não está liberado no Network Access. */

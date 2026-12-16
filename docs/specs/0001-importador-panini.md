@@ -25,7 +25,7 @@ Três coleções. `series` e `issues` são a fonte da verdade; `issues` e `publi
 | `key` | string | título normalizado + `\|` + ano (ou vazio). **Índice único** |
 | `title` | string | como apareceu na primeira vez |
 | `startYear` | number \| null | |
-| `aliases` | string[] | chaves normalizadas de Series Alias. **Índice multikey**, não único: um índice único trataria todos os arrays vazios como o mesmo valor. Que dois Series não dividam um alias, nem um alias repita a `key` de outra Series, é garantido pelo código de quem cria aliases (item Corrections) |
+| `aliases` | string[] | chaves normalizadas de Series Alias. **Índice multikey** (entra com a consulta por alias, na fatia de Series Alias), não único: um índice único trataria todos os arrays vazios como o mesmo valor. Que dois Series não dividam um alias, nem um alias repita a `key` de outra Series, é garantido pelo código de quem cria aliases (item Corrections) |
 
 **Normalização da chave:**
 - Unicode NFKC, aspas tipográficas viram `'`, travessões viram `-`.
@@ -60,7 +60,7 @@ Neste PRD nada cria aliases. Eles chegam com o item Corrections, mas o intérpre
 | `isPreSale` | boolean | |
 | `coverUrl` | string \| null | endereço da capa no site da Panini; nunca uma cópia |
 | `prices` | `[{ cents, currency: "BRL", seenAt }]` | nasce com uma entrada; cresce no item de atualização |
-| `contents` | `[{ issueId, number, series: { _id, title, startYear } }]` | cópia das Issues, na ordem do texto, sem repetição. **Índice multikey** em `contents.issueId` |
+| `contents` | `[{ issueId, number, series: { _id, title, startYear } }]` | cópia das Issues, na ordem do texto, sem repetição. **Índice multikey** em `contents.issueId`, que entra com a primeira consulta das Publications de uma Issue (propagar uma Correction ou navegar) |
 | `originalContent` | `{ text: string \| null, unparsed: string[] }` | texto já sem HTML; `null` se não foi lido |
 | `pending` | boolean | `unparsed` não vazio **ou** `contents` vazio |
 | `missingFields` | string[] | campos que a fonte não entregou |
@@ -125,14 +125,14 @@ ImportPlan = {
   source, url,
   found: number,
   existing: [{ sku, title }],
-  toImport: [{ record, contents: [{ series: { id? , key, title, startYear }, number }], unparsed[], pending }],
+  toImport: [{ record, originalContent: { text, unparsed[] }, contents: [{ series: { id? , key, title, startYear }, number }], pending }],
   failures: [{ sku?, title?, code, fields? }]
 }
 ```
 
 **`execute(plan)`:**
 - Para cada item de `toImport`:
-  1. Faz upsert das Series pela chave e das Issues por `(series._id, number)`.
+  1. Faz upsert das Series pela chave e das Issues por `(series._id, number)`. As cópias que a Publication embute saem dos documentos gravados, não do plano.
   2. Insere a Publication.
 - Erro de chave duplicada no SKU (outra importação gravou antes) conta como `existing`.
 - Qualquer outro erro num item vai para `failures`, e os demais itens seguem.
@@ -150,21 +150,20 @@ ImportReport = {
 
 ### Intérprete do "Conteúdo original"
 
-Função pura, texto → `{ candidates: [{ title, startYear, number }], unparsed: string[] }`, mais a função pura "parece português" (ver Decisões).
+Função pura, "Conteúdo original" bruto (HTML, ou ausente) → `{ text, candidates: [{ title, startYear, number }], unparsed: string[] }`, onde `text` é o texto sem HTML que a Publication guarda (`null` se ausente). Ao lado dela, a função pura que calcula a chave da Series e, na fatia de Series Alias, a "parece português" (ver Decisões).
 
 **Limpeza:**
-- Tira as tags HTML e decodifica as entidades. Os pedaços de `<span>` se juntam sem espaço, então `84</i></span><span><i>-86` vira `84-86`.
+- Tira as tags HTML e decodifica as entidades. Os pedaços de `<span>` se juntam sem espaço, então `84</i></span><span><i>-86` vira `84-86`. Uma linha que começa com a continuação de uma lista de números (`-86`, `/87`, `, 88`) se junta à anterior.
 - Troca nbsp por espaço e travessões por `-`.
 - Tira os parênteses que envolvem o texto todo e a pontuação sobrando (`;,`, `.` no fim).
 
 **Divisão:**
 - Separa os trechos por `;` e por quebra de linha.
-- Dentro de um trecho, uma vírgula, ` e `, ` E ` ou ` and ` começa uma Series nova quando o que vem depois não é só número.
-- Um pedaço sem números seguido de vírgula se junta ao próximo, como em `Infinity, Inc.`.
+- Dentro de um trecho, uma vírgula, ` e `, ` E ` ou ` and ` começa uma Series nova só quando o que vem antes termina num número e o que vem depois não é só número. Assim `Batman (2016) 151, Detective Comics (2016) 1` divide, e `61-63, 66-69`, `Infinity, Inc. 18` e `Batman and Robin (2011) 1` não.
 
 **Formato de um trecho:** `<título> [(<ano>)] [#]<números>`.
 - **Ano:** `(AAAA)` logo depois do título. Sem parênteses, um número de 4 dígitos no fim é **número**: `Nightwing Annual 2025`.
-- **Números:** valores isolados ou intervalos `a-b`, separados por `,`, `/`, ` e ` ou ` E `.
+- **Números:** valores isolados ou intervalos `a-b`, separados por `,`, `/`, ` e `, ` E ` ou ` and `. Cada número pode vir com `#` (`#1, #3-4`). Zeros à esquerda saem (`01` é `1`).
   - Uma `/` entre números separa; dentro do título, faz parte do nome: `Batman/Superman`.
   - Marcadores de parte `(I)`, `(II)`, `(II,III)` são descartados.
   - Um intervalo invertido ou com mais de 300 números vai para `unparsed`.
@@ -290,17 +289,23 @@ Fixtures mínimas, escritas à mão, sem copiar dados da Panini.
 | `Nightwing (2016) 125-129; Nightwing Annual 2025` | Nightwing (2016) #125–129; Nightwing Annual #2025 | – |
 | `Detective Comics Annual (2012) 1` | Detective Comics Annual (2012) #1 | – |
 | `Starman (1994) #17-19` | #17, #18, #19 | – |
+| `Batman (2016) #1, #3-4` | #1, #3, #4 | – |
 | `Showcase 95 (1995) 12` | Showcase 95 (1995) #12 | – |
 | `Waller vs. Wildstorm #1-4` | Waller vs. Wildstorm (sem ano) #1 … #4 | – |
 | `Infinity, Inc. 18-19;, Infinity, Inc. Annual 1` | Infinity, Inc. #18, #19; Infinity, Inc. Annual #1 | – |
 | `Batman/Superman: World’s Finest (2022) 49` | Batman/Superman: World's Finest (2022) #49 | – |
+| `Batman and Robin (2011) 1` | Batman and Robin (2011) #1 | – |
 | `Batman: The World` | Batman: The World, sem número | – |
 | `<p><i>Nightwing (2019) 84</i></p><span><i>-86</i></span>` | #84, #85, #86 | – |
 | `(Action Comics (1938) 686; Superman (1987) 21)` | Action Comics #686; Superman #21 | – |
 | `Wayne Family Adventures TPB 1` | – | o trecho |
 | `Batman (2016) 1; Batman Vol. 3` | Batman (2016) #1 | `Batman Vol. 3` |
 | `Batman (2016) 50-10` | – | o trecho |
+| `Batman (2016) 1-301` | – | o trecho |
+| `Batman (2016; Superman (1987) 21` | Superman (1987) #21 | `Batman (2016` |
 | vazio / `null` | – | – |
+
+Chave da Series: `Batman/Superman: World’s Finest` (2022) → `batman/superman: world's finest|2022`; `  Teen   Titans GO! ` (2013) → `teen titans go|2013`; `Caçador de Marte` sem ano → `cacador de marte|`.
 
 "Parece português": `As Aventuras Do Superman (1987)` e `Absolute Caçador De Marte (2025)` dão sim; `Batman: The World` e `Teen Titans Go! (2013)` dão não.
 
