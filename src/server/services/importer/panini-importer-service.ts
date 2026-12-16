@@ -1,3 +1,4 @@
+import { RegexUtils } from "@/lib/regex-utils";
 import {
   BadRequestError,
   NotFoundError,
@@ -26,15 +27,6 @@ const HOSTS = new Set(["panini.com.br", "www.panini.com.br"]);
 const SEARCH_PATH = "catalogsearch/result";
 /** Quantos redirecionamentos seguir antes de desistir. */
 const MAX_REDIRECTS = 3;
-
-/** Barras no começo e no fim do caminho. */
-const EDGE_SLASHES_REGEX = /^\/+|\/+$/g;
-/** Parâmetros de rastreio, que não mudam o que a URL mostra. */
-const TRACKING_PARAM_REGEX = /^(?:utm_.+|gclid|fbclid)$/;
-/** Uma URL absoluta, com esquema (`https:`, `mailto:`…). */
-const ABSOLUTE_URL_REGEX = /^[a-z][a-z\d+.-]*:/i;
-/** Data `AAAA-MM-DD`, com ou sem horário depois. */
-const DATE_PREFIX_REGEX = /^(\d{4}-\d{2}-\d{2})(?:[ T].*)?$/;
 
 /**
  * Campos da Publication que só vêm em `custom_attributesV2`. Quando a
@@ -103,7 +95,7 @@ export class PaniniImporterService extends ImporterService {
   static parseUrl(url: URL): PaniniTarget {
     const path = PaniniImporterService.trimSlashes(url.pathname);
     const params = [...url.searchParams.keys()].filter(
-      (name) => !TRACKING_PARAM_REGEX.test(name),
+      (name) => !RegexUtils.TRACKING_PARAM.test(name),
     );
     if (path === "" || path === SEARCH_PATH || params.length > 0) {
       throw PaniniImporterService.urlUnsupported(url, { params });
@@ -133,7 +125,7 @@ export class PaniniImporterService extends ImporterService {
     }
 
     const rawDate = attributes.value("release_date");
-    const releaseDate = rawDate?.match(DATE_PREFIX_REGEX)?.[1];
+    const releaseDate = rawDate?.match(RegexUtils.DATE_PREFIX)?.[1];
     if (rawDate !== undefined && releaseDate === undefined) {
       unreadable.push("releaseDate");
     }
@@ -247,7 +239,7 @@ export class PaniniImporterService extends ImporterService {
 
   /** O caminho dentro da loja, ou `undefined` se a URL aponta para fora dela. */
   private static storePath(relativeUrl: string): string | undefined {
-    if (!ABSOLUTE_URL_REGEX.test(relativeUrl)) {
+    if (!RegexUtils.ABSOLUTE_URL.test(relativeUrl)) {
       return PaniniImporterService.trimSlashes(relativeUrl);
     }
     const target = new URL(relativeUrl);
@@ -268,7 +260,7 @@ export class PaniniImporterService extends ImporterService {
   }
 
   private static trimSlashes(path: string): string {
-    return path.replace(EDGE_SLASHES_REGEX, "");
+    return path.replace(RegexUtils.EDGE_SLASHES, "");
   }
 
   private static urlUnsupported(url: URL, context: Record<string, unknown>) {
