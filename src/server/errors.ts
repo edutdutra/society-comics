@@ -17,6 +17,7 @@ export type ErrorCode =
   | "import_url_unsupported"
   | "import_filter_unsupported"
   | "import_page_not_found"
+  | "import_source_collection_not_found"
   | "import_source_unavailable";
 
 export type ErrorStatus = 400 | 404 | 409 | 500 | 503;

@@ -1,5 +1,6 @@
 import { HtmlUtils } from "@/lib/html-utils";
 import { RegexUtils } from "@/lib/regex-utils";
+import { TextUtils } from "@/lib/text-utils";
 
 /** Mais números que isso num intervalo é erro de digitação, não uma lista. */
 const MAX_RANGE_SIZE = 300;
@@ -56,22 +57,13 @@ export class OriginalContentParser {
    * mesma Series.
    */
   static seriesKey(title: string, startYear: number | null): string {
-    const normalized = OriginalContentParser.plainTypography(
-      title.normalize("NFKC"),
-    )
-      .normalize("NFD")
-      .replace(RegexUtils.COMBINING_MARK, "")
-      .replace(RegexUtils.WHITESPACE_RUN, " ")
-      .trim()
-      .toLowerCase()
-      .replace(RegexUtils.TRAILING_PUNCTUATION, "");
-    return `${normalized}|${startYear ?? ""}`;
+    return `${TextUtils.toComparable(title)}|${startYear ?? ""}`;
   }
 
   /** Os trechos do texto, separados por `;` e quebra de linha, já limpos. */
   private static fragments(text: string): string[] {
     const clean = OriginalContentParser.unwrap(
-      OriginalContentParser.plainTypography(text)
+      TextUtils.plainTypography(text)
         .replace(RegexUtils.CONTINUATION_LINE_BREAK, "")
         .trim(),
     );
@@ -79,13 +71,6 @@ export class OriginalContentParser {
       .split(RegexUtils.FRAGMENT_SEPARATOR)
       .map((fragment) => fragment.replace(RegexUtils.EDGE_PUNCTUATION, ""))
       .filter((fragment) => fragment.length > 0);
-  }
-
-  /** Aspas simples tipográficas viram `'`; travessões viram `-`. */
-  private static plainTypography(text: string): string {
-    return text
-      .replace(RegexUtils.TYPOGRAPHIC_APOSTROPHE, "'")
-      .replace(RegexUtils.TYPOGRAPHIC_DASH, "-");
   }
 
   /** Tira os parênteses que envolvem o texto todo: `(Batman (2016) 1)`. */

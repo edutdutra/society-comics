@@ -32,6 +32,8 @@ export class RegexUtils {
   static readonly ARRAY_PARAM = /^(.+)\[\d+\]$/;
   /** Faixa de preço da Panini, `<de>-<até>`, com uma das pontas opcional (`100-`); os grupos 1 e 2 são as pontas. */
   static readonly PRICE_RANGE = /^(\d+(?:\.\d+)?)?-(\d+(?:\.\d+)?)?$/;
+  /** SKU de assinatura da Panini: `SUB` seguido só de números. */
+  static readonly PANINI_SUBSCRIPTION_SKU = /^SUB\d+$/;
   /** O host de uma connection string; o grupo 1 é o host, sem usuário e senha. */
   static readonly CONNECTION_STRING_HOST = /^[^:]+:\/\/(?:[^@/]*@)?([^/?]+)/;
 

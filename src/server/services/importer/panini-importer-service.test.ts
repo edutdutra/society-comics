@@ -351,3 +351,92 @@ describe("PaniniImporterService.toRecord", () => {
     expect(record.missingFields).toEqual([]);
   });
 });
+
+/** Um produto da busca com a coleção da editora dada. */
+function searchHit(sku: string, sourceCollection: string, type = "simple") {
+  return {
+    ...product([
+      { code: "collection", value: sourceCollection },
+      { code: "erp_product_type", value: type },
+    ]),
+    sku,
+  };
+}
+
+/** Um produto da busca que veio sem os atributos. */
+function searchHitWithoutAttributes(sku: string) {
+  return { ...product(null), sku };
+}
+
+describe("PaniniImporterService.sourceCollectionCode", () => {
+  it("usa os 5 primeiros caracteres do SKU do primeiro produto daquela coleção", () => {
+    expect(
+      PaniniImporterService.sourceCollectionCode("A SAGA DO BATMAN", [
+        searchHit("SUB1234", "A SAGA DO BATMAN", "subscription"),
+        searchHitWithoutAttributes("ABCDE010"),
+        searchHit("XYZWV001", "A SAGA DO SUPERMAN"),
+        searchHit("ASABA071", "A SAGA DO BATMAN"),
+        searchHit("ASABA070", "A SAGA DO BATMAN"),
+      ]),
+    ).toBe("ASABA");
+  });
+
+  it("compara o texto sem caixa, acentos nem espaços repetidos", () => {
+    expect(
+      PaniniImporterService.sourceCollectionCode(
+        "  lanterna verde (2025)  n.01",
+        [searchHit("ALVER001", "LANTERNA VERDE (2025) N.01")],
+      ),
+    ).toBe("ALVER");
+    expect(
+      PaniniImporterService.sourceCollectionCode("CACADOR DE MARTE", [
+        searchHit("ACMAR002", "Caçador de Marte"),
+      ]),
+    ).toBe("ACMAR");
+  });
+
+  it("não acha código quando nenhum produto é daquela coleção", () => {
+    expect(
+      PaniniImporterService.sourceCollectionCode("A SAGA DO BATMAN", [
+        searchHit("ABCDE001", "A SAGA DO BATMAN ESPECIAL"),
+        searchHit("SUB1234", "A SAGA DO BATMAN", "subscription"),
+      ]),
+    ).toBeUndefined();
+  });
+});
+
+describe("PaniniImporterService.isPublication", () => {
+  it.each([
+    [
+      "um produto comum",
+      product([{ code: "erp_product_type", value: "simple" }]),
+      true,
+    ],
+    [
+      "um produto em pré-venda",
+      product([{ code: "erp_product_type", value: "pre_sale" }]),
+      true,
+    ],
+    ["um produto sem atributos", product(null), true],
+    [
+      "uma assinatura",
+      {
+        ...product([{ code: "erp_product_type", value: "subscription" }]),
+        sku: "SUB1234",
+      },
+      false,
+    ],
+    [
+      "uma assinatura sem atributos, pelo SKU",
+      { ...product(null), sku: "SUB1234" },
+      false,
+    ],
+    [
+      "uma coleção cujo código começa com SUB",
+      { ...product(null), sku: "SUBMA001" },
+      true,
+    ],
+  ])("%s → %s", (_, item, expected) => {
+    expect(PaniniImporterService.isPublication(item)).toBe(expected);
+  });
+});

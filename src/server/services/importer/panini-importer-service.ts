@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { RegexUtils } from "@/lib/regex-utils";
+import { TextUtils } from "@/lib/text-utils";
 import {
   BadRequestError,
   NotFoundError,
@@ -106,6 +107,10 @@ export type RecoveredAttributes = {
 };
 /** Rótulo que a Panini usa quando não sabe a encadernação. */
 const UNKNOWN_BINDING = "Não disponível";
+/** `erp_product_type` de uma assinatura, que não é Publication. */
+const SUBSCRIPTION_TYPE = "subscription";
+/** O código da coleção da editora são os primeiros caracteres do SKU. */
+const COLLECTION_CODE_LENGTH = 5;
 
 const ROUTE_QUERY = `query ($url: String!) {
   route(url: $url) {
@@ -177,7 +182,11 @@ const ATTRIBUTE_PARTS_QUERY = `query ($skus: [String]) {
 }`;
 
 /** Filtro de um atributo na API: um valor vira `eq`, vários viram `in`, e o preço vira `{ from, to }`. */
-type GraphqlFilter = { eq: string } | { in: string[] } | PriceRange;
+type GraphqlFilter =
+  | { eq: string }
+  | { in: string[] }
+  | { match: string }
+  | PriceRange;
 
 /** As variáveis de uma consulta de listagem: busca ou categoria, mais os filtros. */
 type ListingVariables = {
@@ -321,6 +330,48 @@ export class PaniniImporterService extends ImporterService {
     };
   }
 
+  /**
+   * Se o produto é uma Publication. Assinaturas (ex.: "Assinatura Absolute
+   * Batman - Bimestral") também são produtos da loja, mas não são uma
+   * Publication: não reúnem Issues. A Panini as marca no
+   * `erp_product_type`; sem os atributos, pelo SKU (`SUB` + número).
+   */
+  static isPublication(product: PaniniProduct): boolean {
+    const type = PaniniImporterService.attributeValue(
+      product,
+      "erp_product_type",
+    );
+    return (
+      type !== SUBSCRIPTION_TYPE &&
+      !RegexUtils.PANINI_SUBSCRIPTION_SKU.test(product.sku)
+    );
+  }
+
+  /**
+   * O código de uma coleção da editora a partir do nome que o site põe na
+   * URL: a API não filtra pelo nome, só pelo código. Usa o primeiro
+   * produto (que não seja assinatura) cuja coleção, normalizada, é igual
+   * ao nome; o código são os 5 primeiros caracteres do SKU dele.
+   */
+  static sourceCollectionCode(
+    name: string,
+    products: PaniniProduct[],
+  ): string | undefined {
+    const wanted = TextUtils.toComparable(name);
+    const match = products.find((product) => {
+      const collection = PaniniImporterService.attributeValue(
+        product,
+        "collection",
+      );
+      return (
+        PaniniImporterService.isPublication(product) &&
+        collection !== undefined &&
+        TextUtils.toComparable(collection) === wanted
+      );
+    });
+    return match?.sku.slice(0, COLLECTION_CODE_LENGTH);
+  }
+
   canHandle(url: URL): boolean {
     return HOSTS.has(url.hostname);
   }
@@ -346,36 +397,83 @@ export class PaniniImporterService extends ImporterService {
   }
 
   /**
-   * Todas as páginas de uma listagem (busca ou categoria, mais os filtros
-   * da URL), de 50 em 50, com uma pausa entre elas, até a lista vir vazia:
-   * o `total_count` da Panini não bate com o que ela entrega. Um SKU
-   * repetido entre páginas é tirado pela classe base.
+   * Uma listagem (busca ou categoria, mais os filtros da URL). O filtro de
+   * coleção vira o código da coleção antes.
    */
   private async fetchListing(
     url: URL,
     filters: PaniniFilters,
     scope: { search: string } | { category_id: GraphqlFilter },
   ): Promise<unknown[]> {
-    if (filters.attributes.collection) {
-      // a API não filtra pelo nome da coleção da editora; a tradução chega na fatia de coleção
-      throw PaniniImporterService.filterUnsupported(
-        url,
-        "collection",
-        filters.attributes.collection.join(", "),
-      );
-    }
-    const filter = PaniniImporterService.toGraphqlFilter(filters);
+    const { collection: sourceCollectionNames, ...attributes } =
+      filters.attributes;
+    const filter = PaniniImporterService.toGraphqlFilter({
+      ...filters,
+      attributes,
+    });
     const variables: ListingVariables =
       "search" in scope
         ? { search: scope.search, filter }
         : { filter: { ...filter, ...scope } };
+    if (!sourceCollectionNames) return this.fetchAllPages(url, variables);
 
+    // A API só filtra a coleção da editora pelo código, e só por `match`
+    // (aproximado, um código por vez): uma listagem por coleção, com os
+    // SKUs daquele código.
+    const records: unknown[] = [];
+    for (const name of sourceCollectionNames) {
+      await sleep(PAGE_DELAY_MS);
+      const code = await this.resolveSourceCollectionCode(url, name);
+      await sleep(PAGE_DELAY_MS);
+      records.push(
+        ...(await this.fetchAllPages(
+          url,
+          {
+            ...variables,
+            filter: { ...variables.filter, collection_code: { match: code } },
+          },
+          (product) => product.sku.startsWith(code),
+        )),
+      );
+    }
+    return records;
+  }
+
+  /**
+   * O código da coleção da editora com aquele nome: busca o nome na API e
+   * usa o primeiro produto da coleção (ver `sourceCollectionCode`).
+   */
+  private async resolveSourceCollectionCode(
+    url: URL,
+    name: string,
+  ): Promise<string> {
+    const products = await this.fetchPage({ search: name, filter: {} }, 1);
+    const code = PaniniImporterService.sourceCollectionCode(name, products);
+    if (code) return code;
+    throw new NotFoundError(
+      "import_source_collection_not_found",
+      `No Panini product in collection "${name}": ${url.href}`,
+      { context: { url: url.href, collection: name } },
+    );
+  }
+
+  /**
+   * Todas as páginas de uma listagem, de 50 em 50, com uma pausa entre
+   * elas, até a lista vir vazia: o `total_count` da Panini não bate com o
+   * que ela entrega. Um SKU repetido entre páginas é tirado pela classe
+   * base. `keep` descarta os produtos que a API trouxe a mais.
+   */
+  private async fetchAllPages(
+    url: URL,
+    variables: ListingVariables,
+    keep: (product: PaniniProduct) => boolean = () => true,
+  ): Promise<unknown[]> {
     const records: unknown[] = [];
     for (let page = 1; page <= MAX_PAGES; page++) {
       if (page > 1) await sleep(PAGE_DELAY_MS);
       const products = await this.fetchPage(variables, page);
       if (products.length === 0) return records;
-      records.push(...(await this.toRecords(products)));
+      records.push(...(await this.toRecords(products.filter(keep))));
     }
     throw new ServiceUnavailableError(
       "import_source_unavailable",
@@ -407,8 +505,12 @@ export class PaniniImporterService extends ImporterService {
    * partes, e chegam com o que der para recuperar.
    */
   private async toRecords(
-    products: PaniniProduct[],
+    fetched: PaniniProduct[],
   ): Promise<ImportRecordInput[]> {
+    // uma assinatura cujos atributos falharam e cujo SKU não é `SUB…` passa: não há como saber
+    const products = fetched.filter((product) =>
+      PaniniImporterService.isPublication(product),
+    );
     const failed = products
       .filter((product) => !product.custom_attributesV2)
       .map((product) => product.sku);
@@ -543,6 +645,16 @@ export class PaniniImporterService extends ImporterService {
     return Object.entries(FIELD_ATTRIBUTES)
       .filter(([, sources]) => sources.some((code: string) => !codes.has(code)))
       .map(([field]) => field);
+  }
+
+  /** O valor simples de um atributo do produto, se a Panini o entregou. */
+  private static attributeValue(
+    product: PaniniProduct,
+    code: string,
+  ): string | undefined {
+    return PaniniImporterService.readAttributes(
+      product.custom_attributesV2?.items ?? [],
+    ).value(code);
   }
 
   private static readAttributes(items: PaniniAttribute[]) {
