@@ -49,6 +49,7 @@ export const PaniniRouteResponseSchema = z.object({
       relative_url: z.string().nullable(),
       redirect_code: z.number(),
       sku: z.string().optional(),
+      id: z.number().optional(),
     })
     .nullable(),
 });

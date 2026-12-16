@@ -28,6 +28,10 @@ export class RegexUtils {
   static readonly EDGE_SLASHES = /^\/+|\/+$/g;
   /** Parâmetros de rastreio, que não mudam o que a URL mostra. */
   static readonly TRACKING_PARAM = /^(?:utm_.+|gclid|fbclid)$/;
+  /** Parâmetro de valor múltiplo, `nome[0]`; o grupo 1 é o nome. */
+  static readonly ARRAY_PARAM = /^(.+)\[\d+\]$/;
+  /** Faixa de preço da Panini, `<de>-<até>`, com uma das pontas opcional (`100-`); os grupos 1 e 2 são as pontas. */
+  static readonly PRICE_RANGE = /^(\d+(?:\.\d+)?)?-(\d+(?:\.\d+)?)?$/;
   /** O host de uma connection string; o grupo 1 é o host, sem usuário e senha. */
   static readonly CONNECTION_STRING_HOST = /^[^:]+:\/\/(?:[^@/]*@)?([^/?]+)/;
 

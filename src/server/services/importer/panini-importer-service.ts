@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { RegexUtils } from "@/lib/regex-utils";
 import {
   BadRequestError,
@@ -20,13 +21,58 @@ import {
   PaniniGraphqlClient,
 } from "@/server/services/importer/panini-graphql-client";
 
-/** O que a URL da Panini pede para importar. A busca entra com as listagens. */
-export type PaniniTarget = { kind: "path"; path: string };
+/** Os filtros de uma listagem da Panini, já lidos da URL. */
+export type PaniniFilters = {
+  /** Atributo filtrado → valores (rótulos, como o site os põe na URL). */
+  attributes: Record<string, string[]>;
+  /** Faixa de preço; sem uma das pontas, a faixa é aberta (`100-`). */
+  price?: PriceRange;
+};
+
+type PriceRange = { from?: string; to?: string };
+
+/**
+ * O que a URL da Panini pede para importar. Só a API sabe se um caminho é
+ * de produto ou de categoria; a busca já se sabe pela URL.
+ */
+export type PaniniTarget =
+  | { kind: "path"; path: string; filters: PaniniFilters }
+  | { kind: "search"; query: string; filters: PaniniFilters };
 
 const HOSTS = new Set(["panini.com.br", "www.panini.com.br"]);
 const SEARCH_PATH = "catalogsearch/result";
+/** Filtros do site que a API aceita como atributo, com o rótulo como valor. */
+const FILTER_ATTRIBUTES = new Set([
+  "year",
+  "month",
+  "binding_description",
+  "editorial",
+  "age_range_description",
+  "publication_type_description",
+  "collection",
+]);
+const PRICE_PARAM = "price";
+/** O texto da busca, em `catalogsearch/result`. */
+const SEARCH_PARAM = "q";
+/** Parâmetros que não mudam o que a listagem tem: página, ordenação e tamanho da página. */
+const IGNORED_PARAMS = new Set([
+  "p",
+  "product_list_order",
+  "product_list_dir",
+  "product_list_limit",
+]);
 /** Quantos redirecionamentos seguir antes de desistir. */
 const MAX_REDIRECTS = 3;
+/** Produtos por página numa listagem. */
+const PAGE_SIZE = 50;
+/** Pausa entre páginas, por cortesia com a Panini. */
+const PAGE_DELAY_MS = 500;
+/**
+ * Trava contra uma listagem que nunca acaba (a API passou a repetir a
+ * última página, por exemplo): 200 páginas são 10 mil produtos, mais que
+ * o catálogo inteiro da Panini.
+ */
+const MAX_PAGES = 200;
 
 /**
  * Campos da Publication que só vêm em `custom_attributesV2`. Quando a
@@ -54,12 +100,17 @@ const ROUTE_QUERY = `query ($url: String!) {
     relative_url
     redirect_code
     ... on ProductInterface { sku }
+    ... on CategoryInterface { id }
   }
 }`;
 
-/** Sem `description` nem `short_description`: a sinopse nunca é pedida. */
-const PRODUCT_QUERY = `query ($sku: String!) {
-  products(filter: { sku: { eq: $sku } }) {
+/**
+ * Uma página de produtos: pelo SKU, por categoria ou por busca, com os
+ * filtros da URL. Sem `description` nem `short_description`: a sinopse
+ * nunca é pedida.
+ */
+const PRODUCTS_QUERY = `query ($search: String, $filter: ProductAttributeFilterInput, $page: Int!) {
+  products(search: $search, filter: $filter, pageSize: ${PAGE_SIZE}, currentPage: $page) {
     items {
       sku
       name
@@ -76,6 +127,20 @@ const PRODUCT_QUERY = `query ($sku: String!) {
   }
 }`;
 
+/** Filtro de um atributo na API: um valor vira `eq`, vários viram `in`, e o preço vira `{ from, to }`. */
+type GraphqlFilter = { eq: string } | { in: string[] } | PriceRange;
+
+/** As variáveis de uma consulta de listagem: busca ou categoria, mais os filtros. */
+type ListingVariables = {
+  search?: string;
+  filter: Record<string, GraphqlFilter>;
+};
+
+/** O que um caminho da loja é, segundo o `route(url:)`. */
+type ResolvedRoute =
+  | { type: "PRODUCT"; sku: string }
+  | { type: "CATEGORY"; id: number };
+
 export class PaniniImporterService extends ImporterService {
   readonly source = "panini";
 
@@ -87,20 +152,55 @@ export class PaniniImporterService extends ImporterService {
   }
 
   /**
-   * Lê a URL de uma página da Panini. Só a API sabe se o caminho é de um
-   * produto ou de uma categoria: isso se resolve na busca. Por enquanto
-   * só produto: filtros, busca e a página inicial dão
-   * `import_url_unsupported` (a fatia de listagens os aceita).
+   * Lê a URL de uma página da Panini: um caminho (produto ou categoria, só
+   * a API sabe qual) ou a busca, com os filtros do site. A página, a
+   * ordenação e o rastreio são ignorados; qualquer outro parâmetro dá
+   * `import_filter_unsupported`, para não importar algo diferente do que o
+   * site mostra.
    */
   static parseUrl(url: URL): PaniniTarget {
     const path = PaniniImporterService.trimSlashes(url.pathname);
-    const params = [...url.searchParams.keys()].filter(
-      (name) => !RegexUtils.TRACKING_PARAM.test(name),
-    );
-    if (path === "" || path === SEARCH_PATH || params.length > 0) {
-      throw PaniniImporterService.urlUnsupported(url, { params });
+    if (path === "") throw PaniniImporterService.urlUnsupported(url, { path });
+    const isSearch = path === SEARCH_PATH;
+    let query = "";
+    const filters: PaniniFilters = { attributes: {} };
+    for (const [param, rawValue] of url.searchParams) {
+      const arrayName = param.match(RegexUtils.ARRAY_PARAM)?.[1];
+      const name = arrayName ?? param;
+      const value = rawValue.trim();
+      if (PaniniImporterService.isIgnoredParam(name)) continue;
+      if (isSearch && name === SEARCH_PARAM) {
+        query = value;
+        continue;
+      }
+      if (FILTER_ATTRIBUTES.has(name)) {
+        if (value === "") continue;
+        // `attr[0]=…&attr[1]=…` soma valores; um `attr=…` repetido fica com o último, como no site
+        filters.attributes[name] = arrayName
+          ? [...(filters.attributes[name] ?? []), value]
+          : [value];
+        continue;
+      }
+      const price =
+        name === PRICE_PARAM ? PaniniImporterService.parsePrice(value) : null;
+      if (!price)
+        throw PaniniImporterService.filterUnsupported(url, name, value);
+      filters.price = price;
     }
-    return { kind: "path", path };
+    if (!isSearch) return { kind: "path", path, filters };
+    if (query === "") throw PaniniImporterService.urlUnsupported(url, { path });
+    return { kind: "search", query, filters };
+  }
+
+  /** `20-50`, `100-` ou `-50`; `null` se não é uma faixa. */
+  private static parsePrice(value: string): PriceRange | null {
+    const [, from, to] = value.match(RegexUtils.PRICE_RANGE) ?? [];
+    if (!from && !to) return null;
+    return { ...(from && { from }), ...(to && { to }) };
+  }
+
+  private static isIgnoredParam(name: string): boolean {
+    return IGNORED_PARAMS.has(name) || RegexUtils.TRACKING_PARAM.test(name);
   }
 
   /**
@@ -171,33 +271,102 @@ export class PaniniImporterService extends ImporterService {
 
   protected async fetchRecords(url: URL): Promise<unknown[]> {
     const target = PaniniImporterService.parseUrl(url);
-    const sku = await this.resolveProductSku(target.path, url);
+    if (target.kind === "search") {
+      return this.fetchListing(url, target.filters, { search: target.query });
+    }
+
+    const route = await this.resolveRoute(target.path, url);
+    if (route.type === "CATEGORY") {
+      return this.fetchListing(url, target.filters, {
+        category_id: { eq: String(route.id) },
+      });
+    }
+    // a página de um produto mostra o produto, com ou sem filtros na URL
+    const products = (
+      await this.fetchPage({ filter: { sku: { eq: route.sku } } }, 1)
+    ).filter((product) => product.sku === route.sku);
+    if (products.length === 0) throw PaniniImporterService.pageNotFound(url);
+    return products.map((product) => PaniniImporterService.toRecord(product));
+  }
+
+  /**
+   * Todas as páginas de uma listagem (busca ou categoria, mais os filtros
+   * da URL), de 50 em 50, com uma pausa entre elas, até a lista vir vazia:
+   * o `total_count` da Panini não bate com o que ela entrega. Um SKU
+   * repetido entre páginas é tirado pela classe base.
+   */
+  private async fetchListing(
+    url: URL,
+    filters: PaniniFilters,
+    scope: { search: string } | { category_id: GraphqlFilter },
+  ): Promise<unknown[]> {
+    if (filters.attributes.collection) {
+      // a API não filtra pelo nome da coleção da editora; a tradução chega na fatia de coleção
+      throw PaniniImporterService.filterUnsupported(
+        url,
+        "collection",
+        filters.attributes.collection.join(", "),
+      );
+    }
+    const filter = PaniniImporterService.toGraphqlFilter(filters);
+    const variables: ListingVariables =
+      "search" in scope
+        ? { search: scope.search, filter }
+        : { filter: { ...filter, ...scope } };
+
+    const records: unknown[] = [];
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      if (page > 1) await sleep(PAGE_DELAY_MS);
+      const products = await this.fetchPage(variables, page);
+      if (products.length === 0) return records;
+      records.push(
+        ...products.map((product) => PaniniImporterService.toRecord(product)),
+      );
+    }
+    throw new ServiceUnavailableError(
+      "import_source_unavailable",
+      `Panini listing did not end after ${MAX_PAGES} pages: ${url.href}`,
+      { context: { url: url.href, pages: MAX_PAGES } },
+    );
+  }
+
+  private async fetchPage(
+    variables: ListingVariables,
+    page: number,
+  ): Promise<PaniniProduct[]> {
     const { data, errors } = await this.client.query(
-      PRODUCT_QUERY,
-      { sku },
+      PRODUCTS_QUERY,
+      { ...variables, page },
       PaniniProductsResponseSchema,
     );
     // Erro só em `custom_attributesV2` é tolerado: os campos vão para `missingFields`.
     this.throwOnErrors(
       errors.filter((error) => error.path?.at(-1) !== "custom_attributesV2"),
     );
+    return data.products.items;
+  }
 
-    const products = data.products.items.filter(
-      (product) => product.sku === sku,
-    );
-    if (products.length === 0) {
-      throw PaniniImporterService.pageNotFound(url);
+  /** Os filtros da URL no formato da API: `{ eq }`, `{ in }` e `{ from, to }`. */
+  private static toGraphqlFilter({
+    attributes,
+    price,
+  }: PaniniFilters): Record<string, GraphqlFilter> {
+    const filter: Record<string, GraphqlFilter> = {};
+    for (const [name, values] of Object.entries(attributes)) {
+      const [first] = values;
+      if (first === undefined) continue;
+      filter[name] = values.length === 1 ? { eq: first } : { in: values };
     }
-    return products.map((product) => PaniniImporterService.toRecord(product));
+    if (price) filter.price = price;
+    return filter;
   }
 
   /**
    * Resolve o caminho com `route(url:)`, seguindo redirecionamentos. Uma
-   * categoria dá `import_url_unsupported` até a fatia de listagens; uma
    * página inexistente, institucional ou fora da loja dá
    * `import_page_not_found`.
    */
-  private async resolveProductSku(path: string, url: URL): Promise<string> {
+  private async resolveRoute(path: string, url: URL): Promise<ResolvedRoute> {
     let current = path;
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       const { data, errors } = await this.client.query(
@@ -219,9 +388,11 @@ export class PaniniImporterService extends ImporterService {
         current = routePath;
         continue;
       }
-      if (route.type === "PRODUCT" && route.sku) return route.sku;
-      if (route.type === "CATEGORY") {
-        throw PaniniImporterService.urlUnsupported(url, { type: route.type });
+      if (route.type === "PRODUCT" && route.sku) {
+        return { type: "PRODUCT", sku: route.sku };
+      }
+      if (route.type === "CATEGORY" && route.id !== undefined) {
+        return { type: "CATEGORY", id: route.id };
       }
       throw PaniniImporterService.pageNotFound(url);
     }
@@ -266,8 +437,16 @@ export class PaniniImporterService extends ImporterService {
   private static urlUnsupported(url: URL, context: Record<string, unknown>) {
     return new BadRequestError(
       "import_url_unsupported",
-      `Only Panini product URLs are supported: ${url.href}`,
+      `Panini URL is not a product, category or search: ${url.href}`,
       { context: { url: url.href, ...context } },
+    );
+  }
+
+  private static filterUnsupported(url: URL, param: string, value: string) {
+    return new BadRequestError(
+      "import_filter_unsupported",
+      `Panini URL parameter not supported: ${param}=${value}`,
+      { context: { url: url.href, param, value } },
     );
   }
 

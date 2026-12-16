@@ -4,11 +4,21 @@ import { PaniniImporterService } from "@/server/services/importer/panini-importe
 
 const parse = (url: string) => PaniniImporterService.parseUrl(new URL(url));
 
+const NO_FILTERS = { attributes: {} };
+
+/** O alvo de um caminho (produto ou categoria) com os filtros dados. */
+const pathTarget = (path: string, filters: object) => ({
+  kind: "path",
+  path,
+  filters: { attributes: {}, ...filters },
+});
+
 describe("PaniniImporterService.parseUrl", () => {
   it("lê a URL de um produto como o caminho a resolver na Panini", () => {
     expect(parse("https://panini.com.br/absolute-batman-01")).toEqual({
       kind: "path",
       path: "absolute-batman-01",
+      filters: NO_FILTERS,
     });
   });
 
@@ -17,21 +27,138 @@ describe("PaniniImporterService.parseUrl", () => {
     "https://www.panini.com.br/absolute-batman-01?utm_source=instagram&utm_medium=social",
     "https://panini.com.br/absolute-batman-01/?gclid=abc&fbclid=def",
   ])("ignora a barra final e os parâmetros de rastreio em %s", (url) => {
-    expect(parse(url)).toEqual({ kind: "path", path: "absolute-batman-01" });
+    expect(parse(url)).toEqual({
+      kind: "path",
+      path: "absolute-batman-01",
+      filters: NO_FILTERS,
+    });
   });
 
   it("mantém o caminho de categoria antes do produto, para a Panini resolver", () => {
     expect(
       parse("https://panini.com.br/dc-comics/outros/absolute-batman-01"),
-    ).toEqual({ kind: "path", path: "dc-comics/outros/absolute-batman-01" });
+    ).toEqual({
+      kind: "path",
+      path: "dc-comics/outros/absolute-batman-01",
+      filters: NO_FILTERS,
+    });
+  });
+
+  it("lê uma categoria e uma subcategoria, sem filtros", () => {
+    expect(parse("https://panini.com.br/dc-comics")).toEqual(
+      pathTarget("dc-comics", {}),
+    );
+    expect(parse("https://panini.com.br/dc-comics/universo-batman/")).toEqual(
+      pathTarget("dc-comics/universo-batman", {}),
+    );
+  });
+
+  it("lê os filtros de valor único", () => {
+    expect(
+      parse(
+        "https://panini.com.br/dc-comics/universo-batman?year=2025&month=Janeiro&binding_description=Capa+dura" +
+          "&editorial=DC+Comics&age_range_description=12+anos&publication_type_description=Revistas+Peri%C3%B3dicas" +
+          "&collection=A+SAGA+DO+BATMAN",
+      ),
+    ).toEqual(
+      pathTarget("dc-comics/universo-batman", {
+        attributes: {
+          year: ["2025"],
+          month: ["Janeiro"],
+          binding_description: ["Capa dura"],
+          editorial: ["DC Comics"],
+          age_range_description: ["12 anos"],
+          publication_type_description: ["Revistas Periódicas"],
+          collection: ["A SAGA DO BATMAN"],
+        },
+      }),
+    );
+  });
+
+  it("lê os filtros de valor múltiplo e o preço", () => {
+    expect(
+      parse(
+        "https://panini.com.br/dc-comics?binding_description%5B0%5D=Capa+dura&binding_description%5B1%5D=Canoa" +
+          "&year%5B0%5D=2024&year%5B1%5D=2025&price=20-50",
+      ),
+    ).toEqual(
+      pathTarget("dc-comics", {
+        attributes: {
+          binding_description: ["Capa dura", "Canoa"],
+          year: ["2024", "2025"],
+        },
+        price: { from: "20", to: "50" },
+      }),
+    );
+  });
+
+  it("ignora a página, a ordenação, o tamanho da página e o rastreio", () => {
+    expect(
+      parse(
+        "https://panini.com.br/dc-comics?p=3&product_list_order=price&product_list_dir=desc" +
+          "&product_list_limit=36&year=2025&utm_campaign=x&gclid=y&fbclid=z",
+      ),
+    ).toEqual(pathTarget("dc-comics", { attributes: { year: ["2025"] } }));
+  });
+
+  it("fica com o último valor de um parâmetro simples repetido, como o site", () => {
+    expect(
+      parse("https://panini.com.br/dc-comics?year=2024&year=2025"),
+    ).toEqual(pathTarget("dc-comics", { attributes: { year: ["2025"] } }));
   });
 
   it.each([
-    ["um filtro de listagem", "https://panini.com.br/dc-comics?year=2025"],
-    ["a busca", "https://panini.com.br/catalogsearch/result/?q=batman"],
-    ["a página inicial", "https://panini.com.br/"],
-  ])("recusa %s até a fatia de listagens", (_, url) => {
+    ["100-", { from: "100" }],
+    ["0-19.99", { from: "0", to: "19.99" }],
+  ])("lê a faixa de preço %s", (price, expected) => {
+    expect(parse(`https://panini.com.br/dc-comics?price=${price}`)).toEqual(
+      pathTarget("dc-comics", { price: expected }),
+    );
+  });
+
+  it("ignora um filtro conhecido sem valor", () => {
+    expect(parse("https://panini.com.br/dc-comics?year=&month=")).toEqual(
+      pathTarget("dc-comics", {}),
+    );
+  });
+
+  it("lê a busca com os filtros", () => {
+    expect(
+      parse(
+        "https://panini.com.br/catalogsearch/result/?q=batman+absolute&year=2025&p=2",
+      ),
+    ).toEqual({
+      kind: "search",
+      query: "batman absolute",
+      filters: { attributes: { year: ["2025"] } },
+    });
+  });
+
+  it.each([
+    ["author", "https://panini.com.br/dc-comics?author=Scott+Snyder"],
+    ["price", "https://panini.com.br/dc-comics?price=barato"],
+    ["q", "https://panini.com.br/dc-comics?q=batman"],
+    ["author", "https://panini.com.br/dc-comics?author="],
+    ["author", "https://panini.com.br/dc-comics?author%5B0%5D=Scott+Snyder"],
+    ["price", "https://panini.com.br/dc-comics?price=-"],
+  ])("recusa o parâmetro %s, que não sabe traduzir", (param, url) => {
     expect(() => parse(url)).toThrow(
+      expect.objectContaining({
+        constructor: BadRequestError,
+        code: "import_filter_unsupported",
+        context: expect.objectContaining({ param }),
+      }),
+    );
+  });
+
+  it("recusa a busca sem texto", () => {
+    expect(() =>
+      parse("https://panini.com.br/catalogsearch/result/?year=2025"),
+    ).toThrow(expect.objectContaining({ code: "import_url_unsupported" }));
+  });
+
+  it("recusa a página inicial", () => {
+    expect(() => parse("https://panini.com.br/")).toThrow(
       expect.objectContaining({
         constructor: BadRequestError,
         code: "import_url_unsupported",
