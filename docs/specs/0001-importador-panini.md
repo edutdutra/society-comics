@@ -182,6 +182,7 @@ Função pura, "Conteúdo original" bruto (HTML, ou ausente) → `{ text, candid
 - **Filtros aceitos:** `year`, `month`, `binding_description`, `editorial`, `age_range_description`, `publication_type_description` e `collection`, com valor único ou múltiplo (`attr[0]=…`). Um `attr=…` repetido fica com o último valor, como no site, e um filtro sem valor é ignorado. Também `price=<de>-<até>`, com uma das pontas opcional (`100-`).
 - **Ignorados:** `p`, `product_list_order`, `product_list_dir`, `product_list_limit`, `utm_*`, `gclid` e `fbclid`.
 - **Qualquer outro parâmetro**, e um `price` fora de `<de>-<até>`: também é ignorado, mas vai para `ignored` (`{ param, value }`), que o plano leva em `ignoredFilters` e o CLI mostra como aviso antes da confirmação. A listagem pode então ter mais do que o site mostra, e quem importa decide.
+- **Barra invertida** (o Notion copia o link como markdown: `\?`, `\=`, `\&`): o CLI a tira antes de ler a URL.
 - **Barra final:** é removida.
 - **Busca sem `q`** e página inicial: `import_url_unsupported`.
 

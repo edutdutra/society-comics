@@ -9,6 +9,7 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { createTranslator } from "next-intl";
 import messages from "@/i18n/messages/pt-BR.json";
+import { RegexUtils } from "@/lib/regex-utils";
 import { AppError, BadRequestError } from "@/server/errors";
 import { closeServices, getServices } from "@/server/services";
 import type {
@@ -77,7 +78,8 @@ function readArgs(argv: string[]): { url: string; yes: boolean } | undefined {
 
 function parseUrl(raw: string): URL {
   try {
-    return new URL(raw);
+    // uma URL não tem barra invertida; ela vem do link copiado como markdown
+    return new URL(raw.replace(RegexUtils.BACKSLASH_ESCAPE, "$1"));
   } catch (cause) {
     throw new BadRequestError("import_url_unsupported", `Invalid URL: ${raw}`, {
       cause,
