@@ -78,6 +78,25 @@ describe("ImporterService", () => {
     ]);
   });
 
+  it("não traz de volta uma Publication apagada do Catalog", async () => {
+    await importRecords([record({ sku: "ABC001", title: "Batman Vol. 1" })]);
+    const imported = await repos.publications.findOne({
+      "source.sku": "ABC001",
+    });
+    if (!imported) throw new Error("Publication não foi gravada");
+    await repos.publications.softDelete(imported._id);
+
+    importer.records = [
+      record({ sku: "ABC001", title: "Batman Vol. 1" }),
+      record({ sku: "ABC002", title: "Batman Vol. 2" }),
+    ];
+    const plan = await importer.plan(URL_);
+
+    // já no plano, para a confirmação não contá-la como "a importar"
+    expect(plan.existing).toEqual([{ sku: "ABC001", title: "Batman Vol. 1" }]);
+    expect(plan.toImport.map(({ record }) => record.sku)).toEqual(["ABC002"]);
+  });
+
   it("importa uma vez só um SKU que a fonte devolve repetido", async () => {
     const report = await importRecords([
       record({ sku: "ABC001", title: "Batman Vol. 1" }),
