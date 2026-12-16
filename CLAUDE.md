@@ -42,7 +42,7 @@ Fronteiras (o Biome as verifica):
 
 Cada funcionalidade segue: `/prd` → `/spec` (só quando há complexidade técnica real) → `/issues` → `/implement`. Ordem das funcionalidades em [docs/ROADMAP.md](docs/ROADMAP.md).
 
-Commits seguem o Conventional Commits, em inglês, com o número da issue como escopo: `feat(issue-6): import a Panini publisher collection`. Isso vale também para os commits de ajuste num PR. Commit sem issue usa um escopo de área (ex.: `chore(deps)`).
+Commits seguem o Conventional Commits, em inglês, com o número da issue como escopo: `feat(issue-6): import a Panini publisher collection`. Isso vale também para os commits de ajuste num PR. Commit sem issue usa `no-issue` como escopo (ex.: `chore(no-issue): update dependencies`).
 
 ## Testes
 
