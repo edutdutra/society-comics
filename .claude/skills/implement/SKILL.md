@@ -16,4 +16,4 @@ Implemente a issue passada como argumento (`#N` ou número).
 
 5. **Revisão.** Chame a skill `code-review` sobre a branch contra a `main` e corrija o que for real.
 
-6. **Entrega.** Faça commit (mensagem em inglês, convencional, com `Closes #N`), push da branch e abra o PR com a skill `pr`, em português, referenciando a issue.
+6. **Entrega.** Faça commit (mensagem em inglês, convencional, com escopo `issue-N` e `Closes #N`; ex.: `feat(issue-6): …`), push da branch e abra o PR com a skill `pr`, em português, referenciando a issue.
