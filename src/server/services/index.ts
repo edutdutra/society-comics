@@ -5,6 +5,7 @@ import type {
   ImporterDeps,
   ImporterService,
 } from "@/server/services/importer/importer-service";
+import { PaniniImporterService } from "@/server/services/importer/panini-importer-service";
 
 export type Services = {
   /** Um importador por fonte; quem chama escolhe pelo `canHandle(url)`. */
@@ -14,7 +15,7 @@ export type Services = {
 type ImporterClass = new (deps: ImporterDeps) => ImporterService;
 
 /** As fontes de importação conhecidas. Uma fonte nova entra aqui. */
-const IMPORTERS: ImporterClass[] = [];
+const IMPORTERS: ImporterClass[] = [PaniniImporterService];
 
 /** Monta repositórios e services sobre um banco (os testes passam o Mongo em memória). */
 export async function createServices(db: Db): Promise<Services> {

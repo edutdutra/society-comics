@@ -24,6 +24,8 @@
     "internal_error": "Algo deu errado do nosso lado.",
     "record_not_found": "O registro não foi encontrado.",
     "database_unavailable": "Não foi possível acessar o banco de dados agora. Tente de novo em instantes.",
-    "import_url_unsupported": "Esta URL não é de uma fonte que o importador conhece."
+    "import_url_unsupported": "O importador ainda não sabe ler esta URL.",
+    "import_page_not_found": "Esta página não existe na loja da fonte.",
+    "import_source_unavailable": "A fonte não respondeu como esperado. Tente de novo em instantes."
   }
 }

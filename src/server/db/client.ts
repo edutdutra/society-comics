@@ -1,4 +1,5 @@
 import { type Db, MongoClient } from "mongodb";
+import { RegexUtils } from "@/lib/regex-utils";
 import { getEnv } from "@/server/env";
 import { ServiceUnavailableError } from "@/server/errors";
 import { createLogger } from "@/server/log";
@@ -14,7 +15,7 @@ const globalForMongo = globalThis as unknown as {
 async function connect(): Promise<MongoClient> {
   const { MONGODB_URI, MONGODB_DB } = getEnv();
   // só o host, nunca usuário e senha
-  const host = MONGODB_URI.match(/^[^:]+:\/\/(?:[^@/]*@)?([^/?]+)/)?.[1] ?? "?";
+  const host = MONGODB_URI.match(RegexUtils.CONNECTION_STRING_HOST)?.[1] ?? "?";
   const target = `${host}/${MONGODB_DB}`;
   const startedAt = Date.now();
   log.info(`conectando em ${target}...`);
@@ -41,11 +42,11 @@ async function connect(): Promise<MongoClient> {
 
 /** Dica para os erros de conexão mais comuns com o Atlas. */
 function connectionHint(message: string): string | undefined {
-  if (/SSL alert number 80|tlsv1 alert internal error/i.test(message))
+  if (RegexUtils.MONGO_IP_BLOCKED.test(message))
     return "seu IP não está liberado no Network Access do Atlas.";
-  if (/bad auth|authentication failed/i.test(message))
+  if (RegexUtils.MONGO_BAD_AUTH.test(message))
     return "usuário ou senha incorretos na MONGODB_URI.";
-  if (/ENOTFOUND|querySrv/i.test(message))
+  if (RegexUtils.MONGO_HOST_NOT_FOUND.test(message))
     return "host do cluster errado na MONGODB_URI ou sem internet.";
   return undefined;
 }

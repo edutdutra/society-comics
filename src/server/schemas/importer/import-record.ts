@@ -30,3 +30,6 @@ export const ImportRecordSchema = z.object({
 });
 
 export type ImportRecord = z.infer<typeof ImportRecordSchema>;
+
+/** O registro antes da validação: os campos com valor padrão são opcionais. */
+export type ImportRecordInput = z.input<typeof ImportRecordSchema>;
