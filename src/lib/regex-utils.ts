@@ -87,6 +87,19 @@ export class RegexUtils {
   static readonly TYPOGRAPHIC_APOSTROPHE = /[\u2018\u2019\u201B\u2032]/g;
   /** Marcas combinantes (acentos, cedilha) que sobram depois de `normalize("NFD")`. */
   static readonly COMBINING_MARK = /\p{M}/gu;
+  /** Uma marca combinante, para testar se há alguma (sem `g`, `test` não guarda estado). */
+  static readonly ANY_COMBINING_MARK = /\p{M}/u;
+  /**
+   * Uma palavra curta típica do português (`do`, `da`, `de`, `com`…),
+   * inteira e em qualquer caixa: `As Aventuras Do Superman`, não `Dceased`.
+   */
+  static readonly PORTUGUESE_SHORT_WORD =
+    /(?<!\p{L})(?:dos?|das?|de|nos?|nas?|os|as|em|por|para|com)(?!\p{L})/iu;
+  /**
+   * O `e` do português, inteiro e minúsculo: `Superman e Lois`. Maiúsculo
+   * e sozinho, é letra de sigla ou de nome (`S.T.R.I.P.E.`, `Mister E`).
+   */
+  static readonly PORTUGUESE_AND = /(?<!\p{L})e(?!\p{L})/u;
   /** Sequência de espaços em branco. */
   static readonly WHITESPACE_RUN = /\s+/g;
   /** Pontuação no fim de um texto. */

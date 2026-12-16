@@ -11,6 +11,8 @@ export type IssueCandidate = {
   startYear: number | null;
   /** `null` para uma Issue sem número. */
   number: string | null;
+  /** O trecho do texto de onde ela saiu, como vai para `unparsed` se a Series for rejeitada. */
+  piece: string;
 };
 
 export type ParsedOriginalContent = {
@@ -58,6 +60,20 @@ export class OriginalContentParser {
    */
   static seriesKey(title: string, startYear: number | null): string {
     return `${TextUtils.toComparable(title)}|${startYear ?? ""}`;
+  }
+
+  /**
+   * Se o título parece português: tem acento, `ç`, uma palavra curta como
+   * `do`, `da` ou `de`, ou o `e` minúsculo. A Panini às vezes traduz o nome da Series
+   * (`As Aventuras Do Superman`); um falso positivo só deixa a Publication
+   * pendente.
+   */
+  static looksPortuguese(title: string): boolean {
+    return (
+      TextUtils.hasDiacritics(title) ||
+      RegexUtils.PORTUGUESE_SHORT_WORD.test(title) ||
+      RegexUtils.PORTUGUESE_AND.test(title)
+    );
   }
 
   /** Os trechos do texto, separados por `;` e quebra de linha, já limpos. */
@@ -128,11 +144,11 @@ export class OriginalContentParser {
       groups?.title ?? piece,
     );
     if (!OriginalContentParser.isTitle(title)) return null;
-    if (!groups?.numbers) return [{ title, startYear, number: null }];
+    if (!groups?.numbers) return [{ title, startYear, number: null, piece }];
 
     const numbers = OriginalContentParser.expandNumbers(groups.numbers);
     if (!numbers) return null;
-    return numbers.map((number) => ({ title, startYear, number }));
+    return numbers.map((number) => ({ title, startYear, number, piece }));
   }
 
   /** Um título tem alguma letra e nenhum parêntese que sobrou do ano. */

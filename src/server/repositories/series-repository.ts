@@ -8,13 +8,20 @@ export class SeriesRepository extends BaseRepository<Series> {
   }
 
   async ensureIndexes() {
-    // a chave identifica a Series: duas importações não criam a mesma duas vezes
-    await this.collection.createIndexes([{ key: { key: 1 }, unique: true }]);
+    await this.collection.createIndexes([
+      // a chave identifica a Series: duas importações não criam a mesma duas vezes
+      { key: { key: 1 }, unique: true },
+      // multikey, para `findByKeysOrAliases`; não único, porque um índice único
+      // trataria todos os arrays vazios como o mesmo valor
+      { key: { aliases: 1 } },
+    ]);
   }
 
-  /** As Series com alguma das `keys`. */
-  async findByKeys(keys: string[]): Promise<Series[]> {
+  /** As Series cuja chave, ou alguma Series Alias, está em `keys`. */
+  async findByKeysOrAliases(keys: string[]): Promise<Series[]> {
     if (keys.length === 0) return [];
-    return this.find({ key: { $in: keys } });
+    return this.find({
+      $or: [{ key: { $in: keys } }, { aliases: { $in: keys } }],
+    });
   }
 }

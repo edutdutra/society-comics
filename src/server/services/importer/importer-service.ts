@@ -16,7 +16,7 @@ import {
 } from "@/server/schemas/importer/import-record";
 import type { IssueRef } from "@/server/schemas/models/issue";
 import type { Publication } from "@/server/schemas/models/publication";
-import type { SeriesRef } from "@/server/schemas/models/series";
+import type { Series, SeriesRef } from "@/server/schemas/models/series";
 import {
   type IssueCandidate,
   OriginalContentParser,
@@ -221,7 +221,7 @@ export abstract class ImporterService {
 
   /**
    * Interpreta o "Conteúdo original" de cada registro e resolve as Series
-   * citadas pela chave. Só lê o banco.
+   * citadas pela chave ou por uma Series Alias. Só lê o banco.
    */
   private async interpret(
     records: ImportRecord[],
@@ -235,46 +235,65 @@ export abstract class ImporterService {
         OriginalContentParser.seriesKey(c.title, c.startYear),
       ),
     );
-    const known = new Map(
-      (await this.deps.series.findByKeys([...new Set(keys)])).map((series) => [
-        series.key,
-        series,
-      ]),
-    );
+    const known = await this.knownSeries([...new Set(keys)]);
 
     return parsed.map(({ record, text, candidates, unparsed }) => {
-      const contents = this.plannedIssues(candidates, known);
+      const resolved = this.resolveCandidates(candidates, known);
+      const allUnparsed = [...unparsed, ...resolved.unparsed];
       return {
         record,
-        originalContent: { text, unparsed },
-        contents,
-        pending: unparsed.length > 0 || contents.length === 0,
+        originalContent: { text, unparsed: allUnparsed },
+        contents: resolved.contents,
+        pending: allUnparsed.length > 0 || resolved.contents.length === 0,
       };
     });
   }
 
-  /** As Issues candidatas com a Series resolvida, na ordem do texto e sem repetição. */
-  private plannedIssues(
+  /**
+   * As Series do Catalog para cada chave, achadas pela chave delas ou por
+   * uma Series Alias. A chave da própria Series vence a alias de outra.
+   */
+  private async knownSeries(keys: string[]): Promise<Map<string, Series>> {
+    const found = await this.deps.series.findByKeysOrAliases(keys);
+    const known = new Map<string, Series>();
+    for (const series of found) {
+      for (const alias of series.aliases) known.set(alias, series);
+    }
+    for (const series of found) known.set(series.key, series);
+    return known;
+  }
+
+  /**
+   * As Issues candidatas com a Series resolvida, na ordem do texto e sem
+   * repetição. Uma Series desconhecida com nome que parece português não é
+   * criada: o trecho dela volta como não interpretado.
+   */
+  private resolveCandidates(
     candidates: IssueCandidate[],
-    known: Map<string, SeriesRef & { key: string }>,
-  ): PlannedIssue[] {
+    known: Map<string, Series>,
+  ): { contents: PlannedIssue[]; unparsed: string[] } {
     const issues = new Map<string, PlannedIssue>();
-    for (const { title, startYear, number } of candidates) {
+    const unparsed = new Set<string>();
+    for (const { title, startYear, number, piece } of candidates) {
       const key = OriginalContentParser.seriesKey(title, startYear);
-      const issueKey = this.issueKey(key, number);
-      if (issues.has(issueKey)) continue;
       const existing = known.get(key);
+      if (!existing && OriginalContentParser.looksPortuguese(title)) {
+        // criar daria uma Series falsa com o nome traduzido
+        unparsed.add(piece);
+        continue;
+      }
       const series: PlannedSeries = existing
         ? {
             id: existing._id,
-            key,
+            key: existing.key,
             title: existing.title,
             startYear: existing.startYear,
           }
         : { key, title, startYear };
-      issues.set(issueKey, { series, number });
+      const issueKey = this.issueKey(series.key, number);
+      if (!issues.has(issueKey)) issues.set(issueKey, { series, number });
     }
-    return [...issues.values()];
+    return { contents: [...issues.values()], unparsed: [...unparsed] };
   }
 
   /**
