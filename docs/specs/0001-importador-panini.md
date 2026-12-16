@@ -4,12 +4,13 @@
 
 ## Seams de teste
 
-Nenhuma página nem rota HTTP muda, então não há Playwright nem `api.request()`. São quatro seams:
+Nenhuma página nem rota HTTP muda, então não há Playwright nem `api.request()`. São cinco seams:
 
 1. **Intérprete do "Conteúdo original"**: função pura, texto → Issues candidatas mais trechos não interpretados. Teste de unidade com uma tabela de exemplos escritos à mão. Cobre o grosso das regras (PRD, histórias 19–30).
 2. **`ImporterService` (plan → execute)**: testado por uma classe filha de teste, `FakeImporterService`, que devolve registros de importação escritos à mão. Usa o Mongo em memória e `createServices(db)`. Cobre: ignorar o que já existe, mesma Issue em duas Publications, pendentes, Series Alias, desnormalização, relatório e falha parcial.
 3. **Tradutor de URL da Panini** (`PaniniImporterService.parseUrl`): função estática pura. Cobre os filtros aceitos, ignorados e recusados (PRD, histórias 1–7 e 35–37).
 4. **Mapeamento do produto da Panini** (`PaniniImporterService.toRecord`): função estática pura, produto da API → `ImportRecord`. Cobre preço em centavos, rótulos, "Não disponível", pré-venda e `missingFields`, com produtos escritos à mão.
+5. **Coleção da editora e assinaturas** (`PaniniImporterService.sourceCollectionCode` e `isPublication`): funções estáticas puras, com produtos escritos à mão.
 
 O cliente GraphQL da Panini e o CLI são infraestrutura e ficam sem teste (CLAUDE.md, seção Testes); a conversa real com a Panini é verificada à mão.
 
@@ -195,7 +196,9 @@ Função pura, "Conteúdo original" bruto (HTML, ou ausente) → `{ text, candid
      1. Busca na API pelo texto da coleção.
      2. Pega o primeiro produto cuja coleção normalizada seja igual ao texto.
      3. Usa o `collection_code` dele, que são os 5 primeiros caracteres do SKU, e filtra por `collection_code`.
-     4. Se nenhum produto bater: `import_collection_not_found`.
+     4. Se nenhum produto bater: `import_source_collection_not_found`.
+     - A API só aceita `match` (aproximado) em `collection` e em `collection_code`, sem `in`. Por isso o filtro é `collection_code: { match: <código> }`, a listagem fica só com os SKUs que começam pelo código, e várias coleções (`collection[0]=…&collection[1]=…`) viram uma listagem por código.
+   - **Assinaturas não são Publications.** Produtos como "Assinatura Absolute Batman - Bimestral" aparecem na busca e no filtro de coleção. Ficam de fora de toda importação: o `erp_product_type` deles é `subscription`, e, sem os atributos, o SKU é `SUB` + número.
 3. **Pagina** com 50 por página até a lista vir vazia, porque não dá para confiar no `total_count`: ele chega a contar um produto que a API não entrega. Uma trava de 200 páginas impede uma listagem sem fim (`import_source_unavailable`).
 4. **Recupera atributos que falharam.** Quando `custom_attributesV2` vem `null`, consulta de novo os SKUs da página que falharam, numa consulta só, com o atributo dividido em partes por `filters:` (no máximo 10 aliases por consulta), e junta as partes que voltarem.
    - **As partes** cobrem todos os atributos pelas flags do `AttributeFilterInput` (`used_in_product_listing`, `is_searchable`, `is_visible_on_front`…), menos a metade que tem a sinopse (`description`), que nunca é pedida, e o `ratings_summary`, que é quem a faz falhar. São 9.
@@ -243,9 +246,9 @@ Função pura, "Conteúdo original" bruto (HTML, ou ausente) → `{ text, candid
 | Código | Status | Quando |
 |---|---|---|
 | `import_url_unsupported` | 400 | nenhum importador aceita a URL, a URL é inválida, ou ela não é de produto, categoria nem busca (página inicial, busca sem `q`) |
-| `import_filter_unsupported` | 400 | a URL tem um parâmetro desconhecido, ou um `price` fora de `<de>-<até>`. Também `collection` numa listagem, até a fatia de coleção |
+| `import_filter_unsupported` | 400 | a URL tem um parâmetro desconhecido, ou um `price` fora de `<de>-<até>` |
 | `import_page_not_found` | 404 | a página não existe na fonte, ou aponta para fora da loja |
-| `import_collection_not_found` | 404 | nenhum produto bate com o texto da coleção |
+| `import_source_collection_not_found` | 404 | nenhum produto bate com o texto da coleção |
 | `import_source_unavailable` | 503 | a fonte falhou depois das novas tentativas, ou devolveu erro do GraphQL. Erro só em `custom_attributesV2` não conta: os campos vão para `missingFields` |
 
 ### Rotas e páginas
@@ -333,6 +336,10 @@ Chave da Series: `Batman/Superman: World’s Finest` (2022) → `batman/superman
 - Filtros de valor único e múltiplo, e `price`.
 - `p` e os parâmetros de ordenação são ignorados.
 - `author` lança `import_filter_unsupported`.
+
+**`PaniniImporterService.sourceCollectionCode`** (produtos escritos à mão): o código vem do primeiro produto da coleção, ignorando produtos sem atributos, de outra coleção ou de assinatura; o texto se compara sem caixa, acentos, espaços repetidos, tipografia nem pontuação do fim (a mesma comparação da chave da Series); sem produto da coleção, não há código.
+
+**`PaniniImporterService.isPublication`**: assinatura pelo `erp_product_type` ou, sem atributos, pelo SKU `SUB` + número não é Publication; produto comum, em pré-venda, sem atributos ou de uma coleção cujo código começa com `SUB` é.
 
 **`PaniniImporterService.toRecord`** (produtos escritos à mão):
 - Produto completo: todos os campos da tabela de mapeamento, com o preço em centavos (`199.9` → `19990`).
