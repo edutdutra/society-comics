@@ -15,6 +15,7 @@ export type ErrorCode =
   | "database_unavailable"
   // importação
   | "import_url_unsupported"
+  | "import_filter_unsupported"
   | "import_page_not_found"
   | "import_source_unavailable";
 

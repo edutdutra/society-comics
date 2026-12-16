@@ -177,10 +177,11 @@ Função pura, "Conteúdo original" bruto (HTML, ou ausente) → `{ text, candid
 
 **`static parseUrl(url)`:** devolve um alvo de importação ou lança um erro.
 - **Formato:** `{ kind: "path", path, filters } | { kind: "search", query, filters }`. Só a API sabe se um caminho é produto ou categoria.
-- **Filtros aceitos:** `year`, `month`, `binding_description`, `editorial`, `age_range_description`, `publication_type_description` e `collection`, com valor único ou múltiplo (`attr[0]=…`). Também `price=<de>-<até>`.
+- **Filtros aceitos:** `year`, `month`, `binding_description`, `editorial`, `age_range_description`, `publication_type_description` e `collection`, com valor único ou múltiplo (`attr[0]=…`). Um `attr=…` repetido fica com o último valor, como no site, e um filtro sem valor é ignorado. Também `price=<de>-<até>`, com uma das pontas opcional (`100-`).
 - **Ignorados:** `p`, `product_list_order`, `product_list_dir`, `product_list_limit`, `utm_*`, `gclid` e `fbclid`.
 - **Qualquer outro parâmetro:** `import_filter_unsupported`, com o nome do parâmetro no `context`.
 - **Barra final:** é removida.
+- **Busca sem `q`** e página inicial: `import_url_unsupported`.
 
 **`fetchRecords(url)`:**
 1. **Resolve o caminho com `route(url:)`.**
@@ -195,7 +196,7 @@ Função pura, "Conteúdo original" bruto (HTML, ou ausente) → `{ text, candid
      2. Pega o primeiro produto cuja coleção normalizada seja igual ao texto.
      3. Usa o `collection_code` dele, que são os 5 primeiros caracteres do SKU, e filtra por `collection_code`.
      4. Se nenhum produto bater: `import_collection_not_found`.
-3. **Pagina** com 50 por página até a lista vir vazia, porque não dá para confiar no `total_count`.
+3. **Pagina** com 50 por página até a lista vir vazia, porque não dá para confiar no `total_count`: ele chega a contar um produto que a API não entrega. Uma trava de 200 páginas impede uma listagem sem fim (`import_source_unavailable`).
 4. **Recupera atributos que falharam.** Quando `custom_attributesV2` vem `null`, consulta de novo aquele SKU com o atributo dividido em partes (`filters:`, no máximo 10 aliases por consulta). O que ainda faltar vai para `missingFields`.
 5. **Mapeia** para `ImportRecord`:
 
@@ -237,8 +238,8 @@ Função pura, "Conteúdo original" bruto (HTML, ou ausente) → `{ text, candid
 
 | Código | Status | Quando |
 |---|---|---|
-| `import_url_unsupported` | 400 | nenhum importador aceita a URL, a URL é inválida, ou o tipo de página ainda não é aceito (categoria e busca até a fatia de listagens) |
-| `import_filter_unsupported` | 400 | a URL tem um parâmetro desconhecido |
+| `import_url_unsupported` | 400 | nenhum importador aceita a URL, a URL é inválida, ou ela não é de produto, categoria nem busca (página inicial, busca sem `q`) |
+| `import_filter_unsupported` | 400 | a URL tem um parâmetro desconhecido, ou um `price` fora de `<de>-<até>`. Também `collection` numa listagem, até a fatia de coleção |
 | `import_page_not_found` | 404 | a página não existe na fonte, ou aponta para fora da loja |
 | `import_collection_not_found` | 404 | nenhum produto bate com o texto da coleção |
 | `import_source_unavailable` | 503 | a fonte falhou depois das novas tentativas, ou devolveu erro do GraphQL. Erro só em `custom_attributesV2` não conta: os campos vão para `missingFields` |
