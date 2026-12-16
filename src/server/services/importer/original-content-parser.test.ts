@@ -212,3 +212,22 @@ describe("OriginalContentParser.seriesKey", () => {
     expect(OriginalContentParser.seriesKey(title, startYear)).toBe(key);
   });
 });
+
+describe("OriginalContentParser.looksPortuguese", () => {
+  it.each([
+    { title: "As Aventuras Do Superman", expected: true },
+    { title: "Absolute Caçador De Marte", expected: true },
+    { title: "Liga da Justiça", expected: true },
+    { title: "Superman e Lois", expected: true },
+    { title: "AS AVENTURAS DO SUPERMAN", expected: true },
+    { title: "Batman: The World", expected: false },
+    { title: "Teen Titans Go!", expected: false },
+    { title: "Batman and Robin", expected: false },
+    { title: "Dceased", expected: false },
+    // um `E` maiúsculo sozinho é letra de sigla ou de nome, não o `e` do português
+    { title: "Stars and S.T.R.I.P.E.", expected: false },
+    { title: "Mister E", expected: false },
+  ])("$title → $expected", ({ title, expected }) => {
+    expect(OriginalContentParser.looksPortuguese(title)).toBe(expected);
+  });
+});

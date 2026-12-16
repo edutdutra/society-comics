@@ -376,6 +376,52 @@ describe("ImporterService", () => {
       ]);
     });
 
+    it("não cria Series com nome em português: o trecho fica não interpretado e a Publication, pendente", async () => {
+      const report = await importRecords([
+        record({
+          sku: "ABC001",
+          title: "Superman Vol. 1",
+          originalContentHtml:
+            "Superman (1987) 1; As Aventuras Do Superman (1987) 424-425",
+        }),
+      ]);
+
+      expect(report.pending).toEqual([
+        {
+          sku: "ABC001",
+          title: "Superman Vol. 1",
+          unparsed: ["As Aventuras Do Superman (1987) 424-425"],
+        },
+      ]);
+      expect(await contentsOf("ABC001")).toEqual(["Superman (1987) #1"]);
+      const series = await repos.series.find({});
+      expect(series.map(({ key }) => key)).toEqual(["superman|1987"]);
+    });
+
+    it("reconhece pela Series Alias a Series de um nome em português", async () => {
+      await repos.series.create({
+        key: "adventures of superman|1987",
+        title: "Adventures of Superman",
+        startYear: 1987,
+        aliases: ["as aventuras do superman|1987"],
+      });
+
+      const report = await importRecords([
+        record({
+          sku: "ABC001",
+          originalContentHtml:
+            "As Aventuras do Superman (1987) 424-425; Adventures of Superman (1987) 425",
+        }),
+      ]);
+
+      expect(report.pending).toEqual([]);
+      expect(await contentsOf("ABC001")).toEqual([
+        "Adventures of Superman (1987) #424",
+        "Adventures of Superman (1987) #425",
+      ]);
+      expect(await repos.series.find({})).toHaveLength(1);
+    });
+
     it("mostra no plano as Series que já existem e as que serão criadas, sem gravar nada", async () => {
       await importRecords([
         record({ sku: "ABC001", originalContentHtml: "Batman (2016) 1" }),

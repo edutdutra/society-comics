@@ -26,7 +26,7 @@ Três coleções. `series` e `issues` são a fonte da verdade; `issues` e `publi
 | `key` | string | título normalizado + `\|` + ano (ou vazio). **Índice único** |
 | `title` | string | como apareceu na primeira vez |
 | `startYear` | number \| null | |
-| `aliases` | string[] | chaves normalizadas de Series Alias. **Índice multikey** (entra com a consulta por alias, na fatia de Series Alias), não único: um índice único trataria todos os arrays vazios como o mesmo valor. Que dois Series não dividam um alias, nem um alias repita a `key` de outra Series, é garantido pelo código de quem cria aliases (item Corrections) |
+| `aliases` | string[] | chaves normalizadas de Series Alias. **Índice multikey**, para a consulta por alias, não único: um índice único trataria todos os arrays vazios como o mesmo valor. Que dois Series não dividam um alias, nem um alias repita a `key` de outra Series, é garantido pelo código de quem cria aliases (item Corrections) |
 
 **Normalização da chave:**
 - Unicode NFKC, aspas tipográficas viram `'`, travessões viram `-`.
@@ -79,7 +79,7 @@ A sinopse nunca é pedida à Panini nem gravada.
 - `schemas/models`: schemas Zod de `Series`, `Issue` e `Publication`; `schemas/importer`: o `ImportRecord`.
 - `repositories`: `BaseRepository<T>`, com `create`, `createMany`, `findById`, `findOne`, `find`, `update`, `upsert` e `softDelete`. Valida com Zod só na escrita; preenche `createdAt`/`updatedAt`; as leituras ignoram os apagados, salvo com `{ withDeleted: true }`; `update` de id inexistente ou apagado lança `NotFoundError`. `findExistingSkus` conta também os apagados: a importação não traz de volta uma Publication apagada.
   - Um repositório por entidade, com os métodos específicos dela:
-    - `SeriesRepository.findByKeyOrAlias(key)`
+    - `SeriesRepository.findByKeysOrAliases(keys)`: as Series de todas as chaves do plano numa consulta só, pela `key` ou por `aliases`
     - `PublicationRepository.findExistingSkus(source, skus)`
   - Recebe o `Db` no construtor.
 - `services`: o `ImporterService` abstrato e o `PaniniImporterService`.
@@ -118,7 +118,7 @@ execute(plan: ImportPlan): Promise<ImportReport>   // só grava no banco
 3. Tira duplicatas por SKU e separa os que já existem no Catalog (`existing`).
 4. Para os novos, interpreta o "Conteúdo original" e resolve cada Series candidata pela chave ou por um Series Alias:
    - **Encontrou:** usa a Series existente.
-   - **Não encontrou e o título parece português:** o trecho vai para `unparsed`.
+   - **Não encontrou e o título parece português:** o trecho (`piece`) vai para `unparsed`.
    - **Não encontrou e não parece português:** a Series vai como nova, a criar no `execute`.
 
 ```
@@ -151,7 +151,7 @@ ImportReport = {
 
 ### Intérprete do "Conteúdo original"
 
-Função pura, "Conteúdo original" bruto (HTML, ou ausente) → `{ text, candidates: [{ title, startYear, number }], unparsed: string[] }`, onde `text` é o texto sem HTML que a Publication guarda (`null` se ausente). Ao lado dela, a função pura que calcula a chave da Series e, na fatia de Series Alias, a "parece português" (ver Decisões).
+Função pura, "Conteúdo original" bruto (HTML, ou ausente) → `{ text, candidates: [{ title, startYear, number, piece }], unparsed: string[] }`. `text` é o texto sem HTML que a Publication guarda (`null` se ausente); `piece` é o trecho de onde a Issue saiu. Ao lado dela, as funções puras que calculam a chave da Series e dizem se um título "parece português" (ver Decisões).
 
 **Limpeza:**
 - Tira as tags HTML e decodifica as entidades. Os pedaços de `<span>` se juntam sem espaço, então `84</i></span><span><i>-86` vira `84-86`. Uma linha que começa com a continuação de uma lista de números (`-86`, `/87`, `, 88`) se junta à anterior.
@@ -263,7 +263,7 @@ Nenhuma.
 - **Desnormalização por referência estendida (ADR 0004).** Ler uma Publication com as suas Issues não exige `$lookup`.
 - **Duas fases.** Todas as chamadas à Panini acontecem no `plan`, e o `execute` só fala com o banco. Uma falha da Panini nunca deixa uma importação gravada pela metade.
 - **Sem transação.** A ordem de gravação (Series, depois Issues, depois Publication) e os upserts idempotentes garantem que nenhuma Publication aponte para uma Issue inexistente. No pior caso, sobra uma Series ou Issue sem Publication, o que não causa problema, e rodar de novo completa o resto. Também evita exigir um replica set no Mongo de teste.
-- **Series Alias e "parece português".** Um título sem Series nem alias conhecido que tenha acento, `ç`, ou alguma das palavras `do`, `da`, `dos`, `das`, `de`, `no`, `na`, `nos`, `nas`, `os`, `as`, `e`, `em`, `por`, `para` ou `com` não cria Series: o trecho vira `unparsed`. Um falso positivo só deixa a Publication pendente, que é o lado seguro do erro.
+- **Series Alias e "parece português".** Um título sem Series nem alias conhecido que tenha acento, `ç`, ou alguma das palavras `do`, `da`, `dos`, `das`, `de`, `no`, `na`, `nos`, `nas`, `os`, `as`, `e` (só minúsculo: maiúsculo e sozinho é letra de sigla ou de nome, como `S.T.R.I.P.E.` e `Mister E`), `em`, `por`, `para` ou `com` não cria Series: o trecho vira `unparsed`. Um falso positivo só deixa a Publication pendente, que é o lado seguro do erro.
 - **Annual é Series própria.** `Detective Comics Annual (2012)` é uma Series. O número é texto.
 - **Cortesia com a Panini.**
   - Requisições uma de cada vez, 50 produtos por página e pausa de 500 ms entre páginas.
@@ -315,7 +315,7 @@ Fixtures mínimas, escritas à mão, sem copiar dados da Panini.
 
 Chave da Series: `Batman/Superman: World’s Finest` (2022) → `batman/superman: world's finest|2022`; `  Teen   Titans GO! ` (2013) → `teen titans go|2013`; `Caçador de Marte` sem ano → `cacador de marte|`.
 
-"Parece português": `As Aventuras Do Superman (1987)` e `Absolute Caçador De Marte (2025)` dão sim; `Batman: The World` e `Teen Titans Go! (2013)` dão não.
+"Parece português": `As Aventuras Do Superman (1987)` e `Absolute Caçador De Marte (2025)` dão sim; `Batman: The World`, `Teen Titans Go! (2013)`, `Stars and S.T.R.I.P.E.` e `Mister E` dão não.
 
 **`ImporterService`** (com `FakeImporterService` e o Mongo em memória):
 - Importar registros novos cria Publications, Series e Issues, com as cópias embutidas iguais à fonte.

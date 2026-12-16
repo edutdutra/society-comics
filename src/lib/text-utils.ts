@@ -22,4 +22,9 @@ export class TextUtils {
       .toLowerCase()
       .replace(RegexUtils.TRAILING_PUNCTUATION, "");
   }
+
+  /** Se o texto tem acento ou cedilha. */
+  static hasDiacritics(text: string): boolean {
+    return RegexUtils.ANY_COMBINING_MARK.test(text.normalize("NFD"));
+  }
 }
