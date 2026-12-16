@@ -25,7 +25,6 @@
     "record_not_found": "O registro não foi encontrado.",
     "database_unavailable": "Não foi possível acessar o banco de dados agora. Tente de novo em instantes.",
     "import_url_unsupported": "O importador ainda não sabe ler esta URL.",
-    "import_filter_unsupported": "Esta URL tem um filtro que o importador não sabe aplicar. Tire o filtro da URL ou importe sem ele.",
     "import_page_not_found": "Esta página não existe na loja da fonte.",
     "import_source_collection_not_found": "Nenhum produto da fonte é desta coleção da editora. Confira o nome da coleção na URL.",
     "import_source_unavailable": "A fonte não respondeu como esperado. Tente de novo em instantes."

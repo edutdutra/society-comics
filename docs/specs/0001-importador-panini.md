@@ -125,6 +125,7 @@ execute(plan: ImportPlan): Promise<ImportReport>   // só grava no banco
 ImportPlan = {
   source, url,
   found: number,
+  ignoredFilters: [{ param, value }],
   existing: [{ sku, title }],
   toImport: [{ record, originalContent: { text, unparsed[] }, contents: [{ series: { id? , key, title, startYear }, number }], pending }],
   failures: [{ sku?, title?, code, fields? }]
@@ -177,10 +178,10 @@ Função pura, "Conteúdo original" bruto (HTML, ou ausente) → `{ text, candid
 **`canHandle(url)`:** o host é `panini.com.br` ou `www.panini.com.br`.
 
 **`static parseUrl(url)`:** devolve um alvo de importação ou lança um erro.
-- **Formato:** `{ kind: "path", path, filters } | { kind: "search", query, filters }`. Só a API sabe se um caminho é produto ou categoria.
+- **Formato:** `{ kind: "path", path, filters, ignored } | { kind: "search", query, filters, ignored }`. Só a API sabe se um caminho é produto ou categoria.
 - **Filtros aceitos:** `year`, `month`, `binding_description`, `editorial`, `age_range_description`, `publication_type_description` e `collection`, com valor único ou múltiplo (`attr[0]=…`). Um `attr=…` repetido fica com o último valor, como no site, e um filtro sem valor é ignorado. Também `price=<de>-<até>`, com uma das pontas opcional (`100-`).
 - **Ignorados:** `p`, `product_list_order`, `product_list_dir`, `product_list_limit`, `utm_*`, `gclid` e `fbclid`.
-- **Qualquer outro parâmetro:** `import_filter_unsupported`, com o nome do parâmetro no `context`.
+- **Qualquer outro parâmetro**, e um `price` fora de `<de>-<até>`: também é ignorado, mas vai para `ignored` (`{ param, value }`), que o plano leva em `ignoredFilters` e o CLI mostra como aviso antes da confirmação. A listagem pode então ter mais do que o site mostra, e quem importa decide.
 - **Barra final:** é removida.
 - **Busca sem `q`** e página inicial: `import_url_unsupported`.
 
@@ -246,7 +247,6 @@ Função pura, "Conteúdo original" bruto (HTML, ou ausente) → `{ text, candid
 | Código | Status | Quando |
 |---|---|---|
 | `import_url_unsupported` | 400 | nenhum importador aceita a URL, a URL é inválida, ou ela não é de produto, categoria nem busca (página inicial, busca sem `q`) |
-| `import_filter_unsupported` | 400 | a URL tem um parâmetro desconhecido, ou um `price` fora de `<de>-<até>` |
 | `import_page_not_found` | 404 | a página não existe na fonte, ou aponta para fora da loja |
 | `import_source_collection_not_found` | 404 | nenhum produto bate com o texto da coleção |
 | `import_source_unavailable` | 503 | a fonte falhou depois das novas tentativas, ou devolveu erro do GraphQL. Erro só em `custom_attributesV2` não conta: os campos vão para `missingFields` |
@@ -335,7 +335,7 @@ Chave da Series: `Batman/Superman: World’s Finest` (2022) → `batman/superman
 - Busca com `q`.
 - Filtros de valor único e múltiplo, e `price`.
 - `p` e os parâmetros de ordenação são ignorados.
-- `author` lança `import_filter_unsupported`.
+- `author` é ignorado e listado em `ignored`, e os outros filtros continuam valendo.
 
 **`PaniniImporterService.sourceCollectionQueries`**: `LANTERNA VERDE (2025) N.01` → o nome inteiro, `LANTERNA VERDE (2025)`, `LANTERNA VERDE`, `LANTERNA`.
 

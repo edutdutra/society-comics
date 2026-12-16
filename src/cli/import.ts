@@ -104,6 +104,14 @@ function printPlan(plan: ImportPlan) {
       ? "Nenhuma Publication encontrada"
       : `${publications(plan.found)} ${plan.found === 1 ? "encontrada" : "encontradas"}`,
   );
+  if (plan.ignoredFilters.length > 0) {
+    console.warn(
+      "  Aviso: filtros que o importador não sabe aplicar foram ignorados, então pode haver mais Publications do que o site mostra:",
+    );
+    for (const { param, value } of plan.ignoredFilters) {
+      console.warn(`    - ${param}=${value}`);
+    }
+  }
   console.info(`  Já no Catalog: ${plan.existing.length}`);
   console.info(`  A importar: ${plan.toImport.length}`);
   if (plan.failures.length > 0) {

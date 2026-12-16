@@ -16,6 +16,7 @@ import {
   PaniniRouteResponseSchema,
 } from "@/server/schemas/importer/panini";
 import {
+  type IgnoredFilter,
   type ImporterDeps,
   ImporterService,
 } from "@/server/services/importer/importer-service";
@@ -38,9 +39,14 @@ type PriceRange = { from?: string; to?: string };
  * O que a URL da Panini pede para importar. Só a API sabe se um caminho é
  * de produto ou de categoria; a busca já se sabe pela URL.
  */
-export type PaniniTarget =
-  | { kind: "path"; path: string; filters: PaniniFilters }
-  | { kind: "search"; query: string; filters: PaniniFilters };
+export type PaniniTarget = (
+  | { kind: "path"; path: string }
+  | { kind: "search"; query: string }
+) & {
+  filters: PaniniFilters;
+  /** Parâmetros que o importador não sabe aplicar e ignora. */
+  ignored: IgnoredFilter[];
+};
 
 const log = createLogger("panini");
 
@@ -212,9 +218,9 @@ export class PaniniImporterService extends ImporterService {
   /**
    * Lê a URL de uma página da Panini: um caminho (produto ou categoria, só
    * a API sabe qual) ou a busca, com os filtros do site. A página, a
-   * ordenação e o rastreio são ignorados; qualquer outro parâmetro dá
-   * `import_filter_unsupported`, para não importar algo diferente do que o
-   * site mostra.
+   * ordenação e o rastreio são ignorados em silêncio; qualquer outro
+   * parâmetro também, mas vai para `ignored`, para quem importa saber que a
+   * listagem pode ter mais do que o site mostra.
    */
   static parseUrl(url: URL): PaniniTarget {
     const path = PaniniImporterService.trimSlashes(url.pathname);
@@ -222,6 +228,7 @@ export class PaniniImporterService extends ImporterService {
     const isSearch = path === SEARCH_PATH;
     let query = "";
     const filters: PaniniFilters = { attributes: {} };
+    const ignored: IgnoredFilter[] = [];
     for (const [param, rawValue] of url.searchParams) {
       const arrayName = param.match(RegexUtils.ARRAY_PARAM)?.[1];
       const name = arrayName ?? param;
@@ -241,13 +248,12 @@ export class PaniniImporterService extends ImporterService {
       }
       const price =
         name === PRICE_PARAM ? PaniniImporterService.parsePrice(value) : null;
-      if (!price)
-        throw PaniniImporterService.filterUnsupported(url, name, value);
-      filters.price = price;
+      if (price) filters.price = price;
+      else ignored.push({ param: name, value });
     }
-    if (!isSearch) return { kind: "path", path, filters };
+    if (!isSearch) return { kind: "path", path, filters, ignored };
     if (query === "") throw PaniniImporterService.urlUnsupported(url, { path });
-    return { kind: "search", query, filters };
+    return { kind: "search", query, filters, ignored };
   }
 
   /** `20-50`, `100-` ou `-50`; `null` se não é uma faixa. */
@@ -386,6 +392,10 @@ export class PaniniImporterService extends ImporterService {
 
   canHandle(url: URL): boolean {
     return HOSTS.has(url.hostname);
+  }
+
+  protected override ignoredFilters(url: URL): IgnoredFilter[] {
+    return PaniniImporterService.parseUrl(url).ignored;
   }
 
   protected async fetchRecords(url: URL): Promise<unknown[]> {
@@ -693,14 +703,6 @@ export class PaniniImporterService extends ImporterService {
       "import_url_unsupported",
       `Panini URL is not a product, category or search: ${url.href}`,
       { context: { url: url.href, ...context } },
-    );
-  }
-
-  private static filterUnsupported(url: URL, param: string, value: string) {
-    return new BadRequestError(
-      "import_filter_unsupported",
-      `Panini URL parameter not supported: ${param}=${value}`,
-      { context: { url: url.href, param, value } },
     );
   }
 
