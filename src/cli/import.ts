@@ -9,6 +9,7 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { createTranslator } from "next-intl";
 import messages from "@/i18n/messages/pt-BR.json";
+import { RegexUtils } from "@/lib/regex-utils";
 import { AppError, BadRequestError } from "@/server/errors";
 import { closeServices, getServices } from "@/server/services";
 import type {
@@ -77,7 +78,8 @@ function readArgs(argv: string[]): { url: string; yes: boolean } | undefined {
 
 function parseUrl(raw: string): URL {
   try {
-    return new URL(raw);
+    // uma URL não tem barra invertida; ela vem do link copiado como markdown
+    return new URL(raw.replace(RegexUtils.BACKSLASH_ESCAPE, "$1"));
   } catch (cause) {
     throw new BadRequestError("import_url_unsupported", `Invalid URL: ${raw}`, {
       cause,
@@ -104,6 +106,14 @@ function printPlan(plan: ImportPlan) {
       ? "Nenhuma Publication encontrada"
       : `${publications(plan.found)} ${plan.found === 1 ? "encontrada" : "encontradas"}`,
   );
+  if (plan.ignoredFilters.length > 0) {
+    console.warn(
+      "  Aviso: filtros que o importador não sabe aplicar foram ignorados, então pode haver mais Publications do que o site mostra:",
+    );
+    for (const { param, value } of plan.ignoredFilters) {
+      console.warn(`    - ${param}=${value}`);
+    }
+  }
   console.info(`  Já no Catalog: ${plan.existing.length}`);
   console.info(`  A importar: ${plan.toImport.length}`);
   if (plan.failures.length > 0) {
@@ -170,6 +180,10 @@ function publications(count: number): string {
 function printError(error: unknown) {
   if (error instanceof AppError) {
     console.error(`Erro: ${tError(error.code)}`);
+    const collection = error.context?.collection;
+    if (typeof collection === "string") {
+      console.error(`  Coleção: ${collection}`);
+    }
     return;
   }
   console.error(error);

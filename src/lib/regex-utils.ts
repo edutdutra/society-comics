@@ -102,6 +102,11 @@ export class RegexUtils {
   static readonly PORTUGUESE_AND = /(?<!\p{L})e(?!\p{L})/u;
   /** Sequência de espaços em branco. */
   static readonly WHITESPACE_RUN = /\s+/g;
+  /**
+   * Uma barra invertida que escapa o caractere seguinte (o grupo 1), como
+   * o markdown do Notion faz numa URL: `\?`, `\=`, `\&`.
+   */
+  static readonly BACKSLASH_ESCAPE = /\\(.)/g;
   /** Pontuação no fim de um texto. */
   static readonly TRAILING_PUNCTUATION = /[\s.,;:!?]+$/;
   /** Hífens e travessões tipográficos (`‐`, `–`, `—`, `−`…). */

@@ -45,6 +45,9 @@ export type ImportFailure = {
   fields?: Record<string, string>;
 };
 
+/** Um parâmetro da URL que o importador não sabe aplicar e ignorou. */
+export type IgnoredFilter = { param: string; value: string };
+
 /** Uma Series citada no "Conteúdo original". Sem `id`, ainda não existe e será criada. */
 export type PlannedSeries = {
   id?: ObjectId;
@@ -70,6 +73,8 @@ export type ImportPlan = {
   url: string;
   /** Registros que a fonte devolveu, antes de validar e tirar duplicatas. */
   found: number;
+  /** Com filtros ignorados, a fonte pode ter devolvido mais do que o site mostra. */
+  ignoredFilters: IgnoredFilter[];
   existing: PublicationRef[];
   toImport: PlannedPublication[];
   failures: ImportFailure[];
@@ -107,6 +112,11 @@ export abstract class ImporterService {
   /** Toda a conversa com a fonte. Um erro aqui aborta a importação. */
   protected abstract fetchRecords(url: URL): Promise<unknown[]>;
 
+  /** Os filtros da URL que a fonte não sabe aplicar; por padrão, nenhum. */
+  protected ignoredFilters(_url: URL): IgnoredFilter[] {
+    return [];
+  }
+
   /** Busca na fonte e decide o que importar. Não grava nada. */
   async plan(url: URL): Promise<ImportPlan> {
     const raw = await this.fetchRecords(url);
@@ -135,6 +145,7 @@ export abstract class ImporterService {
       source: this.source,
       url: url.href,
       found: raw.length,
+      ignoredFilters: this.ignoredFilters(url),
       existing: records
         .filter((record) => existingSkus.has(record.sku))
         .map((record) => this.refOf(record)),

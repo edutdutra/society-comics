@@ -6,11 +6,16 @@ const parse = (url: string) => PaniniImporterService.parseUrl(new URL(url));
 
 const NO_FILTERS = { attributes: {} };
 
-/** O alvo de um caminho (produto ou categoria) com os filtros dados. */
-const pathTarget = (path: string, filters: object) => ({
+/** O alvo de um caminho (produto ou categoria) com os filtros dados e os ignorados. */
+const pathTarget = (
+  path: string,
+  filters: object,
+  ignored: { param: string; value: string }[] = [],
+) => ({
   kind: "path",
   path,
   filters: { attributes: {}, ...filters },
+  ignored,
 });
 
 describe("PaniniImporterService.parseUrl", () => {
@@ -19,6 +24,7 @@ describe("PaniniImporterService.parseUrl", () => {
       kind: "path",
       path: "absolute-batman-01",
       filters: NO_FILTERS,
+      ignored: [],
     });
   });
 
@@ -31,6 +37,7 @@ describe("PaniniImporterService.parseUrl", () => {
       kind: "path",
       path: "absolute-batman-01",
       filters: NO_FILTERS,
+      ignored: [],
     });
   });
 
@@ -41,6 +48,7 @@ describe("PaniniImporterService.parseUrl", () => {
       kind: "path",
       path: "dc-comics/outros/absolute-batman-01",
       filters: NO_FILTERS,
+      ignored: [],
     });
   });
 
@@ -131,23 +139,40 @@ describe("PaniniImporterService.parseUrl", () => {
       kind: "search",
       query: "batman absolute",
       filters: { attributes: { year: ["2025"] } },
+      ignored: [],
     });
   });
 
   it.each([
-    ["author", "https://panini.com.br/dc-comics?author=Scott+Snyder"],
-    ["price", "https://panini.com.br/dc-comics?price=barato"],
-    ["q", "https://panini.com.br/dc-comics?q=batman"],
-    ["author", "https://panini.com.br/dc-comics?author="],
-    ["author", "https://panini.com.br/dc-comics?author%5B0%5D=Scott+Snyder"],
-    ["price", "https://panini.com.br/dc-comics?price=-"],
-  ])("recusa o parâmetro %s, que não sabe traduzir", (param, url) => {
-    expect(() => parse(url)).toThrow(
-      expect.objectContaining({
-        constructor: BadRequestError,
-        code: "import_filter_unsupported",
-        context: expect.objectContaining({ param }),
-      }),
+    [
+      "author",
+      "Scott Snyder",
+      "https://panini.com.br/dc-comics?author=Scott+Snyder",
+    ],
+    ["price", "barato", "https://panini.com.br/dc-comics?price=barato"],
+    ["q", "batman", "https://panini.com.br/dc-comics?q=batman"],
+    ["author", "", "https://panini.com.br/dc-comics?author="],
+    [
+      "author",
+      "Scott Snyder",
+      "https://panini.com.br/dc-comics?author%5B0%5D=Scott+Snyder",
+    ],
+    ["price", "-", "https://panini.com.br/dc-comics?price=-"],
+  ])("ignora o parâmetro %s=%s, que não sabe traduzir, e o lista", (param, value, url) => {
+    expect(parse(url)).toEqual(pathTarget("dc-comics", {}, [{ param, value }]));
+  });
+
+  it("aplica os filtros que conhece mesmo com um que ignora", () => {
+    expect(
+      parse(
+        "https://panini.com.br/dc-comics?year=2025&author=Scott+Snyder&month=Maio",
+      ),
+    ).toEqual(
+      pathTarget(
+        "dc-comics",
+        { attributes: { year: ["2025"], month: ["Maio"] } },
+        [{ param: "author", value: "Scott Snyder" }],
+      ),
     );
   });
 
@@ -367,6 +392,27 @@ function searchHit(sku: string, sourceCollection: string, type = "simple") {
 function searchHitWithoutAttributes(sku: string) {
   return { ...product(null), sku };
 }
+
+describe("PaniniImporterService.sourceCollectionQueries", () => {
+  it("tenta o nome inteiro e depois tira palavras do fim, onde ficam ano, número e volume", () => {
+    expect(
+      PaniniImporterService.sourceCollectionQueries(
+        "LANTERNA VERDE (2025) N.01",
+      ),
+    ).toEqual([
+      "LANTERNA VERDE (2025) N.01",
+      "LANTERNA VERDE (2025)",
+      "LANTERNA VERDE",
+      "LANTERNA",
+    ]);
+  });
+
+  it("ignora espaços repetidos e nas pontas", () => {
+    expect(
+      PaniniImporterService.sourceCollectionQueries("  A SAGA DO   FLASH "),
+    ).toEqual(["A SAGA DO FLASH", "A SAGA DO", "A SAGA", "A"]);
+  });
+});
 
 describe("PaniniImporterService.sourceCollectionCode", () => {
   it("usa os 5 primeiros caracteres do SKU do primeiro produto daquela coleção", () => {
