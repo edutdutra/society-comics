@@ -2,24 +2,38 @@
 
 Um lugar para organizar quadrinhos: o que existe, o que eu tenho, o que eu quero e como as histórias se encaixam no tempo. Foco inicial em DC publicada no Brasil pela Panini.
 
-Os termos são em inglês (é o nome usado no código); as definições, em português.
+Os termos são em inglês (é o nome usado no código); as definições, em português. Quando o termo aparece na tela, "Na interface" diz como ele é escrito lá.
 
 ## Catálogo
 
 **Catalog**:
 O conjunto de todas as Publications e Issues conhecidas pelo app, compartilhado por todos os usuários.
+_Na interface_: Publicações
 _Evitar_: base, acervo
 
 **Publication**:
-Um produto físico lançado no Brasil (pela Panini, inicialmente) que se pode comprar: encadernado, mensal, edição especial. Reúne uma ou mais Issues.
+Um produto físico lançado no Brasil (pela Panini, inicialmente) que se pode comprar: encadernado, mensal, edição especial. Reúne uma ou mais Issues. Uma reimpressão é a mesma Publication, e uma capa variante é uma Variant dela; nenhuma das duas é uma Publication nova.
+_Na interface_: Publicação
 _Evitar_: edição, volume, gibi, revista
+
+**Variant**:
+Uma versão de uma Publication com outra capa e o mesmo conteúdo, vendida como produto à parte, geralmente com ISBN próprio. Pertence sempre a uma Publication, mesmo quando só a Variant é conhecida.
+_Na interface_: Capa variante
+_Evitar_: edição variante, versão
+
+**Publisher Collection**:
+Um agrupamento de Publications definido pela editora, como "A Saga do Batman", em que cada Publication costuma ter um número. Não é uma Series (que é a obra original) nem a Collection de um usuário.
+_Na interface_: Coleção da editora (nunca só "coleção")
+_Evitar_: coleção, linha, série
 
 **Issue**:
 Uma edição original estrangeira, geralmente americana, como `Batman (2016) #45`. É a unidade de conteúdo; a mesma Issue pode aparecer em várias Publications, inteira ou em partes. Uma obra sem numeração (graphic novel, one-shot) é uma Issue sem número; um encadernado estrangeiro (TPB, HC) não é uma Issue, e sim um conjunto delas.
+_Na interface_: Edição original (nunca só "edição")
 _Evitar_: edição, número, capítulo
 
 **Series**:
 Uma série original, identificada pelo título e pelo ano de início, como `Batman (2016)`. Uma Issue é uma Series mais um número.
+_Na interface_: Série
 _Evitar_: volume, título, coleção
 
 **Series Alias**:
