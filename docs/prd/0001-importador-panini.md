@@ -51,6 +51,8 @@ No fim, o comando mostra um relatório com as Publications novas, as que já exi
 
 ### O que vira Publication
 
+> As histórias 13 e 14 foram substituídas pelo [PRD 0002](0002-navegar-e-buscar-no-catalog.md): uma capa variante é uma Variant da Publication, e uma reimpressão é a mesma Publication.
+
 13. Como mantenedor, quero que cada capa variante seja uma Publication separada, para registrar na Collection exatamente qual delas tenho.
 14. Como mantenedor, quero que uma reimpressão seja uma Publication separada da original, e que a original continue no Catalog mesmo depois de sair do site da Panini.
 15. Como mantenedor, quero que um box seja uma Publication comum, que reúne as Issues de todos os títulos dentro dele.
