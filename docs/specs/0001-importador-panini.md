@@ -10,7 +10,7 @@ Nenhuma página nem rota HTTP muda, então não há Playwright nem `api.request(
 2. **`ImporterService` (plan → execute)**: testado por uma classe filha de teste, `FakeImporterService`, que devolve registros de importação escritos à mão. Usa o Mongo em memória e `createServices(db)`. Cobre: ignorar o que já existe, mesma Issue em duas Publications, pendentes, Series Alias, desnormalização, relatório e falha parcial.
 3. **Tradutor de URL da Panini** (`PaniniImporterService.parseUrl`): função estática pura. Cobre os filtros aceitos, ignorados e recusados (PRD, histórias 1–7 e 35–37).
 4. **Mapeamento do produto da Panini** (`PaniniImporterService.toRecord`): função estática pura, produto da API → `ImportRecord`. Cobre preço em centavos, rótulos, "Não disponível", pré-venda e `missingFields`, com produtos escritos à mão.
-5. **Coleção da editora e assinaturas** (`PaniniImporterService.sourceCollectionCode` e `isPublication`): funções estáticas puras, com produtos escritos à mão.
+5. **Coleção da editora e assinaturas** (`PaniniImporterService.sourceCollectionQueries`, `sourceCollectionCode` e `isPublication`): funções estáticas puras, com produtos escritos à mão.
 
 O cliente GraphQL da Panini e o CLI são infraestrutura e ficam sem teste (CLAUDE.md, seção Testes); a conversa real com a Panini é verificada à mão.
 
@@ -193,8 +193,8 @@ Função pura, "Conteúdo original" bruto (HTML, ou ausente) → `{ text, candid
 2. **Traduz os filtros.**
    - Valor único vira `{ eq }`, múltiplo vira `{ in }`, e `price` vira `{ from, to }`.
    - `collection` precisa de uma consulta a mais:
-     1. Busca na API pelo texto da coleção.
-     2. Pega o primeiro produto cuja coleção normalizada seja igual ao texto.
+     1. Busca na API pelo texto da coleção (a primeira página).
+     2. Pega o primeiro produto cuja coleção normalizada seja igual ao texto. Se nenhum bater, busca de novo com uma palavra a menos no fim, até sobrar uma: a busca não acha nada com o número ou o volume do rótulo (`LANTERNA VERDE (2025) N.01`, `A SAGA DO FLASH VOL. 1`), que ficam no fim.
      3. Usa o `collection_code` dele, que são os 5 primeiros caracteres do SKU, e filtra por `collection_code`.
      4. Se nenhum produto bater: `import_source_collection_not_found`.
      - A API só aceita `match` (aproximado) em `collection` e em `collection_code`, sem `in`. Por isso o filtro é `collection_code: { match: <código> }`, a listagem fica só com os SKUs que começam pelo código, e várias coleções (`collection[0]=…&collection[1]=…`) viram uma listagem por código.
@@ -336,6 +336,8 @@ Chave da Series: `Batman/Superman: World’s Finest` (2022) → `batman/superman
 - Filtros de valor único e múltiplo, e `price`.
 - `p` e os parâmetros de ordenação são ignorados.
 - `author` lança `import_filter_unsupported`.
+
+**`PaniniImporterService.sourceCollectionQueries`**: `LANTERNA VERDE (2025) N.01` → o nome inteiro, `LANTERNA VERDE (2025)`, `LANTERNA VERDE`, `LANTERNA`.
 
 **`PaniniImporterService.sourceCollectionCode`** (produtos escritos à mão): o código vem do primeiro produto da coleção, ignorando produtos sem atributos, de outra coleção ou de assinatura; o texto se compara sem caixa, acentos, espaços repetidos, tipografia nem pontuação do fim (a mesma comparação da chave da Series); sem produto da coleção, não há código.
 

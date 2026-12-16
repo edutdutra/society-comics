@@ -348,6 +348,18 @@ export class PaniniImporterService extends ImporterService {
   }
 
   /**
+   * As buscas para achar um produto da coleção da editora, em ordem: o nome
+   * inteiro e depois com uma palavra a menos no fim de cada vez. A busca da
+   * Panini não acha nada com o número ou o volume do rótulo (`N.01`,
+   * `VOL. 1`), que ficam no fim: `LANTERNA VERDE (2025) N.01` só acha
+   * produtos como `LANTERNA VERDE (2025)` ou `LANTERNA VERDE`.
+   */
+  static sourceCollectionQueries(name: string): string[] {
+    const words = name.trim().split(RegexUtils.WHITESPACE_RUN);
+    return words.map((_, i) => words.slice(0, words.length - i).join(" "));
+  }
+
+  /**
    * O código de uma coleção da editora a partir do nome que o site põe na
    * URL: a API não filtra pelo nome, só pelo código. Usa o primeiro
    * produto (que não seja assinatura) cuja coleção, normalizada, é igual
@@ -447,9 +459,13 @@ export class PaniniImporterService extends ImporterService {
     url: URL,
     name: string,
   ): Promise<string> {
-    const products = await this.fetchPage({ search: name, filter: {} }, 1);
-    const code = PaniniImporterService.sourceCollectionCode(name, products);
-    if (code) return code;
+    const queries = PaniniImporterService.sourceCollectionQueries(name);
+    for (const [i, search] of queries.entries()) {
+      if (i > 0) await sleep(PAGE_DELAY_MS);
+      const products = await this.fetchPage({ search, filter: {} }, 1);
+      const code = PaniniImporterService.sourceCollectionCode(name, products);
+      if (code) return code;
+    }
     throw new NotFoundError(
       "import_source_collection_not_found",
       `No Panini product in collection "${name}": ${url.href}`,

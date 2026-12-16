@@ -170,6 +170,10 @@ function publications(count: number): string {
 function printError(error: unknown) {
   if (error instanceof AppError) {
     console.error(`Erro: ${tError(error.code)}`);
+    const collection = error.context?.collection;
+    if (typeof collection === "string") {
+      console.error(`  Coleção: ${collection}`);
+    }
     return;
   }
   console.error(error);

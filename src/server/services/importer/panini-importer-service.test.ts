@@ -368,6 +368,27 @@ function searchHitWithoutAttributes(sku: string) {
   return { ...product(null), sku };
 }
 
+describe("PaniniImporterService.sourceCollectionQueries", () => {
+  it("tenta o nome inteiro e depois tira palavras do fim, onde ficam ano, número e volume", () => {
+    expect(
+      PaniniImporterService.sourceCollectionQueries(
+        "LANTERNA VERDE (2025) N.01",
+      ),
+    ).toEqual([
+      "LANTERNA VERDE (2025) N.01",
+      "LANTERNA VERDE (2025)",
+      "LANTERNA VERDE",
+      "LANTERNA",
+    ]);
+  });
+
+  it("ignora espaços repetidos e nas pontas", () => {
+    expect(
+      PaniniImporterService.sourceCollectionQueries("  A SAGA DO   FLASH "),
+    ).toEqual(["A SAGA DO FLASH", "A SAGA DO", "A SAGA", "A"]);
+  });
+});
+
 describe("PaniniImporterService.sourceCollectionCode", () => {
   it("usa os 5 primeiros caracteres do SKU do primeiro produto daquela coleção", () => {
     expect(
