@@ -5,9 +5,11 @@ import {
   NotFoundError,
   ServiceUnavailableError,
 } from "@/server/errors";
+import { createLogger } from "@/server/log";
 import type { ImportRecordInput } from "@/server/schemas/importer/import-record";
 import {
   type PaniniAttribute,
+  PaniniAttributePartsResponseSchema,
   type PaniniProduct,
   PaniniProductsResponseSchema,
   PaniniRouteResponseSchema,
@@ -38,6 +40,8 @@ type PriceRange = { from?: string; to?: string };
 export type PaniniTarget =
   | { kind: "path"; path: string; filters: PaniniFilters }
   | { kind: "search"; query: string; filters: PaniniFilters };
+
+const log = createLogger("panini");
 
 const HOSTS = new Set(["panini.com.br", "www.panini.com.br"]);
 const SEARCH_PATH = "catalogsearch/result";
@@ -75,22 +79,31 @@ const PAGE_DELAY_MS = 500;
 const MAX_PAGES = 200;
 
 /**
- * Campos da Publication que só vêm em `custom_attributesV2`. Quando a
- * Panini não entrega os atributos, todos eles faltam.
+ * Campos da Publication que só vêm em `custom_attributesV2`, com os
+ * atributos da Panini de onde cada um sai. Quando a Panini não entrega os
+ * atributos, todos eles faltam; quando entrega só parte, falta o campo de
+ * que algum atributo não voltou.
  */
-const ATTRIBUTE_FIELDS = [
-  "isbn",
-  "collection",
-  "collectionNumber",
-  "pages",
-  "binding",
-  "releaseDate",
-  "authors",
-  "editorial",
-  "isPreSale",
-  "coverUrl",
-  "originalContent",
-];
+const FIELD_ATTRIBUTES = {
+  isbn: ["isbn"],
+  collection: ["collection_code", "collection"],
+  collectionNumber: ["number"],
+  pages: ["pages"],
+  binding: ["binding_description"],
+  releaseDate: ["release_date"],
+  authors: ["author"],
+  editorial: ["editorial"],
+  isPreSale: ["is_pre_sale", "erp_product_type"],
+  coverUrl: ["cloudimage_base_image_full"],
+  originalContent: ["product_contains"],
+} as const satisfies Record<string, readonly string[]>;
+
+/** Atributos recuperados em partes, quando `custom_attributesV2` falhou. */
+export type RecoveredAttributes = {
+  items: PaniniAttribute[];
+  /** Se todas as partes voltaram; senão, o que não veio pode ter se perdido. */
+  complete: boolean;
+};
 /** Rótulo que a Panini usa quando não sabe a encadernação. */
 const UNKNOWN_BINDING = "Não disponível";
 
@@ -102,6 +115,13 @@ const ROUTE_QUERY = `query ($url: String!) {
     ... on ProductInterface { sku }
     ... on CategoryInterface { id }
   }
+}`;
+
+/** Os atributos de `custom_attributesV2`: valor simples ou opções escolhidas. */
+const ATTRIBUTE_ITEMS = `items {
+  code
+  ... on AttributeValue { value }
+  ... on AttributeSelectedOptions { selected_options { label } }
 }`;
 
 /**
@@ -116,13 +136,42 @@ const PRODUCTS_QUERY = `query ($search: String, $filter: ProductAttributeFilterI
       name
       url_key
       price_range { minimum_price { regular_price { value currency } } }
-      custom_attributesV2 {
-        items {
-          code
-          ... on AttributeValue { value }
-          ... on AttributeSelectedOptions { selected_options { label } }
-        }
-      }
+      custom_attributesV2 { ${ATTRIBUTE_ITEMS} }
+    }
+  }
+}`;
+
+/**
+ * Os atributos de um produto divididos em partes pelas flags do
+ * `AttributeFilterInput`. A Panini falha ao montar `custom_attributesV2`
+ * de cerca de 11% dos produtos por causa de um ou outro atributo; pedido
+ * em partes, só a parte com o atributo problemático falha e as outras
+ * voltam. As partes cobrem todos os atributos, menos a que tem a sinopse
+ * (`description`), que nunca é pedida. No máximo 10 partes por consulta.
+ */
+const ATTRIBUTE_PARTS = [
+  "used_in_product_listing: true, is_searchable: true",
+  "used_in_product_listing: true, is_searchable: false, is_visible_on_front: true",
+  "used_in_product_listing: true, is_searchable: false, is_visible_on_front: false, is_html_allowed_on_front: true",
+  "used_in_product_listing: true, is_searchable: false, is_visible_on_front: false, is_html_allowed_on_front: false, is_comparable: true",
+  "used_in_product_listing: true, is_searchable: false, is_visible_on_front: false, is_html_allowed_on_front: false, is_comparable: false, is_used_for_promo_rules: true",
+  "used_in_product_listing: true, is_searchable: false, is_visible_on_front: false, is_html_allowed_on_front: false, is_comparable: false, is_used_for_promo_rules: false",
+  "used_in_product_listing: false, is_visible_on_front: true",
+  "used_in_product_listing: false, is_visible_on_front: false, is_searchable: true, is_used_for_promo_rules: true",
+  "used_in_product_listing: false, is_visible_on_front: false, is_searchable: false",
+];
+/** Prefixo do alias de cada parte na consulta: `part0`, `part1`… */
+const PART_ALIAS = "part";
+
+/** Os atributos dos produtos pelos SKUs, em partes (ver `ATTRIBUTE_PARTS`). */
+const ATTRIBUTE_PARTS_QUERY = `query ($skus: [String]) {
+  products(filter: { sku: { in: $skus } }, pageSize: ${PAGE_SIZE}) {
+    items {
+      sku
+      ${ATTRIBUTE_PARTS.map(
+        (filters, i) =>
+          `${PART_ALIAS}${i}: custom_attributesV2(filters: { ${filters} }) { ${ATTRIBUTE_ITEMS} }`,
+      ).join("\n      ")}
     }
   }
 }`;
@@ -206,12 +255,18 @@ export class PaniniImporterService extends ImporterService {
   /**
    * Converte um produto da Panini no registro de importação. A sinopse fica
    * de fora. Um atributo que veio num formato ilegível vai para
-   * `missingFields`, em vez de derrubar o registro.
+   * `missingFields`, em vez de derrubar o registro. Quando a Panini não
+   * entregou `custom_attributesV2`, usa os atributos `recovered` em partes,
+   * se houver. Se alguma parte falhou, falta o campo de que algum atributo
+   * não voltou; se todas voltaram, falta só o ilegível, como no caminho
+   * normal (um produto sem ISBN não tem o que faltar).
    */
-  static toRecord(product: PaniniProduct): ImportRecordInput {
-    const attributes = PaniniImporterService.readAttributes(
-      product.custom_attributesV2?.items ?? [],
-    );
+  static toRecord(
+    product: PaniniProduct,
+    recovered?: RecoveredAttributes,
+  ): ImportRecordInput {
+    const items = product.custom_attributesV2?.items ?? recovered?.items ?? [];
+    const attributes = PaniniImporterService.readAttributes(items);
     const unreadable: string[] = [];
 
     const rawPages = attributes.value("pages");
@@ -259,9 +314,10 @@ export class PaniniImporterService extends ImporterService {
           ? { cents: Math.round(price * 100), currency: "BRL" }
           : undefined,
       originalContentHtml: attributes.value("product_contains"),
-      missingFields: product.custom_attributesV2
-        ? unreadable
-        : [...ATTRIBUTE_FIELDS],
+      missingFields:
+        product.custom_attributesV2 || recovered?.complete
+          ? unreadable
+          : [...PaniniImporterService.fieldsWithout(items), ...unreadable],
     };
   }
 
@@ -286,7 +342,7 @@ export class PaniniImporterService extends ImporterService {
       await this.fetchPage({ filter: { sku: { eq: route.sku } } }, 1)
     ).filter((product) => product.sku === route.sku);
     if (products.length === 0) throw PaniniImporterService.pageNotFound(url);
-    return products.map((product) => PaniniImporterService.toRecord(product));
+    return this.toRecords(products);
   }
 
   /**
@@ -319,9 +375,7 @@ export class PaniniImporterService extends ImporterService {
       if (page > 1) await sleep(PAGE_DELAY_MS);
       const products = await this.fetchPage(variables, page);
       if (products.length === 0) return records;
-      records.push(
-        ...products.map((product) => PaniniImporterService.toRecord(product)),
-      );
+      records.push(...(await this.toRecords(products)));
     }
     throw new ServiceUnavailableError(
       "import_source_unavailable",
@@ -339,11 +393,65 @@ export class PaniniImporterService extends ImporterService {
       { ...variables, page },
       PaniniProductsResponseSchema,
     );
-    // Erro só em `custom_attributesV2` é tolerado: os campos vão para `missingFields`.
-    this.throwOnErrors(
-      errors.filter((error) => error.path?.at(-1) !== "custom_attributesV2"),
+    // Erro só em `custom_attributesV2` é tolerado: os atributos são recuperados em partes.
+    this.throwOnErrorsExcept(
+      errors,
+      (field) => field === "custom_attributesV2",
     );
     return data.products.items;
+  }
+
+  /**
+   * Converte os produtos em registros. Os que vieram sem
+   * `custom_attributesV2` são consultados de novo, com os atributos em
+   * partes, e chegam com o que der para recuperar.
+   */
+  private async toRecords(
+    products: PaniniProduct[],
+  ): Promise<ImportRecordInput[]> {
+    const failed = products
+      .filter((product) => !product.custom_attributesV2)
+      .map((product) => product.sku);
+    const recovered =
+      failed.length > 0 ? await this.recoverAttributes(failed) : new Map();
+    return products.map((product) =>
+      PaniniImporterService.toRecord(product, recovered.get(product.sku)),
+    );
+  }
+
+  /**
+   * Os atributos que voltaram de cada SKU, juntando as partes que não
+   * falharam. É um esforço a mais: se a própria consulta falhar, os
+   * produtos seguem sem os atributos, como seguiriam sem ela.
+   */
+  private async recoverAttributes(
+    skus: string[],
+  ): Promise<Map<string, RecoveredAttributes>> {
+    try {
+      await sleep(PAGE_DELAY_MS);
+      const { data, errors } = await this.client.query(
+        ATTRIBUTE_PARTS_QUERY,
+        { skus },
+        PaniniAttributePartsResponseSchema,
+      );
+      // a parte que falha vem `null`, com um erro no caminho dela
+      this.throwOnErrorsExcept(errors, (field) => field.startsWith(PART_ALIAS));
+      return new Map(
+        data.products.items.map(({ sku, ...parts }) => {
+          const values = Object.values(parts);
+          return [
+            sku,
+            {
+              items: values.flatMap((part) => part?.items ?? []),
+              complete: values.every((part) => part !== null),
+            },
+          ];
+        }),
+      );
+    } catch (error) {
+      log.warn(`atributos não recuperados: ${skus.join(", ")}`, error);
+      return new Map();
+    }
   }
 
   /** Os filtros da URL no formato da API: `{ eq }`, `{ in }` e `{ from, to }`. */
@@ -399,6 +507,16 @@ export class PaniniImporterService extends ImporterService {
     throw PaniniImporterService.pageNotFound(url);
   }
 
+  /** Lança os erros do GraphQL, menos os do campo que `tolerated` aceita. */
+  private throwOnErrorsExcept(
+    errors: GraphqlError[],
+    tolerated: (field: string) => boolean,
+  ) {
+    this.throwOnErrors(
+      errors.filter((error) => !tolerated(String(error.path?.at(-1) ?? ""))),
+    );
+  }
+
   private throwOnErrors(errors: GraphqlError[]) {
     if (errors.length === 0) return;
     throw new ServiceUnavailableError(
@@ -417,6 +535,14 @@ export class PaniniImporterService extends ImporterService {
     return HOSTS.has(target.hostname)
       ? PaniniImporterService.trimSlashes(target.pathname)
       : undefined;
+  }
+
+  /** Os campos de que algum atributo não veio. */
+  private static fieldsWithout(items: PaniniAttribute[]): string[] {
+    const codes = new Set(items.map((item) => item.code));
+    return Object.entries(FIELD_ATTRIBUTES)
+      .filter(([, sources]) => sources.some((code: string) => !codes.has(code)))
+      .map(([field]) => field);
   }
 
   private static readAttributes(items: PaniniAttribute[]) {

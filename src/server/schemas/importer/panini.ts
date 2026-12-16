@@ -41,6 +41,20 @@ export const PaniniProductsResponseSchema = z.object({
   products: z.object({ items: z.array(PaniniProductSchema) }),
 });
 
+/** Uma parte de `custom_attributesV2`; `null` quando a Panini falhou ao montá-la. */
+const PaniniAttributePartSchema = z
+  .object({ items: z.array(PaniniAttributeSchema) })
+  .nullable();
+
+/** Os atributos de cada produto em partes, cada uma num alias (`part0`, `part1`…). */
+export const PaniniAttributePartsResponseSchema = z.object({
+  products: z.object({
+    items: z.array(
+      z.object({ sku: z.string() }).catchall(PaniniAttributePartSchema),
+    ),
+  }),
+});
+
 /** O que o `route(url:)` diz de um caminho; `null` quando ele não existe. */
 export const PaniniRouteResponseSchema = z.object({
   route: z

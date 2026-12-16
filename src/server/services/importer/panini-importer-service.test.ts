@@ -279,6 +279,56 @@ describe("PaniniImporterService.toRecord", () => {
     });
   });
 
+  it("usa os atributos recuperados em partes e lista em missingFields só o que não voltou", () => {
+    const items = ALL_ATTRIBUTES.filter(
+      ({ code }) =>
+        !["isbn", "number", "author", "product_contains"].includes(code),
+    );
+
+    const record = PaniniImporterService.toRecord(product(null), {
+      items,
+      complete: false,
+    });
+
+    expect(record).toMatchObject({
+      sourceCollection: { code: "ABCDE", name: "HEROI EXEMPLO" },
+      pages: 148,
+      binding: "Capa dura",
+      releaseDate: "2027-01-21",
+      editorial: "DC Comics",
+      isPreSale: true,
+      coverUrl: "https://cdn.example.test/capa.webp",
+      authors: [],
+      missingFields: ["isbn", "collectionNumber", "authors", "originalContent"],
+    });
+    expect(record.isbn).toBeUndefined();
+    expect(record.originalContentHtml).toBeUndefined();
+  });
+
+  it("conta como faltando um campo de que só parte dos atributos voltou", () => {
+    const items = ALL_ATTRIBUTES.filter(({ code }) => code !== "collection");
+
+    const record = PaniniImporterService.toRecord(product(null), {
+      items,
+      complete: false,
+    });
+
+    expect(record.sourceCollection).toBeUndefined();
+    expect(record.missingFields).toEqual(["collection"]);
+  });
+
+  it("com todas as partes de volta, não conta como faltando o que o produto não tem", () => {
+    const items = ALL_ATTRIBUTES.filter(({ code }) => code !== "isbn");
+
+    const record = PaniniImporterService.toRecord(product(null), {
+      items,
+      complete: true,
+    });
+
+    expect(record.isbn).toBeUndefined();
+    expect(record.missingFields).toEqual([]);
+  });
+
   it("põe em missingFields um atributo que veio num formato ilegível", () => {
     const record = PaniniImporterService.toRecord(
       product([
