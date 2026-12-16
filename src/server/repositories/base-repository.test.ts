@@ -25,6 +25,7 @@ function publication(sku: string): NewDocument<Publication> {
     isPreSale: false,
     coverUrl: null,
     prices: [],
+    contents: [],
     originalContent: { text: null, unparsed: [] },
     pending: true,
     missingFields: [],

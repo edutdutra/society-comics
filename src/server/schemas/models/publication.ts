@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BaseDocumentSchema } from "@/server/schemas/models/base-document";
+import { IssueRefSchema } from "@/server/schemas/models/issue";
 
 /** Um preço em centavos. */
 export const PriceSchema = z.object({
@@ -48,8 +49,10 @@ export const PublicationSchema = BaseDocumentSchema.extend({
   /** Endereço da capa no site da fonte; nunca uma cópia da imagem. */
   coverUrl: z.url().nullable(),
   prices: z.array(PriceEntrySchema),
+  /** As Issues que a Publication reúne, na ordem do "Conteúdo original", sem repetição. */
+  contents: z.array(IssueRefSchema),
   originalContent: OriginalContentSchema,
-  /** Pending Publication: o "Conteúdo original" não foi interpretado por inteiro. */
+  /** Pending Publication: o "Conteúdo original" não foi interpretado por inteiro, ou não tem nenhuma Issue. */
   pending: z.boolean(),
   /** Campos que a fonte não entregou. */
   missingFields: z.array(z.string()),
