@@ -197,7 +197,11 @@ Função pura, "Conteúdo original" bruto (HTML, ou ausente) → `{ text, candid
      3. Usa o `collection_code` dele, que são os 5 primeiros caracteres do SKU, e filtra por `collection_code`.
      4. Se nenhum produto bater: `import_collection_not_found`.
 3. **Pagina** com 50 por página até a lista vir vazia, porque não dá para confiar no `total_count`: ele chega a contar um produto que a API não entrega. Uma trava de 200 páginas impede uma listagem sem fim (`import_source_unavailable`).
-4. **Recupera atributos que falharam.** Quando `custom_attributesV2` vem `null`, consulta de novo aquele SKU com o atributo dividido em partes (`filters:`, no máximo 10 aliases por consulta). O que ainda faltar vai para `missingFields`.
+4. **Recupera atributos que falharam.** Quando `custom_attributesV2` vem `null`, consulta de novo os SKUs da página que falharam, numa consulta só, com o atributo dividido em partes por `filters:` (no máximo 10 aliases por consulta), e junta as partes que voltarem.
+   - **As partes** cobrem todos os atributos pelas flags do `AttributeFilterInput` (`used_in_product_listing`, `is_searchable`, `is_visible_on_front`…), menos a metade que tem a sinopse (`description`), que nunca é pedida, e o `ratings_summary`, que é quem a faz falhar. São 9.
+   - **Só a parte com o atributo problemático falha.** Alguns atributos não se separam: `isbn` e `number` andam com o atributo que quebra a sua parte, e `author` com `product_contains`. Quando essa parte falha, eles faltam.
+   - **O que ainda faltar vai para `missingFields`.** Se alguma parte falhou, falta todo campo de que algum atributo não voltou (a coleção precisa do código e do nome). Se todas voltaram, falta só o ilegível, como na consulta normal: um produto sem ISBN não tem ISBN a faltar.
+   - **A recuperação é um esforço a mais.** Se a própria consulta falhar, os produtos seguem com os campos em `missingFields`, como seguiriam sem ela.
 5. **Mapeia** para `ImportRecord`:
 
 | `ImportRecord` | Panini |
@@ -335,6 +339,7 @@ Chave da Series: `Batman/Superman: World’s Finest` (2022) → `batman/superman
 - Encadernação "Não disponível" vira ausente.
 - Pré-venda por `is_pre_sale = "1"` ou por `erp_product_type = "pre_sale"`.
 - `custom_attributesV2` nulo: todos os campos que ele traria vão para `missingFields`.
+- `custom_attributesV2` nulo com atributos recuperados em partes: os campos vêm das partes. Com uma parte falhando, vai para `missingFields` todo campo de que algum atributo não voltou; com todas de volta, só o ilegível.
 - Atributo ilegível (`pages` não positivo, `release_date` fora de `AAAA-MM-DD`) vai para `missingFields`; data com horário é aceita.
 
 ## Fora de escopo
