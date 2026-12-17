@@ -2,6 +2,8 @@
 
 **PRD:** [0001](../prd/0001-importador-panini.md)
 
+> A [spec 0002](0002-navegar-e-buscar-no-catalog.md) muda a coleção `publications` (identidade pelo código-base, `variants`, `publisherCollection`, `source.url` e campos de busca) e as regras de capa variante e reimpressão do importador. Onde as duas divergem, vale a 0002.
+
 ## Seams de teste
 
 Nenhuma página nem rota HTTP muda, então não há Playwright nem `api.request()`. São cinco seams:

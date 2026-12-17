@@ -1,7 +1,7 @@
 # PRD 0002: Navegar e buscar no Catalog
 
 **Status:** aprovado
-**Spec:** –
+**Spec:** [0002](../specs/0002-navegar-e-buscar-no-catalog.md)
 **Issues:** –
 
 ## Problema
@@ -31,7 +31,7 @@ Antes das telas vêm três preparações:
 Substituem as histórias 13 e 14 do [PRD 0001](0001-importador-panini.md).
 
 1. Como mantenedor, quero que uma capa variante entre como Variant da Publication correspondente, para o mesmo quadrinho não aparecer várias vezes.
-2. Como mantenedor, quero que cada Variant guarde a própria capa, ISBN e preço, para depois registrar na Collection exatamente qual tenho.
+2. Como mantenedor, quero que cada Variant guarde a própria capa e o que a identifica na loja, para depois registrar na Collection exatamente qual tenho. ISBN e preço da Variant não interessam: o preço é o mesmo da capa principal.
 3. Como mantenedor, quero que, ao importar uma Variant de uma Publication que já está no Catalog, ela seja acrescentada sem mudar o resto da Publication.
 4. Como mantenedor, quero que uma Variant cuja Publication a Panini não vende mais seja importada mesmo assim, e que a Publication exista só com ela.
 5. Como mantenedor, quero que, se o produto com a capa principal aparecer depois, ele complete essa Publication em vez de criar outra.
@@ -62,7 +62,7 @@ Substituem as histórias 13 e 14 do [PRD 0001](0001-importador-panini.md).
 ### Buscar
 
 23. Como leitor, quero um único campo de busca que procure no título, na coleção da editora e nos autores, para não escolher antes onde procurar.
-24. Como leitor, quero buscar por ISBN, inclusive o de uma capa variante, e chegar à publicação.
+24. Como leitor, quero buscar pelo ISBN da capa principal e chegar à publicação.
 25. Como leitor, quero buscar uma edição original (`Batman (2016) 45`) e ver as publicações que a reúnem, cada uma com a linha "Contém Batman (2016) #45", para saber onde ela saiu no Brasil.
 26. Como leitor, quero buscar por uma série original e ver as publicações que reúnem edições dela.
 27. Como leitor, quero que a busca ignore acentos e maiúsculas, para achar "Titãs" digitando "titas".
@@ -81,7 +81,7 @@ Substituem as histórias 13 e 14 do [PRD 0001](0001-importador-panini.md).
 
 35. Como leitor, quero ver capa, título, data de lançamento, preço com a data em que foi visto, páginas, encadernação, autores, coleção da editora e número nela.
 36. Como leitor, quero que um dado ausente apareça como "não informado", para não confundir falta de dado com erro.
-37. Como leitor, quero ver as capas variantes de uma publicação, cada uma com seu preço.
+37. Como leitor, quero ver as capas variantes de uma publicação.
 38. Como leitor, quero que, se só uma variante for conhecida, a capa dela seja a principal.
 39. Como leitor, quero ver as edições originais que a publicação reúne, na ordem em que aparecem nela.
 40. Como leitor, quero clicar numa edição original e ver as publicações que a reúnem.
@@ -123,6 +123,3 @@ Substituem as histórias 13 e 14 do [PRD 0001](0001-importador-panini.md).
 ## Questões em aberto
 
 - **Design system:** faltam as referências. Elas decidem também se haverá tema claro e escuro e como será a imagem padrão de capa. É uma tarefa própria, que vem antes da fundação do front.
-- **Bibliotecas e organização do front:** ficam para a spec.
-- **Como reconhecer Variants e reimpressões:** numa amostra de 652 produtos da Panini (2026-12-16), o SKU delas era o da Publication mais um sufixo: `V` em 60 produtos e `R` em 38 (`ABATM007` e `ABATM007V`). Outros 7 tinham sufixos como `BOX`, `BC` e `C`, sem significado confirmado. A regra exata fica para a spec.
-- **Nome no código:** a Publisher Collection aparece no modelo de dados como coleção da fonte (*source collection*). A spec decide se o código passa a usar o termo do glossário.
