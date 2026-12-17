@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BadRequestError } from "@/server/errors";
+import { ImportRecordSchema } from "@/server/schemas/importer/import-record";
 import { PaniniImporterService } from "@/server/services/importer/panini-importer-service";
 
 const parse = (url: string) => PaniniImporterService.parseUrl(new URL(url));
@@ -239,11 +240,16 @@ describe("PaniniImporterService.toRecord", () => {
       PaniniImporterService.toRecord(product(ALL_ATTRIBUTES, 199.9)),
     ).toEqual({
       sku: "ABCDE001",
-      urlKey: "heroi-exemplo-vol-01",
+      code: "ABCDE001",
+      kind: "regular",
+      url: "https://panini.com.br/heroi-exemplo-vol-01",
       title: "Herói Exemplo Vol. 01",
       isbn: "9780000000001",
-      sourceCollection: { code: "ABCDE", name: "HEROI EXEMPLO" },
-      sourceCollectionNumber: "1",
+      publisherCollection: {
+        code: "ABCDE",
+        name: "HEROI EXEMPLO",
+        number: "1",
+      },
       pages: 148,
       binding: "Capa dura",
       releaseDate: "2027-01-21",
@@ -283,15 +289,17 @@ describe("PaniniImporterService.toRecord", () => {
   it("lista em missingFields o que os atributos trariam quando a Panini não os entrega", () => {
     expect(PaniniImporterService.toRecord(product(null, 39.9))).toEqual({
       sku: "ABCDE001",
-      urlKey: "heroi-exemplo-vol-01",
+      code: "ABCDE001",
+      kind: "regular",
+      url: "https://panini.com.br/heroi-exemplo-vol-01",
       title: "Herói Exemplo Vol. 01",
       authors: [],
       isPreSale: false,
       price: { cents: 3990, currency: "BRL" },
       missingFields: [
         "isbn",
-        "collection",
-        "collectionNumber",
+        "publisherCollection",
+        "publisherCollectionNumber",
         "pages",
         "binding",
         "releaseDate",
@@ -316,7 +324,7 @@ describe("PaniniImporterService.toRecord", () => {
     });
 
     expect(record).toMatchObject({
-      sourceCollection: { code: "ABCDE", name: "HEROI EXEMPLO" },
+      publisherCollection: { code: "ABCDE", name: "HEROI EXEMPLO" },
       pages: 148,
       binding: "Capa dura",
       releaseDate: "2027-01-21",
@@ -324,8 +332,14 @@ describe("PaniniImporterService.toRecord", () => {
       isPreSale: true,
       coverUrl: "https://cdn.example.test/capa.webp",
       authors: [],
-      missingFields: ["isbn", "collectionNumber", "authors", "originalContent"],
+      missingFields: [
+        "isbn",
+        "publisherCollectionNumber",
+        "authors",
+        "originalContent",
+      ],
     });
+    expect(record.publisherCollection?.number).toBeUndefined();
     expect(record.isbn).toBeUndefined();
     expect(record.originalContentHtml).toBeUndefined();
   });
@@ -338,8 +352,8 @@ describe("PaniniImporterService.toRecord", () => {
       complete: false,
     });
 
-    expect(record.sourceCollection).toBeUndefined();
-    expect(record.missingFields).toEqual(["collection"]);
+    expect(record.publisherCollection).toBeUndefined();
+    expect(record.missingFields).toEqual(["publisherCollection"]);
   });
 
   it("com todas as partes de volta, não conta como faltando o que o produto não tem", () => {
@@ -366,6 +380,44 @@ describe("PaniniImporterService.toRecord", () => {
     expect(record.releaseDate).toBeUndefined();
     expect(record.isbn).toBe("9780000000001");
     expect(record.missingFields).toEqual(["pages", "releaseDate"]);
+  });
+
+  it.each([
+    ["ABATM007", "ABATM007", "regular"],
+    ["ABATM007V", "ABATM007", "variant"],
+    ["ABATM007V2", "ABATM007", "variant"],
+    ["ABATM001R", "ABATM001", "reprint"],
+    ["ADCPO003R2", "ADCPO003", "reprint"],
+    // boxes, kits e coleções completas são produtos próprios
+    ["AMADR001B", "AMADR001B", "regular"],
+    ["ACBLL001BOX", "ACBLL001BOX", "regular"],
+    ["AMNHA001C", "AMNHA001C", "regular"],
+  ])("lê o SKU %s como o código-base %s, do tipo %s", (sku, code, kind) => {
+    const record = PaniniImporterService.toRecord({ ...product([]), sku });
+    expect(record).toMatchObject({ sku, code, kind });
+  });
+
+  it("não inventa o endereço do produto sem url_key: o registro cai na validação", () => {
+    const record = PaniniImporterService.toRecord({
+      ...product([]),
+      url_key: " ",
+    });
+    expect(ImportRecordSchema.safeParse(record).success).toBe(false);
+  });
+
+  it("tira o sufixo de capa variante do título da variante", () => {
+    const variant = PaniniImporterService.toRecord({
+      ...product([]),
+      sku: "ABATM007V2",
+      name: "Absolute Batman 07 - Capa Variante 2",
+    });
+    const regular = PaniniImporterService.toRecord({
+      ...product([]),
+      sku: "ABATM007",
+      name: "Absolute Batman 07 - Capa Variante 2",
+    });
+    expect(variant.title).toBe("Absolute Batman 07");
+    expect(regular.title).toBe("Absolute Batman 07 - Capa Variante 2");
   });
 
   it("aceita a data com horário, como o Magento às vezes entrega", () => {

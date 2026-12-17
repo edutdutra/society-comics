@@ -7,7 +7,10 @@ import {
   ServiceUnavailableError,
 } from "@/server/errors";
 import { createLogger } from "@/server/log";
-import type { ImportRecordInput } from "@/server/schemas/importer/import-record";
+import type {
+  ImportRecordInput,
+  ImportRecordKind,
+} from "@/server/schemas/importer/import-record";
 import {
   type PaniniAttribute,
   PaniniAttributePartsResponseSchema,
@@ -51,6 +54,8 @@ export type PaniniTarget = (
 const log = createLogger("panini");
 
 const HOSTS = new Set(["panini.com.br", "www.panini.com.br"]);
+/** O endereço de um produto é este mais o `url_key`. */
+const STORE_URL = "https://panini.com.br/";
 const SEARCH_PATH = "catalogsearch/result";
 /** Filtros do site que a API aceita como atributo, com o rótulo como valor. */
 const FILTER_ATTRIBUTES = new Set([
@@ -93,8 +98,8 @@ const MAX_PAGES = 200;
  */
 const FIELD_ATTRIBUTES = {
   isbn: ["isbn"],
-  collection: ["collection_code", "collection"],
-  collectionNumber: ["number"],
+  publisherCollection: ["collection_code", "collection"],
+  publisherCollectionNumber: ["number"],
   pages: ["pages"],
   binding: ["binding_description"],
   releaseDate: ["release_date"],
@@ -304,17 +309,28 @@ export class PaniniImporterService extends ImporterService {
     const collectionName = attributes.value("collection");
     const binding = attributes.labels("binding_description")[0];
     const price = product.price_range?.minimum_price?.regular_price?.value;
+    const { code, kind } = PaniniImporterService.readSku(product.sku);
 
     return {
       sku: product.sku,
-      urlKey: product.url_key,
-      title: product.name,
+      code,
+      kind,
+      // sem `url_key`, a URL vazia derruba o registro na validação, em vez de apontar para a loja
+      url: product.url_key.trim() ? `${STORE_URL}${product.url_key}` : "",
+      // a Publication que só tem a variante já nasce com o título certo
+      title:
+        kind === "variant"
+          ? product.name.replace(RegexUtils.PANINI_VARIANT_TITLE_SUFFIX, "")
+          : product.name,
       isbn: attributes.value("isbn"),
-      sourceCollection:
+      publisherCollection:
         collectionCode && collectionName
-          ? { code: collectionCode, name: collectionName }
+          ? {
+              code: collectionCode,
+              name: collectionName,
+              number: attributes.value("number"),
+            }
           : undefined,
-      sourceCollectionNumber: attributes.value("number"),
       pages: validPages,
       binding: binding === UNKNOWN_BINDING ? undefined : binding,
       releaseDate,
@@ -334,6 +350,22 @@ export class PaniniImporterService extends ImporterService {
           ? unreadable
           : [...PaniniImporterService.fieldsWithout(items), ...unreadable],
     };
+  }
+
+  /**
+   * O código-base e o tipo do produto pelo SKU: `V…` no fim é capa variante
+   * e `R…` é reimpressão, ambos com o código sem o sufixo. Qualquer outro
+   * sufixo (`B`, `BOX`, `C`…) é um box, kit ou coleção completa: um produto
+   * próprio, com o código igual ao SKU.
+   */
+  private static readSku(sku: string): {
+    code: string;
+    kind: ImportRecordKind;
+  } {
+    const [, code, suffix] =
+      sku.match(RegexUtils.PANINI_VARIANT_OR_REPRINT_SKU) ?? [];
+    if (!code || !suffix) return { code: sku, kind: "regular" };
+    return { code, kind: suffix.startsWith("V") ? "variant" : "reprint" };
   }
 
   /**
