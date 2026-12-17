@@ -5,7 +5,7 @@ Ordem planejada das funcionalidades. Cada item vira um PRD (`/prd`) quando chega
 | # | Funcionalidade | Status | PRD |
 |---|---|---|---|
 | 1 | Importador do Catalog a partir de URLs da Panini | em andamento | [0001](prd/0001-importador-panini.md) |
-| 2 | Navegar e buscar no Catalog | em PRD | [0002](prd/0002-navegar-e-buscar-no-catalog.md) |
+| 2 | Navegar e buscar no Catalog | em andamento | [0002](prd/0002-navegar-e-buscar-no-catalog.md) |
 | 3 | Collection e Wishlist | a fazer | – |
 | 4 | Corrections (resolve as Pending Publications; vem antes da cronologia, que depende de Issues certas) | a fazer | – |
 | 5 | Cronologia baseada em Issues | a fazer | – |

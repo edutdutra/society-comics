@@ -2,7 +2,7 @@
 
 **Status:** aprovado
 **Spec:** [0002](../specs/0002-navegar-e-buscar-no-catalog.md)
-**Issues:** –
+**Issues:** [#20](https://github.com/edutdutra/society-comics/issues/20), [#21](https://github.com/edutdutra/society-comics/issues/21), [#22](https://github.com/edutdutra/society-comics/issues/22), [#23](https://github.com/edutdutra/society-comics/issues/23), [#24](https://github.com/edutdutra/society-comics/issues/24), [#25](https://github.com/edutdutra/society-comics/issues/25), [#26](https://github.com/edutdutra/society-comics/issues/26), [#27](https://github.com/edutdutra/society-comics/issues/27), [#28](https://github.com/edutdutra/society-comics/issues/28), [#29](https://github.com/edutdutra/society-comics/issues/29)
 
 ## Problema
 
