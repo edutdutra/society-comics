@@ -12,6 +12,7 @@ import type { PublicationRepository } from "@/server/repositories/publication-re
 import type { SeriesRepository } from "@/server/repositories/series-repository";
 import {
   type ImportRecord,
+  type ImportRecordKind,
   ImportRecordSchema,
 } from "@/server/schemas/importer/import-record";
 import type { IssueRef } from "@/server/schemas/models/issue";
@@ -26,6 +27,13 @@ const log = createLogger("importer");
 
 /** Código do Mongo para violação de índice único. */
 const DUPLICATE_KEY = 11000;
+
+/**
+ * De qual produto sai uma Publication nova, quando a fonte traz vários do
+ * mesmo código-base: a capa principal, depois a reimpressão (de mesmo
+ * conteúdo e mesma capa) e, por último, a variante.
+ */
+const KIND_PREFERENCE: ImportRecordKind[] = ["regular", "reprint", "variant"];
 
 export type ImporterDeps = {
   series: SeriesRepository;
@@ -62,6 +70,12 @@ export type PlannedIssue = { series: PlannedSeries; number: string | null };
 /** Uma Publication a importar, com o "Conteúdo original" já interpretado. */
 export type PlannedPublication = {
   record: ImportRecord;
+  /**
+   * Os outros produtos do mesmo código-base, que são esta mesma Publication
+   * (reimpressões e variantes). Entram como já existentes no relatório
+   * quando ela é gravada.
+   */
+  others: PublicationRef[];
   originalContent: Publication["originalContent"];
   /** Na ordem do texto, sem repetição. */
   contents: PlannedIssue[];
@@ -134,24 +148,35 @@ export abstract class ImporterService {
         });
       }
     }
-    const records = this.uniqueBySku(valid);
-
-    const existingSkus = await this.deps.publications.findExistingSkus(
+    const groups = this.groupByCode(this.uniqueBySku(valid));
+    const existingCodes = await this.deps.publications.findExistingCodes(
       this.source,
-      records.map((record) => record.sku),
+      [...groups.keys()],
     );
+
+    const existing: PublicationRef[] = [];
+    const toCreate: { record: ImportRecord; others: PublicationRef[] }[] = [];
+    for (const [code, group] of groups) {
+      if (existingCodes.has(code)) {
+        existing.push(...group.map((record) => this.refOf(record)));
+        continue;
+      }
+      const preferred = this.preferred(group);
+      toCreate.push({
+        record: preferred,
+        others: group
+          .filter((record) => record !== preferred)
+          .map((record) => this.refOf(record)),
+      });
+    }
 
     return {
       source: this.source,
       url: url.href,
       found: raw.length,
       ignoredFilters: this.ignoredFilters(url),
-      existing: records
-        .filter((record) => existingSkus.has(record.sku))
-        .map((record) => this.refOf(record)),
-      toImport: await this.interpret(
-        records.filter((record) => !existingSkus.has(record.sku)),
-      ),
+      existing,
+      toImport: await this.interpret(toCreate),
       failures,
     };
   }
@@ -169,7 +194,7 @@ export abstract class ImporterService {
 
     const saved: SavedCatalog = { series: new Map(), issues: new Map() };
     for (const planned of plan.toImport) {
-      const { record } = planned;
+      const { record, others } = planned;
       try {
         // Series e Issues antes da Publication: ela nunca aponta para uma Issue que não existe
         const contents = await this.saveContents(planned.contents, saved);
@@ -177,18 +202,24 @@ export abstract class ImporterService {
           this.toPublication(planned, contents),
         );
         this.addToReport(report, publication);
+        report.existing.push(...others);
       } catch (error) {
-        if (this.isDuplicateSku(error)) {
-          // outra importação gravou este SKU depois do plano
-          report.existing.push(this.refOf(record));
+        if (this.isDuplicatePublication(error)) {
+          // outra importação gravou esta Publication depois do plano
+          report.existing.push(this.refOf(record), ...others);
           continue;
         }
         log.error(`falha ao gravar ${this.source} ${record.sku}`, error);
-        report.failures.push({
-          ...this.refOf(record),
-          code: error instanceof AppError ? error.code : "internal_error",
-          ...(error instanceof ValidationError && { fields: error.fields }),
-        });
+        // sem a Publication, os outros produtos dela também não entraram
+        const code = error instanceof AppError ? error.code : "internal_error";
+        report.failures.push(
+          {
+            ...this.refOf(record),
+            code,
+            ...(error instanceof ValidationError && { fields: error.fields }),
+          },
+          ...others.map((ref) => ({ ...ref, code })),
+        );
       }
     }
 
@@ -208,11 +239,16 @@ export abstract class ImporterService {
     return {
       source: {
         name: this.source,
+        code: record.code,
         sku: record.sku,
-        urlKey: record.urlKey,
-        collection: record.sourceCollection ?? null,
-        collectionNumber: record.sourceCollectionNumber ?? null,
+        url: record.url,
       },
+      publisherCollection: record.publisherCollection
+        ? {
+            ...record.publisherCollection,
+            number: record.publisherCollection.number ?? null,
+          }
+        : null,
       isbn: record.isbn ?? null,
       title: record.title,
       pages: record.pages ?? null,
@@ -222,6 +258,7 @@ export abstract class ImporterService {
       editorial: record.editorial ?? null,
       isPreSale: record.isPreSale,
       coverUrl: record.coverUrl ?? null,
+      variants: [],
       prices: record.price ? [{ ...record.price, seenAt: now }] : [],
       contents,
       originalContent,
@@ -235,10 +272,11 @@ export abstract class ImporterService {
    * citadas pela chave ou por uma Series Alias. Só lê o banco.
    */
   private async interpret(
-    records: ImportRecord[],
+    toCreate: { record: ImportRecord; others: PublicationRef[] }[],
   ): Promise<PlannedPublication[]> {
-    const parsed = records.map((record) => ({
+    const parsed = toCreate.map(({ record, others }) => ({
       record,
+      others,
       ...OriginalContentParser.parse(record.originalContentHtml),
     }));
     const keys = parsed.flatMap(({ candidates }) =>
@@ -248,11 +286,12 @@ export abstract class ImporterService {
     );
     const known = await this.knownSeries([...new Set(keys)]);
 
-    return parsed.map(({ record, text, candidates, unparsed }) => {
+    return parsed.map(({ record, others, text, candidates, unparsed }) => {
       const resolved = this.resolveCandidates(candidates, known);
       const allUnparsed = [...unparsed, ...resolved.unparsed];
       return {
         record,
+        others,
         originalContent: { text, unparsed: allUnparsed },
         contents: resolved.contents,
         pending: allUnparsed.length > 0 || resolved.contents.length === 0,
@@ -363,14 +402,14 @@ export abstract class ImporterService {
   }
 
   /**
-   * Se o erro é a trava do índice único de SKU das Publications. Outra
-   * chave duplicada (de uma Series ou Issue) é falha, não "já existe".
+   * Se o erro é a trava do índice único de código-base das Publications.
+   * Outra chave duplicada (de uma Series ou Issue) é falha, não "já existe".
    */
-  private isDuplicateSku(error: unknown): boolean {
+  private isDuplicatePublication(error: unknown): boolean {
     return (
       error instanceof MongoServerError &&
       error.code === DUPLICATE_KEY &&
-      error.keyPattern?.["source.sku"] !== undefined
+      error.keyPattern?.["source.code"] !== undefined
     );
   }
 
@@ -403,6 +442,25 @@ export abstract class ImporterService {
       seen.add(record.sku);
       return true;
     });
+  }
+
+  /** Os registros de cada código-base, na ordem em que o código apareceu. */
+  private groupByCode(records: ImportRecord[]): Map<string, ImportRecord[]> {
+    const groups = new Map<string, ImportRecord[]>();
+    for (const record of records) {
+      const group = groups.get(record.code);
+      if (group) group.push(record);
+      else groups.set(record.code, [record]);
+    }
+    return groups;
+  }
+
+  /** O registro de que sai a Publication (ver `KIND_PREFERENCE`); no empate, o primeiro. */
+  private preferred(group: ImportRecord[]): ImportRecord {
+    const rank = (record: ImportRecord) => KIND_PREFERENCE.indexOf(record.kind);
+    return group.reduce((best, record) =>
+      rank(record) < rank(best) ? record : best,
+    );
   }
 
   /** O que dá para aproveitar de um registro inválido para identificá-lo. */

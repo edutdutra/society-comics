@@ -34,6 +34,15 @@ export class RegexUtils {
   static readonly PRICE_RANGE = /^(\d+(?:\.\d+)?)?-(\d+(?:\.\d+)?)?$/;
   /** SKU de assinatura da Panini: `SUB` seguido só de números. */
   static readonly PANINI_SUBSCRIPTION_SKU = /^SUB\d+$/;
+  /**
+   * SKU da Panini de capa variante (`V…`) ou de reimpressão (`R…`); o grupo
+   * 1 é o código-base, e o grupo 2, o sufixo (`ABATM007V2` → `ABATM007`, `V2`).
+   */
+  static readonly PANINI_VARIANT_OR_REPRINT_SKU =
+    /^([A-Z]{5}\d{3})(V\d*|R\d*)$/;
+  /** O sufixo de capa variante no nome de um produto da Panini (` - Capa Variante 2`). */
+  static readonly PANINI_VARIANT_TITLE_SUFFIX =
+    /\s*[-\u2013\u2014]\s*Capa Variante.*$/i;
   /** O host de uma connection string; o grupo 1 é o host, sem usuário e senha. */
   static readonly CONNECTION_STRING_HOST = /^[^:]+:\/\/(?:[^@/]*@)?([^/?]+)/;
 

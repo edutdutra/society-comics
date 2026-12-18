@@ -12,23 +12,26 @@ export class PublicationRepository extends BaseRepository<Publication> {
 
   async ensureIndexes() {
     // Não é índice de busca: é a trava que impede duas Publications com o
-    // mesmo SKU quando duas importações gravam ao mesmo tempo.
+    // mesmo código-base quando duas importações gravam ao mesmo tempo.
     await this.collection.createIndexes([
-      { key: { "source.name": 1, "source.sku": 1 }, unique: true },
+      { key: { "source.name": 1, "source.code": 1 }, unique: true },
     ]);
   }
 
   /**
-   * Dos `skus` informados, os que já estão no Catalog para esta fonte.
-   * Conta também as Publications apagadas: a importação não traz de volta
-   * o que alguém apagou.
+   * Dos códigos-base informados, os que já estão no Catalog para esta
+   * fonte. Conta também as Publications apagadas: a importação não traz de
+   * volta o que alguém apagou.
    */
-  async findExistingSkus(source: string, skus: string[]): Promise<Set<string>> {
-    if (skus.length === 0) return new Set();
+  async findExistingCodes(
+    source: string,
+    codes: string[],
+  ): Promise<Set<string>> {
+    if (codes.length === 0) return new Set();
     const docs = await this.find(
-      { "source.name": source, "source.sku": { $in: skus } },
+      { "source.name": source, "source.code": { $in: codes } },
       { withDeleted: true },
     );
-    return new Set(docs.map((doc) => doc.source.sku));
+    return new Set(docs.map((doc) => doc.source.code));
   }
 }
