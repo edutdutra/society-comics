@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   PriceSchema,
+  PublicationSourceSchema,
   PublisherCollectionSchema,
 } from "@/server/schemas/models/publication";
 
@@ -8,7 +9,7 @@ import {
  * O que o produto é em relação à Publication: a capa principal, uma capa
  * variante ou uma reimpressão. Quem sabe ler isso é a fonte.
  */
-export const ImportRecordKindSchema = z.enum(["regular", "variant", "reprint"]);
+export const ImportRecordKindSchema = PublicationSourceSchema.shape.kind;
 
 /**
  * O que um importador entrega para cada produto da fonte. A classe base

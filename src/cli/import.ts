@@ -49,11 +49,14 @@ async function main(argv: string[]): Promise<number> {
   printPlan(plan);
 
   const variants = variantsToAdd(plan);
-  if (plan.toImport.length === 0 && variants === 0) {
+  const takeOvers = plan.toTakeOver.length;
+  if (plan.toImport.length === 0 && variants === 0 && takeOvers === 0) {
     console.info("Nada a importar. Nada foi gravado.");
     return 0;
   }
-  if (!args.yes && !(await confirm(plan.toImport.length, variants))) {
+  const confirmed =
+    args.yes || (await confirm(plan.toImport.length, variants, takeOvers));
+  if (!confirmed) {
     console.info("Importação cancelada. Nada foi gravado.");
     return 0;
   }
@@ -89,11 +92,16 @@ function parseUrl(raw: string): URL {
   }
 }
 
-async function confirm(count: number, variants: number): Promise<boolean> {
+async function confirm(
+  count: number,
+  variants: number,
+  takeOvers: number,
+): Promise<boolean> {
   const readline = createInterface({ input: stdin, output: stdout });
   const what = [
     count > 0 && publications(count),
     variants > 0 && variantCovers(variants),
+    takeOvers > 0 && mainCovers(takeOvers),
   ]
     .filter(Boolean)
     .join(" e ");
@@ -124,6 +132,7 @@ function printPlan(plan: ImportPlan) {
   console.info(`  Já no Catalog: ${plan.existing.length}`);
   console.info(`  A importar: ${plan.toImport.length}`);
   console.info(`  Capas variantes a acrescentar: ${variantsToAdd(plan)}`);
+  console.info(`  Capas principais a receber: ${plan.toTakeOver.length}`);
   if (plan.failures.length > 0) {
     console.info(`  Com falha: ${plan.failures.length}`);
     printSection("Falhas", plan.failures.map(failureLine));
@@ -134,6 +143,7 @@ function printReport(report: ImportReport, plan: ImportPlan) {
   printSection("Novas", report.created.map(item));
   printSection("Já existiam", report.existing.map(item));
   printSection("Capas variantes acrescentadas", report.variantsAdded.map(item));
+  printSection("Capa principal recebida", report.takenOver.map(item));
   printSection(
     "Pendentes",
     report.pending.map(({ unparsed, ...ref }) =>
@@ -193,6 +203,10 @@ function variantsToAdd(plan: ImportPlan): number {
 
 function variantCovers(count: number): string {
   return `${count} ${count === 1 ? "capa variante" : "capas variantes"}`;
+}
+
+function mainCovers(count: number): string {
+  return `${count} ${count === 1 ? "capa principal" : "capas principais"}`;
 }
 
 function publications(count: number): string {

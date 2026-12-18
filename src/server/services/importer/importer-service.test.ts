@@ -485,6 +485,268 @@ describe("ImporterService", () => {
       ).toEqual(["ABC001V"]);
     });
 
+    it("a capa principal que chega depois assume a Publication que só tinha a variante", async () => {
+      let now = new Date("2026-12-01T12:00:00Z");
+      importer = new FakeImporterService({ ...repos, now: () => now });
+      await importRecords([
+        variant("ABC001", "V", {
+          title: "Batman Vol. 1",
+          releaseDate: "2026-11-20",
+          coverUrl: "https://fake.test/capa-v.webp",
+          isbn: "9780000000099",
+          price: { cents: 4990, currency: "BRL" },
+          originalContentHtml: "Batman (2016) 1",
+        }),
+        variant("ABC001", "V2", { coverUrl: "https://fake.test/capa-v2.webp" }),
+      ]);
+      const [before] = await publicationsOf("ABC001");
+      if (!before) throw new Error("Publication não foi gravada");
+
+      now = new Date("2026-12-10T12:00:00Z");
+      importer.records = [
+        record({
+          sku: "ABC001",
+          title: "Batman: Ano Um",
+          url: "https://fake.test/batman-ano-um",
+          releaseDate: "2026-11-27",
+          coverUrl: "https://fake.test/capa.webp",
+          isbn: "9780000000001",
+          price: { cents: 5490, currency: "BRL" },
+          originalContentHtml:
+            "Batman (2016) 1-2; Wayne Family Adventures TPB 1",
+        }),
+      ];
+      const plan = await importer.plan(URL_);
+      expect(plan.toImport).toEqual([]);
+      expect(plan.existing).toEqual([]);
+      expect(plan.toTakeOver).toHaveLength(1);
+      expect(plan.toTakeOver[0]).toMatchObject({
+        publicationId: before._id,
+        record: { sku: "ABC001" },
+        pending: true,
+      });
+
+      const report = await importer.execute(plan);
+
+      expect(report.takenOver).toEqual([
+        { sku: "ABC001", title: "Batman: Ano Um" },
+      ]);
+      expect(report.created).toEqual([]);
+      expect(report.pending).toEqual([
+        {
+          sku: "ABC001",
+          title: "Batman: Ano Um",
+          unparsed: ["Wayne Family Adventures TPB 1"],
+        },
+      ]);
+      const all = await publicationsOf("ABC001");
+      expect(all).toHaveLength(1);
+      const [after] = all;
+      expect(after).toMatchObject({
+        _id: before._id,
+        source: {
+          code: "ABC001",
+          sku: "ABC001",
+          kind: "regular",
+          url: "https://fake.test/batman-ano-um",
+        },
+        title: "Batman: Ano Um",
+        releaseDate: "2026-11-27",
+        isbn: "9780000000001",
+        coverUrl: "https://fake.test/capa.webp",
+        // a capa que era a principal vem antes das outras: chegou primeiro
+        variants: [
+          { sku: "ABC001V", coverUrl: "https://fake.test/capa-v.webp" },
+          { sku: "ABC001V2", coverUrl: "https://fake.test/capa-v2.webp" },
+        ],
+        // o histórico de preço só cresce
+        prices: [
+          {
+            cents: 4990,
+            currency: "BRL",
+            seenAt: new Date("2026-12-01T12:00:00Z"),
+          },
+          {
+            cents: 5490,
+            currency: "BRL",
+            seenAt: new Date("2026-12-10T12:00:00Z"),
+          },
+        ],
+        originalContent: {
+          text: "Batman (2016) 1-2; Wayne Family Adventures TPB 1",
+          unparsed: ["Wayne Family Adventures TPB 1"],
+        },
+        pending: true,
+        createdAt: before.createdAt,
+      });
+      expect(
+        after?.contents.map(
+          ({ series, number }) => `${series.title} #${number}`,
+        ),
+      ).toEqual(["Batman #1", "Batman #2"]);
+      // a Issue que já existia é a mesma
+      expect(after?.contents[0]?.issueId).toEqual(before.contents[0]?.issueId);
+
+      const next = await importer.plan(URL_);
+      expect(next.toTakeOver).toEqual([]);
+      expect(next.existing).toEqual([
+        { sku: "ABC001", title: "Batman: Ano Um" },
+      ]);
+    });
+
+    it("não assume a Publication que veio de uma reimpressão: a principal é a mesma capa", async () => {
+      await importRecords([reprint("ABC001", "R", { title: "Reimpressão" })]);
+
+      importer.records = [record({ sku: "ABC001", title: "Principal" })];
+      const plan = await importer.plan(URL_);
+
+      expect(plan.toTakeOver).toEqual([]);
+      expect(plan.existing).toEqual([{ sku: "ABC001", title: "Principal" }]);
+    });
+
+    it("a principal assume a Publication e uma variante nova entra junto, depois da capa antiga", async () => {
+      await importRecords([variant("ABC001", "V")]);
+
+      const report = await importRecords([
+        variant("ABC001", "V2"),
+        record({ sku: "ABC001", title: "Principal" }),
+      ]);
+
+      expect(report.takenOver).toEqual([{ sku: "ABC001", title: "Principal" }]);
+      expect(report.variantsAdded).toEqual([
+        { sku: "ABC001V2", title: "Batman Vol. 1" },
+      ]);
+      const [publication] = await publicationsOf("ABC001");
+      expect(publication?.source.sku).toBe("ABC001");
+      expect(publication?.variants.map(({ sku }) => sku)).toEqual([
+        "ABC001V",
+        "ABC001V2",
+      ]);
+    });
+
+    it("conta como já existente a principal quando outra importação assumiu a Publication depois do plano", async () => {
+      await importRecords([variant("ABC001", "V")]);
+      importer.records = [record({ sku: "ABC001", title: "Principal" })];
+      const stalePlan = await importer.plan(URL_);
+      await importRecords([record({ sku: "ABC001", title: "Principal" })]);
+
+      const report = await importer.execute(stalePlan);
+
+      expect(report.takenOver).toEqual([]);
+      expect(report.existing).toEqual([{ sku: "ABC001", title: "Principal" }]);
+      const [publication] = await publicationsOf("ABC001");
+      expect(publication?.variants.map(({ sku }) => sku)).toEqual(["ABC001V"]);
+      expect(publication?.prices).toHaveLength(0);
+    });
+
+    it("mantém o que a fonte não entregou da capa principal, menos o ISBN e a capa, que são dela", async () => {
+      await importRecords([
+        variant("ABC001", "V", {
+          releaseDate: "2026-11-20",
+          pages: 148,
+          authors: ["Fulana"],
+          isbn: "9780000000099",
+          coverUrl: "https://fake.test/capa-v.webp",
+          originalContentHtml: "Batman (2016) 1",
+        }),
+      ]);
+
+      await importRecords([
+        record({
+          sku: "ABC001",
+          title: "Principal",
+          binding: "Capa dura",
+          missingFields: [
+            "releaseDate",
+            "pages",
+            "authors",
+            "isbn",
+            "coverUrl",
+            "originalContent",
+          ],
+        }),
+      ]);
+
+      const [publication] = await publicationsOf("ABC001");
+      expect(publication).toMatchObject({
+        title: "Principal",
+        binding: "Capa dura",
+        releaseDate: "2026-11-20",
+        pages: 148,
+        authors: ["Fulana"],
+        isbn: null,
+        coverUrl: null,
+        variants: [
+          { sku: "ABC001V", coverUrl: "https://fake.test/capa-v.webp" },
+        ],
+        originalContent: { text: "Batman (2016) 1", unparsed: [] },
+        pending: false,
+        // o que a Publication já tinha deixa de faltar
+        missingFields: ["isbn", "coverUrl"],
+      });
+      expect(publication?.contents.map(({ number }) => number)).toEqual(["1"]);
+    });
+
+    it("assume a Publication uma vez só quando duas importações recebem a principal ao mesmo tempo", async () => {
+      await importRecords([variant("ABC001", "V")]);
+      importer.records = [
+        record({ sku: "ABC001", price: { cents: 5490, currency: "BRL" } }),
+      ];
+      const first = await importer.plan(URL_);
+      const second = await importer.plan(URL_);
+
+      const reports = await Promise.all([
+        importer.execute(first),
+        importer.execute(second),
+      ]);
+
+      expect(reports.flatMap(({ takenOver }) => takenOver)).toHaveLength(1);
+      expect(reports.flatMap(({ existing }) => existing)).toEqual([
+        { sku: "ABC001", title: "Batman Vol. 1" },
+      ]);
+      const [publication] = await publicationsOf("ABC001");
+      expect(publication?.prices).toHaveLength(1);
+      expect(publication?.variants.map(({ sku }) => sku)).toEqual(["ABC001V"]);
+    });
+
+    it("não perde a variante acrescentada enquanto a principal assume a Publication", async () => {
+      await importRecords([variant("ABC001", "V")]);
+      importer.records = [record({ sku: "ABC001" })];
+      const takeOver = await importer.plan(URL_);
+      const [publication] = await publicationsOf("ABC001");
+      if (!publication) throw new Error("Publication não foi gravada");
+
+      await Promise.all([
+        importer.execute(takeOver),
+        repos.publications.addVariant(publication._id, {
+          sku: "ABC001V3",
+          coverUrl: null,
+        }),
+      ]);
+
+      const [after] = await publicationsOf("ABC001");
+      expect(after?.source.sku).toBe("ABC001");
+      expect(after?.variants.map(({ sku }) => sku).sort()).toEqual([
+        "ABC001V",
+        "ABC001V3",
+      ]);
+    });
+
+    it("não assume uma Publication apagada", async () => {
+      await importRecords([variant("ABC001", "V")]);
+      const [imported] = await publicationsOf("ABC001");
+      if (!imported) throw new Error("Publication não foi gravada");
+      await repos.publications.softDelete(imported._id);
+
+      importer.records = [record({ sku: "ABC001" })];
+      const plan = await importer.plan(URL_);
+
+      expect(plan.toTakeOver).toEqual([]);
+      expect(plan.existing).toEqual([
+        { sku: "ABC001", title: "Batman Vol. 1" },
+      ]);
+    });
+
     it("cria uma Publication só, a partir da principal, de um grupo com principal, reimpressão e variante", async () => {
       importer.records = [
         variant("ABC001", "V2", { title: "Variante" }),
