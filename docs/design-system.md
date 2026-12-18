@@ -61,7 +61,7 @@ As duas fontes vêm do Google Fonts por `next/font`, com o subconjunto `latin` (
 
 - **Base de 4px**, a escala padrão do Tailwind. Os valores mais usados: 8 (dentro de componentes), 16 e 24 (entre blocos), 32 (margem da página no computador).
 - **Margem da página:** 16px no celular, 24px no tablet, 32px no computador. Conteúdo com largura máxima de 1280px, centralizado.
-- **Raio:** 12px em campos, botões e chips (`--radius`); 16px em cartões; 8px nas capas e nos selos; 10px no selo "SC" do logotipo.
+- **Raio:** 12px em campos, botões e chips (`--radius`, `rounded-lg`); 16px em cartões (`rounded-xl`); 8px nas capas e nos selos (`rounded-sm`); 10px no selo "SC" do logotipo.
 - **Sombra:** só nos cartões do tema claro, `0 1px 2px rgb(28 25 23 / 0.08)`. No escuro, sem sombra.
 - **Toque:** todo alvo de toque tem pelo menos 44×44px.
 
@@ -161,106 +161,17 @@ Enquanto os resultados carregam, a grade mostra cartões com a capa e duas linha
 
 ## Tokens
 
-O bloco abaixo vai para o `src/app/globals.css` na fundação do front, junto com o shadcn/ui. Depois disso, o `globals.css` passa a ser a fonte dos valores, e esta seção aponta para ele.
+Os valores ficam em [`src/app/globals.css`](../src/app/globals.css): as variáveis de cada tema em `:root` (o escuro dentro de `@media (prefers-color-scheme: dark)`) e o mapeamento para o Tailwind em `@theme inline`. Os nomes seguem o shadcn/ui, mais os do domínio (`brand-soft`, `presale`, `pending`).
 
-```css
-:root {
-  --radius: 0.75rem;
+As classes saem desses nomes:
 
-  --background: #f5f5f4;
-  --foreground: #1c1917;
-  --card: #ffffff;
-  --card-foreground: #1c1917;
-  --popover: #ffffff;
-  --popover-foreground: #1c1917;
-  --primary: #1d4ed8;
-  --primary-foreground: #ffffff;
-  --secondary: #e7e5e4;
-  --secondary-foreground: #1c1917;
-  --muted: #e7e5e4;
-  --muted-foreground: #57534e;
-  --accent: #e7e5e4;
-  --accent-foreground: #1c1917;
-  --destructive: #b91c1c;
-  --border: #e7e5e4;
-  --input: #e7e5e4;
-  --ring: #1d4ed8;
-
-  --brand-soft: #dbeafe;
-  --brand-soft-foreground: #1d4ed8;
-  --presale: #c2410c;
-  --presale-foreground: #ffffff;
-  --pending: #fef9c3;
-  --pending-foreground: #854d0e;
-  --card-shadow: 0 1px 2px rgb(28 25 23 / 0.08);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #1c1917;
-    --foreground: #fafaf9;
-    --card: #292524;
-    --card-foreground: #fafaf9;
-    --popover: #292524;
-    --popover-foreground: #fafaf9;
-    --primary: #60a5fa;
-    --primary-foreground: #1c1917;
-    --secondary: #44403c;
-    --secondary-foreground: #fafaf9;
-    --muted: #44403c;
-    --muted-foreground: #a8a29e;
-    --accent: #44403c;
-    --accent-foreground: #fafaf9;
-    --destructive: #f87171;
-    --border: #44403c;
-    --input: #44403c;
-    --ring: #60a5fa;
-
-    --brand-soft: #172554;
-    --brand-soft-foreground: #60a5fa;
-    --presale: #fb923c;
-    --presale-foreground: #1c1917;
-    --pending: #422006;
-    --pending-foreground: #fde047;
-    --card-shadow: none;
-  }
-}
-
-@theme inline {
-  --font-sans: var(--font-inter);
-  --font-heading: var(--font-space-grotesk);
-
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: var(--radius);
-  --radius-lg: calc(var(--radius) + 4px);
-
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-
-  --color-brand-soft: var(--brand-soft);
-  --color-brand-soft-foreground: var(--brand-soft-foreground);
-  --color-presale: var(--presale);
-  --color-presale-foreground: var(--presale-foreground);
-  --color-pending: var(--pending);
-  --color-pending-foreground: var(--pending-foreground);
-  --shadow-card: var(--card-shadow);
-}
-```
-
-Com isso, as classes saem dos nomes do domínio: `bg-presale text-presale-foreground` no selo de pré-venda, `bg-brand-soft` na capa padrão, `font-heading` nos títulos, `rounded-lg` nos cartões (16px), `rounded-md` nos campos (12px), `rounded-sm` nas capas e selos (8px) e `shadow-card` nos cartões.
+| Para | Classe |
+|---|---|
+| selo de pré-venda | `bg-presale text-presale-foreground` |
+| selo e aviso de pendente | `bg-pending text-pending-foreground` |
+| capa padrão | `bg-brand-soft text-brand-soft-foreground` |
+| títulos | `font-heading` (já aplicada em `h1` a `h3`) |
+| capas e selos (8px) | `rounded-sm` |
+| campos e botões (12px) | `rounded-lg` |
+| cartões (16px) | `rounded-xl` |
+| sombra do cartão | `shadow-card` |

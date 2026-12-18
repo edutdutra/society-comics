@@ -30,6 +30,14 @@ Fronteiras (o Biome as verifica):
 
 `cacheComponents` está ligado: um Server Component que lê o banco precisa de `<Suspense>` ou `'use cache'`. Consulte a doc do Next em `node_modules/next/dist/docs/` (ver AGENTS.md).
 
+## Front
+
+- **Visual:** [docs/design-system.md](docs/design-system.md) define cores, tipografia, espaçamento e a aparência de cada componente; leia a seção do componente antes de criá-lo ou mudá-lo. Os valores ficam em `src/app/globals.css`: use as classes dos tokens (`bg-primary`, `text-muted-foreground`, `bg-presale`, `rounded-xl`, `font-heading`), nunca uma cor ou um tamanho solto. Um token novo entra no `globals.css` e na tabela do documento.
+- **Tema:** claro e escuro pela preferência do sistema (`prefers-color-scheme`); a variante `dark:` do Tailwind segue a mesma preferência, sem classe `.dark`.
+- **Componentes:** shadcn/ui sobre Base UI, adicionados com `pnpm dlx shadcn@latest add <nome>` em `src/components/ui/`. O código é nosso: ajuste-o ao design system (o `Button` já tem 44px de altura, o alvo de toque mínimo). Só entra o componente que uma página usa. Os das telas do Catalog ficam em `src/components/catalog/`; peças comuns a todas as páginas (`Header`, `PageMain`), em `src/components/`.
+- **`cn`:** vem do pacote `cn` (do shadcn), importado direto: é a única função solta fora do padrão de classes do `src/lib`.
+- **Páginas:** o conteúdo fica dentro de `PageMain`, que dá a largura máxima e as margens. Ícones vêm do `lucide-react`.
+
 ## Erros
 
 - Erro esperado é uma subclasse de `AppError` (`src/server/errors.ts`) com um `ErrorCode` e uma mensagem em inglês para quem desenvolve: `throw new NotFoundError("publication_not_found", "Publication 123 not found", { context: { publicationId } })`. Embrulhe falhas de terceiros passando o erro original em `cause`.
