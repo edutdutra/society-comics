@@ -48,11 +48,12 @@ async function main(argv: string[]): Promise<number> {
   const plan = await importer.plan(url);
   printPlan(plan);
 
-  if (plan.toImport.length === 0) {
+  const variants = variantsToAdd(plan);
+  if (plan.toImport.length === 0 && variants === 0) {
     console.info("Nada a importar. Nada foi gravado.");
     return 0;
   }
-  if (!args.yes && !(await confirm(plan.toImport.length))) {
+  if (!args.yes && !(await confirm(plan.toImport.length, variants))) {
     console.info("Importação cancelada. Nada foi gravado.");
     return 0;
   }
@@ -88,11 +89,17 @@ function parseUrl(raw: string): URL {
   }
 }
 
-async function confirm(count: number): Promise<boolean> {
+async function confirm(count: number, variants: number): Promise<boolean> {
   const readline = createInterface({ input: stdin, output: stdout });
+  const what = [
+    count > 0 && publications(count),
+    variants > 0 && variantCovers(variants),
+  ]
+    .filter(Boolean)
+    .join(" e ");
   try {
     const answer = await readline.question(
-      `Importar ${publications(count)}? (${CONFIRM_YES}/N) `,
+      `Importar ${what}? (${CONFIRM_YES}/N) `,
     );
     return answer.trim().toLowerCase() === CONFIRM_YES;
   } finally {
@@ -116,6 +123,7 @@ function printPlan(plan: ImportPlan) {
   }
   console.info(`  Já no Catalog: ${plan.existing.length}`);
   console.info(`  A importar: ${plan.toImport.length}`);
+  console.info(`  Capas variantes a acrescentar: ${variantsToAdd(plan)}`);
   if (plan.failures.length > 0) {
     console.info(`  Com falha: ${plan.failures.length}`);
     printSection("Falhas", plan.failures.map(failureLine));
@@ -125,6 +133,7 @@ function printPlan(plan: ImportPlan) {
 function printReport(report: ImportReport, plan: ImportPlan) {
   printSection("Novas", report.created.map(item));
   printSection("Já existiam", report.existing.map(item));
+  printSection("Capas variantes acrescentadas", report.variantsAdded.map(item));
   printSection(
     "Pendentes",
     report.pending.map(({ unparsed, ...ref }) =>
@@ -171,6 +180,19 @@ function failureLine({ sku, title, code, fields }: ImportFailure): string {
 
 function item({ sku, title }: { sku: string; title: string }): string {
   return `${sku} · ${title}`;
+}
+
+/** As Variants do plano: as das Publications novas e as das que já existem. */
+function variantsToAdd(plan: ImportPlan): number {
+  const inNew = plan.toImport.reduce(
+    (sum, { variants }) => sum + variants.length,
+    0,
+  );
+  return inNew + plan.toAddVariant.length;
+}
+
+function variantCovers(count: number): string {
+  return `${count} ${count === 1 ? "capa variante" : "capas variantes"}`;
 }
 
 function publications(count: number): string {

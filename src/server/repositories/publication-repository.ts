@@ -1,8 +1,11 @@
-import type { Db } from "mongodb";
+import type { Db, ObjectId } from "mongodb";
+import { validate } from "@/server/errors";
 import { BaseRepository } from "@/server/repositories/base-repository";
 import {
   type Publication,
   PublicationSchema,
+  type Variant,
+  VariantSchema,
 } from "@/server/schemas/models/publication";
 
 export class PublicationRepository extends BaseRepository<Publication> {
@@ -19,19 +22,34 @@ export class PublicationRepository extends BaseRepository<Publication> {
   }
 
   /**
-   * Dos códigos-base informados, os que já estão no Catalog para esta
-   * fonte. Conta também as Publications apagadas: a importação não traz de
-   * volta o que alguém apagou.
+   * As Publications desta fonte com os códigos-base informados, apagadas
+   * incluídas: a importação não traz de volta o que alguém apagou.
    */
-  async findExistingCodes(
-    source: string,
-    codes: string[],
-  ): Promise<Set<string>> {
-    if (codes.length === 0) return new Set();
-    const docs = await this.find(
+  async findByCodes(source: string, codes: string[]): Promise<Publication[]> {
+    if (codes.length === 0) return [];
+    return this.find(
       { "source.name": source, "source.code": { $in: codes } },
       { withDeleted: true },
     );
-    return new Set(docs.map((doc) => doc.source.code));
+  }
+
+  /**
+   * Acrescenta a Variant ao fim de `variants` numa única escrita, só se a
+   * Publication existe, não foi apagada e ainda não tem esse SKU (nem como
+   * `source.sku`). Duas escritas ao mesmo tempo não a repetem. Devolve se
+   * acrescentou.
+   */
+  async addVariant(id: ObjectId, variant: Variant): Promise<boolean> {
+    const valid = validate(VariantSchema, variant);
+    const result = await this.collection.updateOne(
+      {
+        _id: id,
+        deletedAt: null,
+        "source.sku": { $ne: valid.sku },
+        "variants.sku": { $ne: valid.sku },
+      },
+      { $push: { variants: valid }, $set: { updatedAt: new Date() } },
+    );
+    return result.modifiedCount === 1;
   }
 }
