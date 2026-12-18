@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Inter, Space_Grotesk } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
-import { SiteHeader } from "@/components/site-header";
+import { Header } from "@/components/header";
 import "./globals.css";
 
 const inter = Inter({
@@ -29,7 +29,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-full flex-col">
         <NextIntlClientProvider>
-          <SiteHeader />
+          <Header />
           {children}
         </NextIntlClientProvider>
       </body>

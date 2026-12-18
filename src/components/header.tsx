@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
  * das Publicações. A busca é um formulário GET para `/?busca=`, que
  * funciona sem JavaScript.
  */
-export function SiteHeader() {
+export function Header() {
   const t = useTranslations("Header");
   return (
     <header className="border-t-4 border-primary">
