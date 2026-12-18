@@ -3,8 +3,13 @@
     "title": "Society Comics",
     "description": "Catálogo, coleção, lista de desejos e cronologia de quadrinhos."
   },
+  "Header": {
+    "home": "Society Comics",
+    "searchLabel": "Buscar publicações",
+    "searchPlaceholder": "Título, autor, ISBN ou edição original"
+  },
   "Home": {
-    "title": "Society Comics",
+    "title": "Publicações",
     "tagline": "Seus quadrinhos, organizados."
   },
   "ErrorPage": {
