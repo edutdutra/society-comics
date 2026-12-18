@@ -32,6 +32,12 @@ export const PublicationSourceSchema = z.object({
   code: z.string().min(1),
   /** O SKU do produto que forneceu os dados (o da capa principal, se conhecida). */
   sku: z.string().min(1),
+  /**
+   * O que é o produto que forneceu os dados: a capa principal, uma
+   * reimpressão ou uma capa variante. Com `variant`, a capa principal
+   * assume a Publication quando chegar.
+   */
+  kind: z.enum(["regular", "variant", "reprint"]),
   /** Endereço completo do produto na loja. */
   url: z.url(),
 });

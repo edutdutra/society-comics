@@ -1,12 +1,30 @@
 import type { Db, ObjectId } from "mongodb";
+import { z } from "zod";
 import { validate } from "@/server/errors";
-import { BaseRepository } from "@/server/repositories/base-repository";
 import {
+  BaseRepository,
+  type NewDocument,
+} from "@/server/repositories/base-repository";
+import {
+  type PriceEntry,
+  PriceEntrySchema,
   type Publication,
   PublicationSchema,
   type Variant,
   VariantSchema,
 } from "@/server/schemas/models/publication";
+
+/** Os dados que trocam com o produto que fornece a Publication. */
+export type SourceData = Omit<NewDocument<Publication>, "variants" | "prices">;
+
+const SourceDataSchema = PublicationSchema.omit({
+  _id: true,
+  createdAt: true,
+  updatedAt: true,
+  deletedAt: true,
+  variants: true,
+  prices: true,
+});
 
 export class PublicationRepository extends BaseRepository<Publication> {
   constructor(db: Db) {
@@ -51,5 +69,58 @@ export class PublicationRepository extends BaseRepository<Publication> {
       { $push: { variants: valid }, $set: { updatedAt: new Date() } },
     );
     return result.modifiedCount === 1;
+  }
+
+  /**
+   * Troca o produto que fornece os dados da Publication numa única escrita,
+   * só se ela não foi apagada e ainda vem da variante `fromSku`: grava
+   * `data`, põe a capa principal atual no começo de `variants` (sem o SKU
+   * novo) e acrescenta `prices` ao histórico. Uma variante acrescentada ao
+   * mesmo tempo não se perde. Devolve a Publication gravada, ou `null` se
+   * ela já não vinha de `fromSku`.
+   */
+  async replaceSource(
+    id: ObjectId,
+    fromSku: string,
+    data: SourceData,
+    prices: PriceEntry[],
+  ): Promise<Publication | null> {
+    const valid = validate(SourceDataSchema, data);
+    const newPrices = validate(z.array(PriceEntrySchema), prices);
+    // `$literal`: um valor começado por `$` não vira referência a campo
+    const fields = Object.fromEntries(
+      Object.entries(valid).map(([key, value]) => [key, { $literal: value }]),
+    );
+    const result = await this.collection.findOneAndUpdate(
+      {
+        _id: id,
+        deletedAt: null,
+        "source.kind": "variant",
+        "source.sku": fromSku,
+      },
+      [
+        {
+          // as expressões leem o documento de antes desta etapa
+          $set: {
+            ...fields,
+            variants: {
+              $concatArrays: [
+                [{ sku: "$source.sku", coverUrl: "$coverUrl" }],
+                {
+                  $filter: {
+                    input: "$variants",
+                    cond: { $ne: ["$$this.sku", valid.source.sku] },
+                  },
+                },
+              ],
+            },
+            prices: { $concatArrays: ["$prices", { $literal: newPrices }] },
+            updatedAt: { $literal: new Date() },
+          },
+        },
+      ],
+      { returnDocument: "after" },
+    );
+    return result as Publication | null;
   }
 }

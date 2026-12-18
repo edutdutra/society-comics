@@ -35,6 +35,21 @@ const DUPLICATE_KEY = 11000;
  */
 const KIND_PREFERENCE: ImportRecordKind[] = ["regular", "reprint", "variant"];
 
+/**
+ * Campos que a Publication mantém quando a capa principal a assume sem
+ * eles: dizem respeito ao conteúdo, igual ao da variante.
+ */
+const KEPT_FIELDS = [
+  "publisherCollection",
+  "pages",
+  "binding",
+  "releaseDate",
+  "authors",
+  "editorial",
+  "isPreSale",
+] as const satisfies readonly (keyof Publication)[];
+type KeptField = (typeof KEPT_FIELDS)[number];
+
 export type ImporterDeps = {
   series: SeriesRepository;
   issues: IssueRepository;
@@ -102,6 +117,8 @@ export type ImportPlan = {
   toImport: PlannedPublication[];
   /** Variants novas de Publications que já estão no Catalog. */
   toAddVariant: (PlannedVariant & { publicationId: ObjectId })[];
+  /** Capas principais que assumem a Publication que só tinha a variante. */
+  toTakeOver: (PlannedPublication & { publicationId: ObjectId })[];
   failures: ImportFailure[];
 };
 
@@ -110,7 +127,9 @@ export type ImportReport = {
   existing: PublicationRef[];
   /** Variants gravadas agora, nas Publications novas ou nas que já existiam. */
   variantsAdded: PublicationRef[];
-  /** Pending Publications criadas agora, com os trechos não interpretados. */
+  /** Publications que receberam agora a capa principal. */
+  takenOver: PublicationRef[];
+  /** Pending Publications criadas ou assumidas agora, com os trechos não interpretados. */
   pending: (PublicationRef & { unparsed: string[] })[];
   preSale: (PublicationRef & { releaseDate: string | null })[];
   missingFields: (PublicationRef & { fields: string[] })[];
@@ -170,6 +189,7 @@ export abstract class ImporterService {
     const existing: PublicationRef[] = [];
     const toCreate: NewPublicationDraft[] = [];
     const toAddVariant: ImportPlan["toAddVariant"] = [];
+    const takeOvers: (NewPublicationDraft & { publicationId: ObjectId })[] = [];
     for (const [code, group] of groups) {
       const publication = byCode.get(code);
       if (!publication) {
@@ -177,7 +197,14 @@ export abstract class ImporterService {
         continue;
       }
       for (const record of group) {
-        if (this.isNewVariant(record, publication)) {
+        if (this.takesOver(record, publication)) {
+          takeOvers.push({
+            record,
+            variants: [],
+            others: [],
+            publicationId: publication._id,
+          });
+        } else if (this.isNewVariant(record, publication)) {
           toAddVariant.push({
             ...this.variantOf(record),
             publicationId: publication._id,
@@ -196,6 +223,7 @@ export abstract class ImporterService {
       existing,
       toImport: await this.interpret(toCreate),
       toAddVariant,
+      toTakeOver: await this.interpret(takeOvers),
       failures,
     };
   }
@@ -206,6 +234,7 @@ export abstract class ImporterService {
       created: [],
       existing: [...plan.existing],
       variantsAdded: [],
+      takenOver: [],
       pending: [],
       preSale: [],
       missingFields: [],
@@ -223,7 +252,8 @@ export abstract class ImporterService {
         const publication = await this.deps.publications.create(
           this.toPublication(planned, contents),
         );
-        this.addToReport(report, publication);
+        report.created.push(this.publicationRef(publication));
+        this.addDetailsToReport(report, publication);
         report.variantsAdded.push(...variants);
         report.existing.push(...others);
       } catch (error) {
@@ -246,6 +276,11 @@ export abstract class ImporterService {
           ...[...variants, ...others].map((ref) => ({ ...ref, code })),
         );
       }
+    }
+
+    // antes das variantes: a capa que era a principal passa a ser uma delas
+    for (const planned of plan.toTakeOver) {
+      await this.takeOver(planned, saved, report);
     }
 
     const toAddVariant = [
@@ -276,6 +311,92 @@ export abstract class ImporterService {
     }
 
     return report;
+  }
+
+  /**
+   * A capa principal assume a Publication que só tinha a variante: os dados
+   * dela substituem os da Publication, a capa antiga vai para `variants` e
+   * o preço entra no histórico. Se outra importação já fez isso depois do
+   * plano, a capa principal conta como já existente.
+   */
+  private async takeOver(
+    { publicationId, ...planned }: ImportPlan["toTakeOver"][number],
+    saved: SavedCatalog,
+    report: ImportReport,
+  ) {
+    const ref = this.refOf(planned.record);
+    try {
+      const current = await this.deps.publications.findById(publicationId);
+      if (current?.source.kind !== "variant") {
+        report.existing.push(ref);
+        return;
+      }
+      const contents = await this.saveContents(planned.contents, saved);
+      const {
+        variants: _,
+        prices,
+        ...data
+      } = this.keepWhatIsMissing(
+        this.toPublication(planned, contents),
+        current,
+      );
+      const publication = await this.deps.publications.replaceSource(
+        publicationId,
+        current.source.sku,
+        data,
+        prices,
+      );
+      if (!publication) {
+        // outra importação assumiu a Publication entre a leitura e a escrita
+        report.existing.push(ref);
+        return;
+      }
+      report.takenOver.push(ref);
+      this.addDetailsToReport(report, publication);
+    } catch (error) {
+      log.error(`falha ao gravar ${this.source} ${ref.sku}`, error);
+      report.failures.push({
+        ...ref,
+        code: error instanceof AppError ? error.code : "internal_error",
+        ...(error instanceof ValidationError && { fields: error.fields }),
+      });
+    }
+  }
+
+  /**
+   * Na assunção, o que a fonte não entregou da capa principal fica como a
+   * Publication já tinha: o conteúdo é o mesmo da variante. ISBN e capa são
+   * de cada produto e não passam de um para o outro (a capa antiga vai para
+   * `variants`).
+   */
+  private keepWhatIsMissing(
+    next: NewDocument<Publication>,
+    current: Publication,
+  ): NewDocument<Publication> {
+    const kept = { ...next };
+    const stillMissing: string[] = [];
+    for (const field of next.missingFields) {
+      if (field === "originalContent" && current.originalContent.text) {
+        kept.contents = current.contents;
+        kept.originalContent = current.originalContent;
+        kept.pending = current.pending;
+      } else if (this.isKeptField(field) && this.hasValue(current[field])) {
+        Object.assign(kept, { [field]: current[field] });
+      } else {
+        stillMissing.push(field);
+      }
+    }
+    kept.missingFields = stillMissing;
+    return kept;
+  }
+
+  private isKeptField(field: string): field is KeptField {
+    return (KEPT_FIELDS as readonly string[]).includes(field);
+  }
+
+  private hasValue(value: unknown): boolean {
+    if (Array.isArray(value)) return value.length > 0;
+    return value !== null && value !== undefined;
   }
 
   /**
@@ -328,6 +449,7 @@ export abstract class ImporterService {
         name: this.source,
         code: record.code,
         sku: record.sku,
+        kind: record.kind,
         url: record.url,
       },
       publisherCollection: record.publisherCollection
@@ -358,9 +480,9 @@ export abstract class ImporterService {
    * Interpreta o "Conteúdo original" de cada registro e resolve as Series
    * citadas pela chave ou por uma Series Alias. Só lê o banco.
    */
-  private async interpret(
-    drafts: NewPublicationDraft[],
-  ): Promise<PlannedPublication[]> {
+  private async interpret<T extends NewPublicationDraft>(
+    drafts: T[],
+  ): Promise<(T & PlannedPublication)[]> {
     const parsed = drafts.map((draft) => ({
       draft,
       ...OriginalContentParser.parse(draft.record.originalContentHtml),
@@ -502,9 +624,9 @@ export abstract class ImporterService {
     return this.deps.now?.() ?? new Date();
   }
 
-  private addToReport(report: ImportReport, publication: Publication) {
-    const ref = { sku: publication.source.sku, title: publication.title };
-    report.created.push(ref);
+  /** O que a Publication gravada agora tem a avisar: pendente, pré-venda, dados faltando. */
+  private addDetailsToReport(report: ImportReport, publication: Publication) {
+    const ref = this.publicationRef(publication);
     if (publication.pending) {
       report.pending.push({
         ...ref,
@@ -562,6 +684,18 @@ export abstract class ImporterService {
    * Se o registro é uma variante que a Publication ainda não tem. Uma
    * Publication apagada não recebe variantes.
    */
+  /**
+   * Se o registro é a capa principal de uma Publication cujos dados vêm de
+   * uma variante. A capa principal é a referência: os dados dela vencem.
+   */
+  private takesOver(record: ImportRecord, publication: Publication) {
+    return (
+      record.kind === "regular" &&
+      publication.source.kind === "variant" &&
+      !publication.deletedAt
+    );
+  }
+
   private isNewVariant(record: ImportRecord, publication: Publication) {
     if (record.kind !== "variant" || publication.deletedAt) return false;
     if (record.sku === publication.source.sku) return false;
@@ -591,5 +725,9 @@ export abstract class ImporterService {
 
   private refOf(record: PublicationRef): PublicationRef {
     return { sku: record.sku, title: record.title };
+  }
+
+  private publicationRef(publication: Publication): PublicationRef {
+    return { sku: publication.source.sku, title: publication.title };
   }
 }

@@ -24,9 +24,10 @@ Campos que mudam ou entram. Os demais seguem a spec 0001.
 
 | Campo | Tipo | Nota |
 |---|---|---|
-| `source` | `{ name, code, sku, url }` | O produto da loja que forneceu os dados. **Índice único** em `(source.name, source.code)`, que substitui o de `(source.name, source.sku)` e define "já existe" |
+| `source` | `{ name, code, sku, kind, url }` | O produto da loja que forneceu os dados. **Índice único** em `(source.name, source.code)`, que substitui o de `(source.name, source.sku)` e define "já existe" |
 | `source.code` | string | código-base: o SKU sem sufixo de capa variante ou de reimpressão (`ABATM007` para `ABATM007V2`) |
 | `source.sku` | string | o SKU do produto que forneceu os dados: o da capa principal, ou o de uma Variant ou reimpressão enquanto a principal não é conhecida |
+| `source.kind` | `"regular" \| "variant" \| "reprint"` | o tipo do produto que forneceu os dados. A classe base não sabe ler SKU, e é por ele que sabe que os dados vêm de uma Variant |
 | `source.url` | string | endereço do produto na loja, completo. Substitui `urlKey`, para o front montar o link sem conhecer a fonte |
 | `publisherCollection` | `{ code, name, number: string \| null } \| null` | Publisher Collection. Substitui `source.collection` e `source.collectionNumber` |
 | `isbn` | string \| null | só o da capa principal |
@@ -75,7 +76,7 @@ A classe base não sabe ler SKU. Quem calcula `code` e `kind` é a fonte.
      - Se o grupo só tem variantes, a primeira vira a Publication, e a capa dela é a principal.
    - **Já está no Catalog:**
      - `variant` com SKU que a Publication ainda não tem (nem em `source.sku` nem em `variants`) é acrescentada.
-     - `regular`, numa Publication cujos dados vêm de uma Variant, **assume a Publication**: os dados dela substituem os da Publication, e a capa que era principal passa para `variants`.
+     - `regular`, numa Publication cujos dados vêm de uma Variant (`source.kind` igual a `variant`), **assume a Publication**: os dados dela substituem os da Publication, e a capa que era principal passa para `variants`.
      - O resto é `existing`: reimpressão, variante já conhecida, principal já conhecida, ou qualquer registro de uma Publication apagada.
 4. Interpreta o "Conteúdo original" das Publications novas e das que serão assumidas, como na spec 0001.
 
