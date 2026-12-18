@@ -333,6 +333,158 @@ describe("ImporterService", () => {
       });
     });
 
+    it("guarda na Publication a capa variante que chega junto com a principal", async () => {
+      const report = await importRecords([
+        variant("ABC001", "V", {
+          title: "Batman Vol. 1",
+          coverUrl: "https://fake.test/capa-v.webp",
+        }),
+        record({ sku: "ABC001", coverUrl: "https://fake.test/capa.webp" }),
+        variant("ABC001", "V2"),
+      ]);
+
+      expect(report.created).toEqual([
+        { sku: "ABC001", title: "Batman Vol. 1" },
+      ]);
+      expect(report.variantsAdded).toEqual([
+        { sku: "ABC001V", title: "Batman Vol. 1" },
+        { sku: "ABC001V2", title: "Batman Vol. 1" },
+      ]);
+      expect(report.existing).toEqual([]);
+      const [publication] = await publicationsOf("ABC001");
+      expect(publication).toMatchObject({
+        source: { sku: "ABC001" },
+        coverUrl: "https://fake.test/capa.webp",
+        // na ordem em que chegaram
+        variants: [
+          { sku: "ABC001V", coverUrl: "https://fake.test/capa-v.webp" },
+          { sku: "ABC001V2", coverUrl: null },
+        ],
+      });
+    });
+
+    it("guarda as outras variantes na Publication que nasceu de uma variante", async () => {
+      await importRecords([variant("ABC001", "V"), variant("ABC001", "V2")]);
+
+      const [publication] = await publicationsOf("ABC001");
+      expect(publication?.source.sku).toBe("ABC001V");
+      expect(publication?.variants).toEqual([
+        { sku: "ABC001V2", coverUrl: null },
+      ]);
+    });
+
+    it("acrescenta a variante nova de uma Publication do Catalog sem mudar o resto, e na importação seguinte a vê como já existente", async () => {
+      await importRecords([
+        record({ sku: "ABC001", title: "Batman Vol. 1" }),
+        variant("ABC001", "V"),
+      ]);
+      const [before] = await publicationsOf("ABC001");
+      if (!before) throw new Error("Publication não foi gravada");
+
+      importer.records = [
+        record({ sku: "ABC001", title: "Batman Vol. 1" }),
+        variant("ABC001", "V"),
+        variant("ABC001", "V3", {
+          title: "Batman Vol. 1",
+          coverUrl: "https://fake.test/capa-v3.webp",
+          // os dados da variante não mudam a Publication
+          pages: 999,
+        }),
+      ];
+      const plan = await importer.plan(URL_);
+      expect(plan.toImport).toEqual([]);
+      expect(plan.toAddVariant).toEqual([
+        {
+          publicationId: before._id,
+          sku: "ABC001V3",
+          title: "Batman Vol. 1",
+          coverUrl: "https://fake.test/capa-v3.webp",
+        },
+      ]);
+      expect(plan.existing).toEqual([
+        { sku: "ABC001", title: "Batman Vol. 1" },
+        { sku: "ABC001V", title: "Batman Vol. 1" },
+      ]);
+
+      const report = await importer.execute(plan);
+
+      expect(report.variantsAdded).toEqual([
+        { sku: "ABC001V3", title: "Batman Vol. 1" },
+      ]);
+      expect(report.created).toEqual([]);
+      const [after] = await publicationsOf("ABC001");
+      const { variants, updatedAt, ...rest } = after ?? before;
+      const { variants: oldVariants, updatedAt: _, ...oldRest } = before;
+      expect(rest).toEqual(oldRest);
+      expect(variants).toEqual([
+        ...oldVariants,
+        { sku: "ABC001V3", coverUrl: "https://fake.test/capa-v3.webp" },
+      ]);
+      expect(updatedAt.getTime()).toBeGreaterThanOrEqual(
+        before.updatedAt.getTime(),
+      );
+
+      const next = await importer.plan(URL_);
+      expect(next.toAddVariant).toEqual([]);
+      expect(next.existing.map(({ sku }) => sku)).toEqual([
+        "ABC001",
+        "ABC001V",
+        "ABC001V3",
+      ]);
+    });
+
+    it("vê como já existente a variante que é a capa de que a Publication nasceu", async () => {
+      await importRecords([variant("ABC001", "V")]);
+
+      importer.records = [variant("ABC001", "V")];
+      const plan = await importer.plan(URL_);
+
+      expect(plan.toAddVariant).toEqual([]);
+      expect(plan.existing.map(({ sku }) => sku)).toEqual(["ABC001V"]);
+    });
+
+    it("grava as variantes na Publication que outra importação criou entre o plano e a gravação", async () => {
+      importer.records = [record({ sku: "ABC001" }), variant("ABC001", "V")];
+      const stalePlan = await importer.plan(URL_);
+      await importRecords([record({ sku: "ABC001" })]);
+
+      const report = await importer.execute(stalePlan);
+
+      expect(report.existing).toEqual([
+        { sku: "ABC001", title: "Batman Vol. 1" },
+      ]);
+      expect(report.variantsAdded).toEqual([
+        { sku: "ABC001V", title: "Batman Vol. 1" },
+      ]);
+      const [publication] = await publicationsOf("ABC001");
+      expect(publication?.variants.map(({ sku }) => sku)).toEqual(["ABC001V"]);
+    });
+
+    it("não repete a variante quando duas importações a acrescentam ao mesmo tempo", async () => {
+      await importRecords([record({ sku: "ABC001" })]);
+      importer.records = [variant("ABC001", "V")];
+      const first = await importer.plan(URL_);
+      const second = await importer.plan(URL_);
+
+      const [firstReport, secondReport] = await Promise.all([
+        importer.execute(first),
+        importer.execute(second),
+      ]);
+
+      const [publication] = await publicationsOf("ABC001");
+      expect(publication?.variants.map(({ sku }) => sku)).toEqual(["ABC001V"]);
+      expect(
+        [...firstReport.variantsAdded, ...secondReport.variantsAdded].map(
+          ({ sku }) => sku,
+        ),
+      ).toEqual(["ABC001V"]);
+      expect(
+        [...firstReport.existing, ...secondReport.existing].map(
+          ({ sku }) => sku,
+        ),
+      ).toEqual(["ABC001V"]);
+    });
+
     it("cria uma Publication só, a partir da principal, de um grupo com principal, reimpressão e variante", async () => {
       importer.records = [
         variant("ABC001", "V2", { title: "Variante" }),
@@ -347,19 +499,23 @@ describe("ImporterService", () => {
 
       const report = await importer.execute(plan);
 
-      // os outros produtos do grupo são a Publication que acabou de ser criada
-      expect(report.existing).toEqual([
-        { sku: "ABC001V2", title: "Variante" },
-        { sku: "ABC001R", title: "Reimpressão" },
-        { sku: "ABC002V", title: "Outra variante" },
-      ]);
       expect(report.created).toEqual([
         { sku: "ABC001", title: "Principal" },
         { sku: "ABC002R", title: "Outra reimpressão" },
       ]);
+      expect(report.variantsAdded).toEqual([
+        { sku: "ABC001V2", title: "Variante" },
+        { sku: "ABC002V", title: "Outra variante" },
+      ]);
+      // a outra reimpressão é a Publication que acabou de ser criada
+      expect(report.existing).toEqual([
+        { sku: "ABC001R", title: "Reimpressão" },
+      ]);
       expect(report.failures).toEqual([]);
-      expect(await publicationsOf("ABC001")).toHaveLength(1);
-      expect(await publicationsOf("ABC002")).toHaveLength(1);
+      const [first] = await publicationsOf("ABC001");
+      expect(first?.variants.map(({ sku }) => sku)).toEqual(["ABC001V2"]);
+      const [second] = await publicationsOf("ABC002");
+      expect(second?.variants.map(({ sku }) => sku)).toEqual(["ABC002V"]);
     });
 
     it.each([

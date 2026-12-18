@@ -67,15 +67,24 @@ export type PlannedSeries = {
 /** Uma Issue citada no "Conteúdo original", a criar se ainda não existir. */
 export type PlannedIssue = { series: PlannedSeries; number: string | null };
 
-/** Uma Publication a importar, com o "Conteúdo original" já interpretado. */
-export type PlannedPublication = {
+/** Uma Variant a gravar, com o título do produto para o relatório. */
+export type PlannedVariant = PublicationRef & { coverUrl: string | null };
+
+/** Uma Publication a criar, antes de interpretar o "Conteúdo original". */
+type NewPublicationDraft = {
   record: ImportRecord;
+  /** As variantes do mesmo código-base, na ordem em que chegaram. */
+  variants: PlannedVariant[];
   /**
-   * Os outros produtos do mesmo código-base, que são esta mesma Publication
-   * (reimpressões e variantes). Entram como já existentes no relatório
-   * quando ela é gravada.
+   * Os outros produtos do mesmo código-base que são esta mesma Publication
+   * (reimpressões). Entram como já existentes no relatório quando ela é
+   * gravada.
    */
   others: PublicationRef[];
+};
+
+/** Uma Publication a importar, com o "Conteúdo original" já interpretado. */
+export type PlannedPublication = NewPublicationDraft & {
   originalContent: Publication["originalContent"];
   /** Na ordem do texto, sem repetição. */
   contents: PlannedIssue[];
@@ -91,12 +100,16 @@ export type ImportPlan = {
   ignoredFilters: IgnoredFilter[];
   existing: PublicationRef[];
   toImport: PlannedPublication[];
+  /** Variants novas de Publications que já estão no Catalog. */
+  toAddVariant: (PlannedVariant & { publicationId: ObjectId })[];
   failures: ImportFailure[];
 };
 
 export type ImportReport = {
   created: PublicationRef[];
   existing: PublicationRef[];
+  /** Variants gravadas agora, nas Publications novas ou nas que já existiam. */
+  variantsAdded: PublicationRef[];
   /** Pending Publications criadas agora, com os trechos não interpretados. */
   pending: (PublicationRef & { unparsed: string[] })[];
   preSale: (PublicationRef & { releaseDate: string | null })[];
@@ -149,25 +162,30 @@ export abstract class ImporterService {
       }
     }
     const groups = this.groupByCode(this.uniqueBySku(valid));
-    const existingCodes = await this.deps.publications.findExistingCodes(
-      this.source,
-      [...groups.keys()],
-    );
+    const known = await this.deps.publications.findByCodes(this.source, [
+      ...groups.keys(),
+    ]);
+    const byCode = new Map(known.map((pub) => [pub.source.code, pub]));
 
     const existing: PublicationRef[] = [];
-    const toCreate: { record: ImportRecord; others: PublicationRef[] }[] = [];
+    const toCreate: NewPublicationDraft[] = [];
+    const toAddVariant: ImportPlan["toAddVariant"] = [];
     for (const [code, group] of groups) {
-      if (existingCodes.has(code)) {
-        existing.push(...group.map((record) => this.refOf(record)));
+      const publication = byCode.get(code);
+      if (!publication) {
+        toCreate.push(this.draftOf(group));
         continue;
       }
-      const preferred = this.preferred(group);
-      toCreate.push({
-        record: preferred,
-        others: group
-          .filter((record) => record !== preferred)
-          .map((record) => this.refOf(record)),
-      });
+      for (const record of group) {
+        if (this.isNewVariant(record, publication)) {
+          toAddVariant.push({
+            ...this.variantOf(record),
+            publicationId: publication._id,
+          });
+        } else {
+          existing.push(this.refOf(record));
+        }
+      }
     }
 
     return {
@@ -177,6 +195,7 @@ export abstract class ImporterService {
       ignoredFilters: this.ignoredFilters(url),
       existing,
       toImport: await this.interpret(toCreate),
+      toAddVariant,
       failures,
     };
   }
@@ -186,6 +205,7 @@ export abstract class ImporterService {
     const report: ImportReport = {
       created: [],
       existing: [...plan.existing],
+      variantsAdded: [],
       pending: [],
       preSale: [],
       missingFields: [],
@@ -193,8 +213,10 @@ export abstract class ImporterService {
     };
 
     const saved: SavedCatalog = { series: new Map(), issues: new Map() };
+    const lateVariants: PlannedPublication[] = [];
     for (const planned of plan.toImport) {
       const { record, others } = planned;
+      const variants = planned.variants.map((variant) => this.refOf(variant));
       try {
         // Series e Issues antes da Publication: ela nunca aponta para uma Issue que não existe
         const contents = await this.saveContents(planned.contents, saved);
@@ -202,15 +224,18 @@ export abstract class ImporterService {
           this.toPublication(planned, contents),
         );
         this.addToReport(report, publication);
+        report.variantsAdded.push(...variants);
         report.existing.push(...others);
       } catch (error) {
         if (this.isDuplicatePublication(error)) {
-          // outra importação gravou esta Publication depois do plano
+          // outra importação gravou esta Publication depois do plano: as
+          // variantes vão para ela, como numa Publication que já existia
           report.existing.push(this.refOf(record), ...others);
+          lateVariants.push(planned);
           continue;
         }
         log.error(`falha ao gravar ${this.source} ${record.sku}`, error);
-        // sem a Publication, os outros produtos dela também não entraram
+        // sem a Publication, as variantes e os outros produtos dela também não entraram
         const code = error instanceof AppError ? error.code : "internal_error";
         report.failures.push(
           {
@@ -218,12 +243,74 @@ export abstract class ImporterService {
             code,
             ...(error instanceof ValidationError && { fields: error.fields }),
           },
-          ...others.map((ref) => ({ ...ref, code })),
+          ...[...variants, ...others].map((ref) => ({ ...ref, code })),
         );
       }
     }
 
+    const toAddVariant = [
+      ...plan.toAddVariant,
+      ...(await this.variantsOfLatePublications(lateVariants, report)),
+    ];
+    for (const { publicationId, ...variant } of toAddVariant) {
+      const ref = this.refOf(variant);
+      try {
+        const added = await this.deps.publications.addVariant(publicationId, {
+          sku: variant.sku,
+          coverUrl: variant.coverUrl,
+        });
+        // sem acrescentar, outra importação já a gravou (ou a Publication foi apagada)
+        if (added) report.variantsAdded.push(ref);
+        else report.existing.push(ref);
+      } catch (error) {
+        log.error(
+          `falha ao gravar a variante ${this.source} ${ref.sku}`,
+          error,
+        );
+        report.failures.push({
+          ...ref,
+          code: error instanceof AppError ? error.code : "internal_error",
+          ...(error instanceof ValidationError && { fields: error.fields }),
+        });
+      }
+    }
+
     return report;
+  }
+
+  /**
+   * As variantes das Publications que outra importação criou entre o plano
+   * e a gravação, apontadas para a Publication gravada. Se não der para
+   * achá-la, as variantes vão para as falhas.
+   */
+  private async variantsOfLatePublications(
+    late: PlannedPublication[],
+    report: ImportReport,
+  ): Promise<ImportPlan["toAddVariant"]> {
+    const withVariants = late.filter(({ variants }) => variants.length > 0);
+    if (withVariants.length === 0) return [];
+    const codes = withVariants.map(({ record }) => record.code);
+    try {
+      const found = await this.deps.publications.findByCodes(
+        this.source,
+        codes,
+      );
+      const byCode = new Map(found.map((pub) => [pub.source.code, pub._id]));
+      return withVariants.flatMap(({ record, variants }) => {
+        const publicationId = byCode.get(record.code);
+        if (!publicationId) return [];
+        return variants.map((variant) => ({ ...variant, publicationId }));
+      });
+    } catch (error) {
+      log.error(`falha ao buscar ${this.source} ${codes.join(", ")}`, error);
+      const code = error instanceof AppError ? error.code : "internal_error";
+      for (const { variants } of withVariants) {
+        report.failures.push(
+          ...variants.map((variant) => ({ ...this.refOf(variant), code })),
+        );
+      }
+      return [];
+    }
   }
 
   /**
@@ -232,7 +319,7 @@ export abstract class ImporterService {
    * falha no relatório, em `execute`.
    */
   private toPublication(
-    { record, originalContent, pending }: PlannedPublication,
+    { record, variants, originalContent, pending }: PlannedPublication,
     contents: IssueRef[],
   ): NewDocument<Publication> {
     const now = this.now();
@@ -258,7 +345,7 @@ export abstract class ImporterService {
       editorial: record.editorial ?? null,
       isPreSale: record.isPreSale,
       coverUrl: record.coverUrl ?? null,
-      variants: [],
+      variants: variants.map(({ sku, coverUrl }) => ({ sku, coverUrl })),
       prices: record.price ? [{ ...record.price, seenAt: now }] : [],
       contents,
       originalContent,
@@ -272,12 +359,11 @@ export abstract class ImporterService {
    * citadas pela chave ou por uma Series Alias. Só lê o banco.
    */
   private async interpret(
-    toCreate: { record: ImportRecord; others: PublicationRef[] }[],
+    drafts: NewPublicationDraft[],
   ): Promise<PlannedPublication[]> {
-    const parsed = toCreate.map(({ record, others }) => ({
-      record,
-      others,
-      ...OriginalContentParser.parse(record.originalContentHtml),
+    const parsed = drafts.map((draft) => ({
+      draft,
+      ...OriginalContentParser.parse(draft.record.originalContentHtml),
     }));
     const keys = parsed.flatMap(({ candidates }) =>
       candidates.map((c) =>
@@ -286,12 +372,11 @@ export abstract class ImporterService {
     );
     const known = await this.knownSeries([...new Set(keys)]);
 
-    return parsed.map(({ record, others, text, candidates, unparsed }) => {
+    return parsed.map(({ draft, text, candidates, unparsed }) => {
       const resolved = this.resolveCandidates(candidates, known);
       const allUnparsed = [...unparsed, ...resolved.unparsed];
       return {
-        record,
-        others,
+        ...draft,
         originalContent: { text, unparsed: allUnparsed },
         contents: resolved.contents,
         pending: allUnparsed.length > 0 || resolved.contents.length === 0,
@@ -455,6 +540,38 @@ export abstract class ImporterService {
     return groups;
   }
 
+  /**
+   * A Publication nova de um grupo: o registro preferido (ver
+   * `KIND_PREFERENCE`), as variantes que sobram e as outras reimpressões.
+   */
+  private draftOf(group: ImportRecord[]): NewPublicationDraft {
+    const record = this.preferred(group);
+    const rest = group.filter((other) => other !== record);
+    return {
+      record,
+      variants: rest
+        .filter((other) => other.kind === "variant")
+        .map((variant) => this.variantOf(variant)),
+      others: rest
+        .filter((other) => other.kind !== "variant")
+        .map((other) => this.refOf(other)),
+    };
+  }
+
+  /**
+   * Se o registro é uma variante que a Publication ainda não tem. Uma
+   * Publication apagada não recebe variantes.
+   */
+  private isNewVariant(record: ImportRecord, publication: Publication) {
+    if (record.kind !== "variant" || publication.deletedAt) return false;
+    if (record.sku === publication.source.sku) return false;
+    return !publication.variants.some(({ sku }) => sku === record.sku);
+  }
+
+  private variantOf(record: ImportRecord): PlannedVariant {
+    return { ...this.refOf(record), coverUrl: record.coverUrl ?? null };
+  }
+
   /** O registro de que sai a Publication (ver `KIND_PREFERENCE`); no empate, o primeiro. */
   private preferred(group: ImportRecord[]): ImportRecord {
     const rank = (record: ImportRecord) => KIND_PREFERENCE.indexOf(record.kind);
@@ -472,7 +589,7 @@ export abstract class ImporterService {
     };
   }
 
-  private refOf(record: ImportRecord): PublicationRef {
+  private refOf(record: PublicationRef): PublicationRef {
     return { sku: record.sku, title: record.title };
   }
 }
