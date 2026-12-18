@@ -205,6 +205,14 @@ type ListingVariables = {
   filter: Record<string, GraphqlFilter>;
 };
 
+/** Os atributos de um produto, lidos de `custom_attributesV2`. */
+type ProductAttributes = {
+  /** O valor simples do atributo; vazio conta como ausente. */
+  value(code: string): string | undefined;
+  /** Os rótulos das opções escolhidas. */
+  labels(code: string): string[];
+};
+
 /** O que um caminho da loja é, segundo o `route(url:)`. */
 type ResolvedRoute =
   | { type: "PRODUCT"; sku: string }
@@ -290,12 +298,8 @@ export class PaniniImporterService extends ImporterService {
     const unreadable: string[] = [];
 
     const rawPages = attributes.value("pages");
-    const pages = rawPages === undefined ? undefined : Number(rawPages);
-    const validPages =
-      pages !== undefined && Number.isInteger(pages) && pages > 0
-        ? pages
-        : undefined;
-    if (rawPages !== undefined && validPages === undefined) {
+    const pages = PaniniImporterService.readPages(rawPages);
+    if (rawPages !== undefined && pages === undefined) {
       unreadable.push("pages");
     }
 
@@ -305,51 +309,92 @@ export class PaniniImporterService extends ImporterService {
       unreadable.push("releaseDate");
     }
 
-    const collectionCode = attributes.value("collection_code");
-    const collectionName = attributes.value("collection");
-    const binding = attributes.labels("binding_description")[0];
-    const price = product.price_range?.minimum_price?.regular_price?.value;
     const { code, kind } = PaniniImporterService.readSku(product.sku);
+    const url = PaniniImporterService.productUrl(product.url_key);
+    const title = PaniniImporterService.readTitle(product.name, kind);
+    const publisherCollection =
+      PaniniImporterService.readPublisherCollection(attributes);
+    const binding = PaniniImporterService.readBinding(attributes);
+    const isPreSale =
+      attributes.value("is_pre_sale") === "1" ||
+      attributes.value("erp_product_type") === "pre_sale";
+    const price = PaniniImporterService.readPrice(product);
+
+    // sem os atributos (ou sem todas as partes), falta o que eles trariam
+    const missingFields = [...unreadable];
+    if (!product.custom_attributesV2 && !recovered?.complete) {
+      missingFields.unshift(...PaniniImporterService.fieldsWithout(items));
+    }
 
     return {
       sku: product.sku,
       code,
       kind,
-      // sem `url_key`, a URL vazia derruba o registro na validação, em vez de apontar para a loja
-      url: product.url_key.trim() ? `${STORE_URL}${product.url_key}` : "",
-      // a Publication que só tem a variante já nasce com o título certo
-      title:
-        kind === "variant"
-          ? product.name.replace(RegexUtils.PANINI_VARIANT_TITLE_SUFFIX, "")
-          : product.name,
+      url,
+      title,
       isbn: attributes.value("isbn"),
-      publisherCollection:
-        collectionCode && collectionName
-          ? {
-              code: collectionCode,
-              name: collectionName,
-              number: attributes.value("number"),
-            }
-          : undefined,
-      pages: validPages,
-      binding: binding === UNKNOWN_BINDING ? undefined : binding,
+      publisherCollection,
+      pages,
+      binding,
       releaseDate,
       authors: attributes.labels("author"),
       editorial: attributes.labels("editorial")[0],
-      isPreSale:
-        attributes.value("is_pre_sale") === "1" ||
-        attributes.value("erp_product_type") === "pre_sale",
+      isPreSale,
       coverUrl: attributes.value("cloudimage_base_image_full"),
-      price:
-        typeof price === "number"
-          ? { cents: Math.round(price * 100), currency: "BRL" }
-          : undefined,
+      price,
       originalContentHtml: attributes.value("product_contains"),
-      missingFields:
-        product.custom_attributesV2 || recovered?.complete
-          ? unreadable
-          : [...PaniniImporterService.fieldsWithout(items), ...unreadable],
+      missingFields,
     };
+  }
+
+  /** O número de páginas, se for um inteiro positivo. */
+  private static readPages(raw: string | undefined): number | undefined {
+    if (raw === undefined) return;
+    const pages = Number(raw);
+    if (!Number.isInteger(pages) || pages <= 0) return;
+    return pages;
+  }
+
+  /**
+   * O endereço do produto na loja. Sem `url_key`, fica vazio, e o registro
+   * cai na validação em vez de apontar para a página inicial da loja.
+   */
+  private static productUrl(urlKey: string): string {
+    const key = urlKey.trim();
+    if (!key) return "";
+    return `${STORE_URL}${key}`;
+  }
+
+  /** Na variante, o título sem ` - Capa Variante…`: a Publication que só tem a variante já nasce com o título certo. */
+  private static readTitle(name: string, kind: ImportRecordKind): string {
+    if (kind !== "variant") return name;
+    return name.replace(RegexUtils.PANINI_VARIANT_TITLE_SUFFIX, "");
+  }
+
+  /** A Publisher Collection, quando o produto tem código e nome dela. */
+  private static readPublisherCollection(
+    attributes: ProductAttributes,
+  ): ImportRecordInput["publisherCollection"] {
+    const code = attributes.value("collection_code");
+    const name = attributes.value("collection");
+    if (!code || !name) return;
+    return { code, name, number: attributes.value("number") };
+  }
+
+  /** A encadernação; o rótulo "Não disponível" conta como ausente. */
+  private static readBinding(
+    attributes: ProductAttributes,
+  ): string | undefined {
+    const binding = attributes.labels("binding_description")[0];
+    if (binding === UNKNOWN_BINDING) return;
+    return binding;
+  }
+
+  /** O preço em centavos. */
+  private static readPrice(product: PaniniProduct): ImportRecordInput["price"] {
+    const value = product.price_range?.minimum_price?.regular_price?.value;
+    if (typeof value !== "number") return;
+    return { cents: Math.round(value * 100), currency: "BRL" };
   }
 
   /**
@@ -715,7 +760,7 @@ export class PaniniImporterService extends ImporterService {
     ).value(code);
   }
 
-  private static readAttributes(items: PaniniAttribute[]) {
+  private static readAttributes(items: PaniniAttribute[]): ProductAttributes {
     const byCode = new Map(items.map((item) => [item.code, item]));
     return {
       value: (code: string) => byCode.get(code)?.value || undefined,
