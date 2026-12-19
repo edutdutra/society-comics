@@ -79,7 +79,7 @@ Substituem as histórias 13 e 14 do [PRD 0001](0001-importador-panini.md).
 
 ### Ver uma publicação
 
-35. Como leitor, quero ver capa, título, data de lançamento, preço com a data em que foi visto, páginas, encadernação, autores, coleção da editora e número nela.
+35. Como leitor, quero ver capa, título, data de lançamento, páginas, encadernação, autores, coleção da editora e número nela. O preço não aparece.
 36. Como leitor, quero que um dado ausente apareça como "não informado", para não confundir falta de dado com erro.
 37. Como leitor, quero ver as capas variantes de uma publicação.
 38. Como leitor, quero que, se só uma variante for conhecida, a capa dela seja a principal.

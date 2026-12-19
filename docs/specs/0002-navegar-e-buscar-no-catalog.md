@@ -187,15 +187,14 @@ PublicationDetail = {
   id, title, coverUrl, isPreSale, pending,
   releaseDate, pages, binding, authors, editorial,
   publisherCollection: { name, number } | null,
-  price: { cents, currency, seenAt } | null,        // a entrada mais recente
   sourceUrl,
-  variants: [{ coverUrl }],
-  contents: [{ seriesTitle, startYear, number }],   // na ordem da Publication
+  variants: [{ sku, coverUrl }],
+  contents: [{ name, searchText }],                 // na ordem da Publication: "Batman (2016) #45" e "Batman (2016) 45"
   unparsed: string[],                               // trechos não interpretados, para o aviso de pendente
 }
 ```
 
-Um dado ausente vem `null`, e o front escreve "não informado". O ISBN não sai do service, porque não aparece na tela.
+Um dado ausente vem `null`, e o front escreve "não informado". O ISBN e o preço não saem do service, porque não aparecem na tela. O detalhe é montado pelo schema de saída `PublicationDetailFromDocumentSchema` (`schemas/catalog/`), que guarda o transform a partir do documento; o front usa o type inferido dele.
 
 **`filterOptions() → { publisherCollections: [{ code, name }], years: number[], bindings: string[], editorials: string[] }`**
 - Só valores que existem nas Publications não apagadas, em ordem alfabética. Os anos vêm em ordem decrescente.
@@ -215,7 +214,7 @@ Um dado ausente vem `null`, e o front escreve "não informado". O ISBN não sai 
 **`/publicacoes/[id]`: Publicação**
 - Mostra o `PublicationDetail`.
 - `null` chama `notFound()`.
-- **Edições originais:** cada uma é um link para `/?busca=<Series> <número>`.
+- **Edições originais:** cada uma mostra o `name` e é um link para `/?busca=<searchText>`, o texto no formato que a busca por Issue lê (`Batman (2016) 45`); sem ano ou sem número, a parte some.
 - **Capas variantes:** uma miniatura de cada; tocar numa delas a mostra no lugar da capa principal.
 - **Pendente:** um aviso com os trechos não interpretados.
 
@@ -286,7 +285,7 @@ Fixtures mínimas, escritas à mão, sem dados da Panini.
 - `coverCount` conta as variantes.
 - Publications apagadas não aparecem em nada.
 - `getPublication`:
-  - O detalhe vem com o preço mais recente, as variantes e as Issues na ordem.
+  - O detalhe vem com as variantes e as Issues na ordem, sem preço nem ISBN.
   - Id inválido, inexistente ou apagado dá `null`.
 - `filterOptions`: só os valores presentes, nas ordens definidas.
 
@@ -315,7 +314,7 @@ Fixtures mínimas, escritas à mão, sem dados da Panini.
 
 - Páginas de Series e de Issue.
 - Corrigir dados, criar Series Alias ou importar pela interface.
-- ISBN e preço por Variant, e mostrar o ISBN na tela.
+- ISBN e preço por Variant, e mostrar o ISBN ou o preço na tela.
 - Atlas Search, correção de erros de digitação na busca e busca por sinônimos.
 - Cache de leitura e invalidação a partir do CLI.
 - Índices para ordenação e filtros antes de uma medição pedir.

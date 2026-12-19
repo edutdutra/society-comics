@@ -1,5 +1,10 @@
-import type { Filter, Sort } from "mongodb";
+import { type Filter, ObjectId, type Sort } from "mongodb";
+import { RegexUtils } from "@/lib/regex-utils";
 import type { PublicationRepository } from "@/server/repositories/publication-repository";
+import {
+  type PublicationDetail,
+  PublicationDetailFromDocumentSchema,
+} from "@/server/schemas/catalog/publication-detail";
 import type { Publication } from "@/server/schemas/models/publication";
 import type {
   CatalogQuery,
@@ -49,6 +54,15 @@ export class CatalogService {
       pageSize: CatalogService.PAGE_SIZE,
       totalPages: Math.ceil(total / CatalogService.PAGE_SIZE),
     };
+  }
+
+  /** A Publication para a página dela, ou `null` se o id é inválido, não existe ou foi apagada. */
+  async getPublication(id: string): Promise<PublicationDetail | null> {
+    if (!RegexUtils.OBJECT_ID_HEX.test(id)) return null;
+    const doc = await this.deps.publications.findById(new ObjectId(id));
+    if (!doc) return null;
+
+    return PublicationDetailFromDocumentSchema.parse(doc);
   }
 
   private static toSummary(doc: Publication): PublicationSummary {
