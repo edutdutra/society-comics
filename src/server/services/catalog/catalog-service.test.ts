@@ -3,7 +3,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { startTestMongo } from "@/server/db/test-db";
 import { createRepositories, type Repositories } from "@/server/repositories";
 import type { NewPublication } from "@/server/repositories/publication-repository";
+import type { IssueRef } from "@/server/schemas/models/issue";
 import { createServices, type Services } from "@/server/services";
+import { OriginalContentParser } from "@/server/services/importer/original-content-parser";
 
 let mongo: Awaited<ReturnType<typeof startTestMongo>>;
 let db: Db;
@@ -64,6 +66,34 @@ async function seed(...docs: NewPublication[]) {
 
 const titles = (page: { items: { title: string }[] }) =>
   page.items.map((item) => item.title);
+
+/**
+ * Uma Issue gravada no Catalog, com a Series dela, como o importador as
+ * deixa; devolve a cópia que vai em `contents`. `aliases` são os nomes
+ * alternativos da Series, cada um com o ano.
+ */
+async function savedIssue(
+  title: string,
+  startYear: number | null,
+  number: string | null,
+  aliases: [string, number | null][] = [],
+): Promise<IssueRef> {
+  const key = OriginalContentParser.seriesKey(title, startYear);
+  const series = await repos.series.upsert(
+    { key },
+    {
+      key,
+      title,
+      startYear,
+      aliases: aliases.map(([alias, year]) =>
+        OriginalContentParser.seriesKey(alias, year),
+      ),
+    },
+  );
+  const seriesRef = { _id: series._id, title, startYear };
+  const issue = await repos.issues.create({ number, series: seriesRef });
+  return { issueId: issue._id, number, series: seriesRef };
+}
 
 describe("searchPublications", () => {
   describe("ordem recent", () => {
@@ -216,6 +246,7 @@ describe("searchPublications", () => {
         pending: true,
         coverCount: 3,
         publisherCollection: { name: "Absolute Batman", number: "7" },
+        matchedIssue: null,
       },
       expect.objectContaining({
         title: "Só a principal",
@@ -369,6 +400,108 @@ describe("busca por texto", () => {
   });
 });
 
+describe("busca por Issue", () => {
+  const search = (text: string) =>
+    catalog.searchPublications({ text, sort: "recent", page: 1 });
+
+  it("Batman (2016) 45 traz as Publications com essa Issue, com a Issue que casou", async () => {
+    const batman45 = await savedIssue("Batman", 2016, "45");
+    const batman46 = await savedIssue("Batman", 2016, "46");
+    await seed(
+      publication({ title: "A Saga do Batman 3", contents: [batman45] }),
+      publication({ title: "A Saga do Batman 4", contents: [batman46] }),
+    );
+
+    const page = await search("Batman (2016) 45");
+
+    expect(page.items.map((item) => [item.title, item.matchedIssue])).toEqual([
+      [
+        "A Saga do Batman 3",
+        { name: "Batman (2016) #45", searchText: "Batman (2016) 45" },
+      ],
+    ]);
+  });
+
+  it("Batman 45 casa com qualquer ano", async () => {
+    const de2011 = await savedIssue("Batman", 2011, "45");
+    const de2016 = await savedIssue("Batman", 2016, "45");
+    const robin = await savedIssue("Batman and Robin", 2011, "45");
+    await seed(
+      publication({ title: "Batman: Novos 52", contents: [de2011] }),
+      publication({ title: "Batman: Renascimento", contents: [de2016] }),
+      publication({ title: "Dupla Dinâmica", contents: [robin] }),
+    );
+
+    const page = await search("Batman 45");
+
+    expect(titles(page).sort()).toEqual([
+      "Batman: Novos 52",
+      "Batman: Renascimento",
+    ]);
+  });
+
+  it("um Series Alias também acha", async () => {
+    const issue = await savedIssue("Adventures of Superman", 1987, "500", [
+      ["As Aventuras do Superman", 1987],
+    ]);
+    await seed(publication({ title: "Superman: Retorno", contents: [issue] }));
+
+    const page = await search("As Aventuras do Superman (1987) 500");
+
+    expect(page.items.map((item) => [item.title, item.matchedIssue])).toEqual([
+      [
+        "Superman: Retorno",
+        {
+          name: "Adventures of Superman (1987) #500",
+          searchText: "Adventures of Superman (1987) 500",
+        },
+      ],
+    ]);
+  });
+
+  it("as Publications com a Issue vêm antes das que só casaram por palavra", async () => {
+    const issue = await savedIssue("Batman", 2016, "45");
+    await seed(
+      publication({ title: "Batman 45 Anos", releaseDate: "2026-06-01" }),
+      publication({
+        title: "A Saga do Batman 3",
+        releaseDate: "2020-01-01",
+        contents: [issue],
+      }),
+    );
+
+    const page = await search("Batman 45");
+
+    expect(
+      page.items.map((item) => [item.title, item.matchedIssue?.name]),
+    ).toEqual([
+      ["A Saga do Batman 3", "Batman (2016) #45"],
+      ["Batman 45 Anos", undefined],
+    ]);
+  });
+
+  it("a busca pelo título de uma Series acha as Publications que reúnem Issues dela", async () => {
+    const issue = await savedIssue("Detective Comics", 2016, "1000");
+    await seed(
+      publication({ title: "Edição Histórica", contents: [issue] }),
+      publication({ title: "Outra Coisa" }),
+    );
+
+    const page = await search("detective comics");
+
+    expect(page.items.map((item) => [item.title, item.matchedIssue])).toEqual([
+      ["Edição Histórica", null],
+    ]);
+  });
+
+  it("um texto com mais de uma Issue não é busca por Issue", async () => {
+    const issue = await savedIssue("Batman", 2016, "45");
+    await seed(publication({ title: "A Saga do Batman 3", contents: [issue] }));
+
+    expect(titles(await search("Batman (2016) 45-46"))).toEqual([]);
+  });
+});
+
 describe("documentos gravados antes de um campo existir", () => {
   it("aparecem na lista e na página, desde que tenham o que elas mostram", async () => {
     const saved = await repos.publications.create(
@@ -387,6 +520,24 @@ describe("documentos gravados antes de um campo existir", () => {
 
     expect(titles(page)).toEqual(["Antiga"]);
     expect(detail?.title).toBe("Antiga");
+  });
+  it("uma sem `contents` não derruba a busca por Issue", async () => {
+    const issue = await savedIssue("Batman", 2016, "45");
+    await seed(publication({ title: "A Saga do Batman 3", contents: [issue] }));
+    const old = await repos.publications.create(
+      publication({ title: "Batman 45 Anos" }),
+    );
+    await db
+      .collection("publications")
+      .updateOne({ _id: old._id }, { $unset: { contents: "" } });
+
+    const page = await catalog.searchPublications({
+      text: "Batman 45",
+      sort: "recent",
+      page: 1,
+    });
+
+    expect(titles(page)).toEqual(["A Saga do Batman 3", "Batman 45 Anos"]);
   });
 });
 

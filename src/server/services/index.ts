@@ -26,7 +26,7 @@ export async function createServices(db: Db): Promise<Services> {
   const importerDeps: ImporterDeps = { series, issues, publications };
   return {
     importers: IMPORTERS.map((Importer) => new Importer(importerDeps)),
-    catalog: new CatalogService({ publications }),
+    catalog: new CatalogService({ series, issues, publications }),
   };
 }
 

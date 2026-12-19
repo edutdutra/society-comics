@@ -1,5 +1,8 @@
 import { ObjectId } from "mongodb";
 import type { NewPublication } from "@/server/repositories/publication-repository";
+import type { Issue, IssueRef } from "@/server/schemas/models/issue";
+import type { Series, SeriesRef } from "@/server/schemas/models/series";
+import { OriginalContentParser } from "@/server/services/importer/original-content-parser";
 
 /**
  * As Publications dos testes e2e: inventadas e escritas à mão, sem dados
@@ -49,17 +52,50 @@ function publication(
   };
 }
 
+/**
+ * As Series e as Issues citadas em `contents`, como o importador as grava.
+ * Entram no banco com estes ids, que as cópias nas Publications já levam.
+ */
+export const SERIES: Series[] = [];
+export const ISSUES: Issue[] = [];
+
+const SAVED_AT = new Date("2026-01-01T12:00:00Z");
+
 const GUARDIOES = series("Guardiões da Aurora", 2020);
 const NEBULOSA = series("Capitã Nebulosa", 2024);
 const ESPECIAL = series("Nebulosa Especial", null);
 
-function series(title: string, startYear: number | null) {
-  return { _id: new ObjectId(), title, startYear };
+/** Os campos que o repositório preencheria. */
+function managed() {
+  return {
+    _id: new ObjectId(),
+    createdAt: SAVED_AT,
+    updatedAt: SAVED_AT,
+    deletedAt: null,
+  };
 }
 
-/** Uma Issue reunida na Publication; `number` `null` é uma Issue sem número. */
-function issue(seriesRef: ReturnType<typeof series>, number: string | null) {
-  return { issueId: new ObjectId(), number, series: seriesRef };
+function series(title: string, startYear: number | null): SeriesRef {
+  const key = OriginalContentParser.seriesKey(title, startYear);
+  const doc = { ...managed(), key, title, startYear, aliases: [] };
+  SERIES.push(doc);
+  return { _id: doc._id, title, startYear };
+}
+
+/**
+ * Uma Issue reunida na Publication; `number` `null` é uma Issue sem número.
+ * A mesma Issue em duas Publications é um documento só.
+ */
+function issue(seriesRef: SeriesRef, number: string | null): IssueRef {
+  let doc = ISSUES.find(
+    (saved) =>
+      saved.series._id.equals(seriesRef._id) && saved.number === number,
+  );
+  if (!doc) {
+    doc = { ...managed(), number, series: seriesRef };
+    ISSUES.push(doc);
+  }
+  return { issueId: doc._id, number, series: seriesRef };
 }
 
 /** Publications de enchimento, da mais recente (`01`) para a mais antiga. */
@@ -82,6 +118,8 @@ export const PUBLICATIONS: NewPublication[] = [
     releaseDate: "2099-03-01",
     isPreSale: true,
     publisherCollection: { code: "LIGES", name: "Liga Estelar", number: "1" },
+    // a mesma Issue da Capitã Nebulosa 03, para a busca por ela achar as duas
+    contents: [issue(NEBULOSA, "5")],
   }),
   publication("GUAUR012", {
     title: "Guardiões da Aurora 12",
