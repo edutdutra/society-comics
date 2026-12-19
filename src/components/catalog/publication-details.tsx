@@ -3,10 +3,10 @@ import { io } from "next/cache";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { PendingNotice } from "@/components/catalog/pending-notice";
+import { PublicationBadges } from "@/components/catalog/publication-badges";
 import { PublicationFacts } from "@/components/catalog/publication-facts";
 import { PublicationGallery } from "@/components/catalog/publication-gallery";
 import { PublicationIssues } from "@/components/catalog/publication-issues";
-import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { getServices } from "@/server/services";
 
@@ -38,16 +38,11 @@ export async function PublicationDetails({ params }: PublicationDetailsProps) {
       <PublicationGallery title={publication.title} covers={covers} />
       <div className="flex flex-col gap-8">
         <div className="flex flex-col gap-3">
-          {(publication.isPreSale || publication.pending) && (
-            <div className="flex flex-wrap gap-1.5">
-              {publication.isPreSale && (
-                <Badge variant="presale">{t("preSale")}</Badge>
-              )}
-              {publication.pending && (
-                <Badge variant="pending">{t("pending")}</Badge>
-              )}
-            </div>
-          )}
+          <PublicationBadges
+            isPreSale={publication.isPreSale}
+            pending={publication.pending}
+            className="flex-wrap"
+          />
           <h1 className="text-2xl font-bold sm:text-[28px]">
             {publication.title}
           </h1>

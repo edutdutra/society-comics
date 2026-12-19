@@ -243,7 +243,7 @@ describe("searchPublications", () => {
 });
 
 describe("getPublication", () => {
-  it("devolve o detalhe, com o preço mais recente, as variantes e as Issues na ordem", async () => {
+  it("devolve o detalhe, com as variantes e as Issues na ordem, sem preço nem ISBN", async () => {
     const batman = new ObjectId();
     const superman = new ObjectId();
     const saved = await repos.publications.create(
@@ -313,22 +313,21 @@ describe("getPublication", () => {
       authors: ["Tom King", "Mikel Janín"],
       editorial: "DC",
       publisherCollection: { name: "A Saga do Batman", number: "12" },
-      price: { cents: 9490, currency: "BRL", seenAt: new Date("2026-11-10") },
       sourceUrl: saved.source.url,
       variants: [
         { sku: "TSTV", coverUrl: "https://cdn.fake.test/v1.webp" },
         { sku: "TSTV2", coverUrl: null },
       ],
       contents: [
-        { seriesTitle: "Batman", startYear: 2016, number: "45" },
-        { seriesTitle: "Superman Especial", startYear: null, number: null },
-        { seriesTitle: "Batman", startYear: 2016, number: "44" },
+        { name: "Batman (2016) #45", searchText: "Batman (2016) 45" },
+        { name: "Superman Especial", searchText: "Superman Especial" },
+        { name: "Batman (2016) #44", searchText: "Batman (2016) 44" },
       ],
       unparsed: ["Prévia"],
     });
   });
 
-  it("traz null nos dados ausentes e no preço, sem nenhum preço visto", async () => {
+  it("traz null nos dados ausentes", async () => {
     const saved = await repos.publications.create(
       publication({ releaseDate: null }),
     );
@@ -341,7 +340,6 @@ describe("getPublication", () => {
       binding: null,
       editorial: null,
       publisherCollection: null,
-      price: null,
       authors: [],
       variants: [],
       contents: [],

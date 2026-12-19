@@ -35,15 +35,12 @@
   },
   "Publication": {
     "notInformed": "não informado",
-    "preSale": "Pré-venda",
-    "pending": "Pendente",
     "coverAlt": "Capa de {title}",
     "noCover": "Capa indisponível",
     "covers": "Capas",
     "coverButton": "Capa {number}",
     "facts": {
       "releaseDate": "Lançamento",
-      "price": "Preço",
       "pages": "Páginas",
       "binding": "Encadernação",
       "authors": "Autores",
@@ -51,7 +48,6 @@
       "collectionNumber": "Número na coleção",
       "editorial": "Linha editorial"
     },
-    "priceSeen": "{price}, visto em {date}",
     "store": "Ver na loja",
     "issues": {
       "title": "Edições originais",

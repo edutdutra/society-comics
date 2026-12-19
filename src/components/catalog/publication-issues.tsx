@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import type { PublicationIssue } from "@/server/types/catalog";
+import { UrlUtils } from "@/lib/url-utils";
+import type { PublicationIssue } from "@/server/schemas/catalog/publication-issue";
 
 type PublicationIssuesProps = {
   /** Na ordem da Publication. */
@@ -23,37 +24,18 @@ export function PublicationIssues({ issues }: PublicationIssuesProps) {
       )}
       {issues.length > 0 && (
         <ol className="flex flex-col gap-2">
-          {issues.map((issue) => {
-            const name = issueName(issue);
-            return (
-              <li key={name}>
-                <Link
-                  href={searchHref(issue)}
-                  className="text-primary underline-offset-4 hover:underline focus-visible:underline"
-                >
-                  {name}
-                </Link>
-              </li>
-            );
-          })}
+          {issues.map((issue) => (
+            <li key={issue.name}>
+              <Link
+                href={UrlUtils.href("/", { busca: issue.searchText })}
+                className="text-primary underline-offset-4 hover:underline focus-visible:underline"
+              >
+                {issue.name}
+              </Link>
+            </li>
+          ))}
         </ol>
       )}
     </section>
   );
-}
-
-/** `Batman (2016) #45`; sem ano ou sem número, a parte some. */
-function issueName(issue: PublicationIssue): string {
-  const parts = [issue.seriesTitle];
-  if (issue.startYear !== null) parts.push(`(${issue.startYear})`);
-  if (issue.number !== null) parts.push(`#${issue.number}`);
-  return parts.join(" ");
-}
-
-/** A busca pela Issue: `/?busca=Batman (2016) 45`, no formato que a busca lê. */
-function searchHref(issue: PublicationIssue): string {
-  const parts = [issue.seriesTitle];
-  if (issue.startYear !== null) parts.push(`(${issue.startYear})`);
-  if (issue.number !== null) parts.push(issue.number);
-  return `/?${new URLSearchParams({ busca: parts.join(" ") })}`;
 }

@@ -17,20 +17,20 @@ async function openFromList(page: Page, title: string) {
   ).toBeVisible();
 }
 
-test("abrir uma Publication da lista mostra os dados dela", async ({
+test("abrir uma Publication da lista mostra os dados dela, sem preço", async ({
   page,
 }) => {
   await openFromList(page, "Capitã Nebulosa 03");
 
   await expect(page).toHaveURL(/\/publicacoes\/[\da-f]{24}$/);
   await expect(fact(page, "Lançamento")).toHaveText("15 de novembro de 2026");
-  await expect(fact(page, "Preço")).toHaveText("R$ 94,90, visto em 10/11/2026");
   await expect(fact(page, "Páginas")).toHaveText("196");
   await expect(fact(page, "Encadernação")).toHaveText("Capa dura");
   await expect(fact(page, "Autores")).toHaveText("Ana Lima e Bruno Reis");
   await expect(fact(page, "Coleção da editora")).toHaveText("Capitã Nebulosa");
   await expect(fact(page, "Número na coleção")).toHaveText("3");
   await expect(fact(page, "Linha editorial")).toHaveText("Estelar");
+  await expect(page.getByText("R$")).toHaveCount(0);
 });
 
 test("as edições originais aparecem na ordem da Publication, com link para a busca", async ({
@@ -60,7 +60,6 @@ test("um dado ausente aparece como não informado", async ({ page }) => {
   await openFromList(page, "Ecos do Silêncio 02");
 
   for (const label of [
-    "Preço",
     "Páginas",
     "Encadernação",
     "Autores",

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { PublicationBadges } from "@/components/catalog/publication-badges";
 import { PublicationCover } from "@/components/catalog/publication-cover";
-import { Badge } from "@/components/ui/badge";
 import type { PublicationSummary } from "@/server/types/catalog";
 
 type PublicationCardProps = {
@@ -24,17 +24,12 @@ export function PublicationCard({ publication }: PublicationCardProps) {
           title={publication.title}
           fallbackLabel={t("noCover")}
         />
-        <div className="absolute top-2 left-2 flex flex-col items-start gap-1">
-          {publication.isPreSale && (
-            <Badge variant="presale">{t("preSale")}</Badge>
-          )}
-          {publication.pending && (
-            <Badge variant="pending">{t("pending")}</Badge>
-          )}
-          {publication.coverCount > 1 && (
-            <Badge>{t("coverCount", { count: publication.coverCount })}</Badge>
-          )}
-        </div>
+        <PublicationBadges
+          isPreSale={publication.isPreSale}
+          pending={publication.pending}
+          coverCount={publication.coverCount}
+          className="absolute top-2 left-2 flex-col items-start"
+        />
       </div>
       <div className="flex flex-col gap-0.5 px-0.5">
         <span className="line-clamp-2 text-sm font-semibold group-hover:text-primary group-focus-visible:text-primary">

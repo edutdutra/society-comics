@@ -7,11 +7,12 @@ import { EmptyState } from "@/components/empty-state";
 import { Pagination } from "@/components/pagination/pagination";
 import { buttonVariants } from "@/components/ui/button";
 import { RegexUtils } from "@/lib/regex-utils";
+import { type UrlParams, UrlUtils } from "@/lib/url-utils";
 import { getServices } from "@/server/services";
 import type { CatalogQuery } from "@/server/types/catalog";
 
 /** Os parâmetros do endereço, como o Next os entrega à página. */
-type SearchParams = Record<string, string | string[] | undefined>;
+type SearchParams = UrlParams;
 
 type PublicationResultsProps = {
   searchParams: Promise<SearchParams>;
@@ -107,13 +108,7 @@ function readPage(params: SearchParams): number {
 
 /** A mesma lista na página `page`, com os demais parâmetros; a primeira não leva `pagina`. */
 function pageHref(params: SearchParams, page: number): string {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (key === PAGE_PARAM || value === undefined) continue;
-    for (const item of [value].flat()) search.append(key, item);
-  }
-  if (page > 1) search.set(PAGE_PARAM, String(page));
-  const query = search.toString();
-  if (!query) return "/";
-  return `/?${query}`;
+  const { [PAGE_PARAM]: _current, ...others } = params;
+  if (page === 1) return UrlUtils.href("/", others);
+  return UrlUtils.href("/", { ...others, [PAGE_PARAM]: String(page) });
 }
