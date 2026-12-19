@@ -53,6 +53,8 @@ export class PublicationRepository extends BaseRepository<
       { key: { "source.name": 1, "source.code": 1 }, unique: true },
       // a busca por palavras: cada termo é uma entrada do índice (ADR 0005)
       { key: { "search.terms": 1 } },
+      // a busca por Issue: as Publications que reúnem as Issues achadas
+      { key: { "contents.issueId": 1 } },
     ]);
   }
 

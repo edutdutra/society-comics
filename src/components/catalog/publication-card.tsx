@@ -8,7 +8,10 @@ type PublicationCardProps = {
   publication: PublicationSummary;
 };
 
-/** Um item da grade: a capa com os selos, o título e a Publisher Collection. */
+/**
+ * Um item da grade: a capa com os selos, o título, a Publisher Collection e,
+ * quando a busca casou por uma Issue, a linha "Contém".
+ */
 export function PublicationCard({ publication }: PublicationCardProps) {
   const t = useTranslations("Catalog");
   const collection = publication.publisherCollection;
@@ -40,6 +43,11 @@ export function PublicationCard({ publication }: PublicationCardProps) {
             {collection.name}
             {collection.number &&
               ` · ${t("number", { number: collection.number })}`}
+          </span>
+        )}
+        {publication.matchedIssue && (
+          <span className="text-xs font-medium text-primary">
+            {t("contains", { issue: publication.matchedIssue.name })}
           </span>
         )}
       </div>

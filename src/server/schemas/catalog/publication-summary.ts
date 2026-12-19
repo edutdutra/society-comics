@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  PublicationIssueFromRefSchema,
+  PublicationIssueSchema,
+} from "@/server/schemas/catalog/publication-issue";
 import { PublicationSchema } from "@/server/schemas/models/publication";
 
 /** Uma Publication como aparece na lista. */
@@ -13,12 +17,15 @@ export const PublicationSummarySchema = z.object({
   publisherCollection: z
     .object({ name: z.string(), number: z.string().nullable() })
     .nullable(),
+  /** A Issue pela qual a Publication casou com a busca: a linha "Contém". */
+  matchedIssue: PublicationIssueSchema.nullable(),
 });
 
 /**
  * Da Publication gravada para o item da lista: o transform fica aqui, fora
  * do service. Lê só os campos que usa, para um campo que a lista não mostra
- * não derrubar a página.
+ * não derrubar a página. `matchedIssue` não é do documento: a busca o
+ * calcula quando o texto nomeia uma Issue.
  */
 export const PublicationSummaryFromDocumentSchema = PublicationSchema.pick({
   _id: true,
@@ -29,6 +36,7 @@ export const PublicationSummaryFromDocumentSchema = PublicationSchema.pick({
   variants: true,
   publisherCollection: true,
 })
+  .extend({ matchedIssue: PublicationIssueFromRefSchema.optional() })
   .transform((doc) => ({
     id: doc._id.toHexString(),
     title: doc.title,
@@ -40,6 +48,7 @@ export const PublicationSummaryFromDocumentSchema = PublicationSchema.pick({
       name: doc.publisherCollection.name,
       number: doc.publisherCollection.number,
     },
+    matchedIssue: doc.matchedIssue ?? null,
   }))
   .pipe(PublicationSummarySchema);
 

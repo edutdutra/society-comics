@@ -2,7 +2,9 @@ import { type Document, type Filter, ObjectId } from "mongodb";
 import { RegexUtils } from "@/lib/regex-utils";
 import { TextUtils } from "@/lib/text-utils";
 import { validate } from "@/server/errors";
+import type { IssueRepository } from "@/server/repositories/issue-repository";
 import type { PublicationRepository } from "@/server/repositories/publication-repository";
+import type { SeriesRepository } from "@/server/repositories/series-repository";
 import {
   type CatalogQuery,
   CatalogQuerySchema,
@@ -17,8 +19,15 @@ import {
   PublicationPageFromResultSchema,
 } from "@/server/schemas/catalog/publication-page";
 import type { Publication } from "@/server/schemas/models/publication";
+import type { Series } from "@/server/schemas/models/series";
+import {
+  type IssueCandidate,
+  OriginalContentParser,
+} from "@/server/services/importer/original-content-parser";
 
 export type CatalogDeps = {
+  series: SeriesRepository;
+  issues: IssueRepository;
   publications: PublicationRepository;
 };
 
@@ -46,12 +55,17 @@ export class CatalogService {
   /** O campo calculado com o grupo de relevância de cada Publication. */
   private static readonly RANK = "searchRank";
 
+  /** O campo calculado com a Issue que casou com a busca (a linha "Contém"). */
+  private static readonly MATCHED_ISSUE = "matchedIssue";
+
   constructor(private readonly deps: CatalogDeps) {}
 
   /**
    * Uma página das Publications que casam com a busca. Com texto, toda
-   * palavra precisa ser o começo de algum termo de busca, e a relevância
-   * vem antes da ordem escolhida (ver `rankByRelevance`).
+   * palavra precisa ser o começo de algum termo de busca; se o texto também
+   * se lê como Issue, entram as Publications que a reúnem, mesmo sem casar
+   * as palavras (ver `matchingIssueIds`). A relevância vem antes da ordem
+   * escolhida (ver `rankByRelevance`).
    */
   async searchPublications(input: CatalogQuery): Promise<PublicationPage> {
     const query = validate(CatalogQuerySchema, input);
@@ -60,9 +74,10 @@ export class CatalogService {
       0,
       CatalogService.MAX_WORDS,
     );
-    const filter = CatalogService.wordsFilter(words);
+    const issueIds = await this.matchingIssueIds(query.text ?? "");
+    const filter = CatalogService.searchFilter(words, issueIds);
     const sort = CatalogService.SORTS[query.sort];
-    const ranking = CatalogService.rankByRelevance(words);
+    const ranking = CatalogService.rankByRelevance(words, issueIds);
     let order: Record<string, 1 | -1> = sort;
     if (ranking.length > 0) order = { [CatalogService.RANK]: 1, ...sort };
 
@@ -73,6 +88,7 @@ export class CatalogService {
         { $sort: order },
         { $skip: (query.page - 1) * CatalogService.PAGE_SIZE },
         { $limit: CatalogService.PAGE_SIZE },
+        ...CatalogService.addMatchedIssue(issueIds),
       ]),
       this.deps.publications.count(filter),
     ]);
@@ -94,6 +110,44 @@ export class CatalogService {
   }
 
   /**
+   * As Issues que o texto nomeia, se ele se lê como uma só Issue com número
+   * (`Batman (2016) 45`). Com o ano, a Series é a da chave ou de uma Series
+   * Alias; sem o ano (`Batman 45`), vale qualquer ano.
+   */
+  private async matchingIssueIds(text: string): Promise<ObjectId[]> {
+    const { candidates } = OriginalContentParser.parse(text);
+    const [candidate] = candidates;
+    if (candidates.length !== 1 || !candidate?.number) return [];
+
+    const series = await this.seriesOf(candidate);
+    const issues = await this.deps.issues.findBySeriesAndNumber(
+      series.map((s) => s._id),
+      candidate.number,
+    );
+    return issues.map((issue) => issue._id);
+  }
+
+  /**
+   * As Series que o candidato nomeia. Sem o ano, a chave sem ano
+   * (`batman|`) é o começo das chaves de todos os anos.
+   */
+  private seriesOf({ title, startYear }: IssueCandidate): Promise<Series[]> {
+    const key = OriginalContentParser.seriesKey(title, startYear);
+    if (startYear === null) return this.deps.series.findByKeyPrefix(key);
+    return this.deps.series.findByKeysOrAliases([key]);
+  }
+
+  /** Casam as palavras ou reúnem alguma das Issues achadas. */
+  private static searchFilter(
+    words: string[],
+    issueIds: ObjectId[],
+  ): Filter<Publication> {
+    const byWords = CatalogService.wordsFilter(words);
+    if (issueIds.length === 0) return byWords;
+    return { $or: [byWords, { "contents.issueId": { $in: issueIds } }] };
+  }
+
+  /**
    * Toda palavra precisa ser o começo de algum termo de busca. As palavras
    * só têm letras e números (`TextUtils.toSearchWords`), então não há o que
    * escapar na regex; ancorada no começo, ela usa o índice de `search.terms`.
@@ -106,33 +160,64 @@ export class CatalogService {
   }
 
   /**
-   * Os grupos de relevância, do mais parecido para o menos: 0, título que
-   * começa com o texto; 1, título com todas as palavras; 2, o resto (casou
-   * por Publisher Collection, autor, Series ou ISBN). Sem texto, nada.
+   * Os grupos de relevância, do mais parecido para o menos: 0, reúne uma
+   * Issue achada; 1, título que começa com o texto; 2, título com todas as
+   * palavras; 3, o resto (casou por Publisher Collection, autor, Series ou
+   * ISBN). Sem texto, nada.
    */
-  private static rankByRelevance(words: string[]): Document[] {
+  private static rankByRelevance(
+    words: string[],
+    issueIds: ObjectId[],
+  ): Document[] {
     if (words.length === 0) return [];
     const titleHas = (regex: string) => ({
       $regexMatch: { input: "$search.title", regex },
     });
+    // `$cond` em lista: o `$switch` pede uma chave `then`, que o
+    // JavaScript confunde com uma Promise
+    const byWords = {
+      $cond: [
+        titleHas(`^${words.join(" ")}`),
+        1,
+        {
+          $cond: [
+            { $and: words.map((word) => titleHas(`(^| )${word}`)) },
+            2,
+            3,
+          ],
+        },
+      ],
+    };
+    let rank: Document = byWords;
+    if (issueIds.length > 0) {
+      rank = { $cond: [CatalogService.hasIssue(issueIds), 0, byWords] };
+    }
+    return [{ $addFields: { [CatalogService.RANK]: rank } }];
+  }
+
+  /** Se a Publication reúne alguma das Issues. */
+  private static hasIssue(issueIds: ObjectId[]): Document {
+    // um documento gravado antes de `contents` existir não o tem
+    const ids = { $ifNull: ["$contents.issueId", []] };
+    return { $gt: [{ $size: { $setIntersection: [ids, issueIds] } }, 0] };
+  }
+
+  /**
+   * Guarda em `matchedIssue` a primeira Issue achada que a Publication
+   * reúne, na ordem dela; sem nenhuma, o campo fica de fora.
+   */
+  private static addMatchedIssue(issueIds: ObjectId[]): Document[] {
+    if (issueIds.length === 0) return [];
+    const matching = {
+      $filter: {
+        input: { $ifNull: ["$contents", []] },
+        cond: { $in: ["$$this.issueId", issueIds] },
+      },
+    };
     return [
       {
         $addFields: {
-          // `$cond` em lista: o `$switch` pede uma chave `then`, que o
-          // JavaScript confunde com uma Promise
-          [CatalogService.RANK]: {
-            $cond: [
-              titleHas(`^${words.join(" ")}`),
-              0,
-              {
-                $cond: [
-                  { $and: words.map((word) => titleHas(`(^| )${word}`)) },
-                  1,
-                  2,
-                ],
-              },
-            ],
-          },
+          [CatalogService.MATCHED_ISSUE]: { $arrayElemAt: [matching, 0] },
         },
       },
     ];

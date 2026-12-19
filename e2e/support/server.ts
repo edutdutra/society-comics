@@ -5,19 +5,55 @@
  * (`playwright.config.ts`); o banco de desenvolvimento não é tocado.
  *
  * - `GET /capas/<nome>.svg`: uma capa desenhada na hora; `quebrada` dá 404.
- * - `POST /catalogo/padrao`: volta o Catalog às Publications de teste.
+ * - `POST /catalogo/padrao`: volta o Catalog às Publications de teste (e às
+ *   Series e Issues que elas reúnem).
  * - `POST /catalogo/vazio`: esvazia o Catalog.
  */
 import { createServer } from "node:http";
 import { type Db, MongoClient } from "mongodb";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { createRepositories } from "@/server/repositories";
-import { MONGO_DB, MONGO_PORT, PUBLICATIONS, SUPPORT_PORT } from "./fixtures";
+import type { NewPublication } from "@/server/repositories/publication-repository";
+import type { Issue } from "@/server/schemas/models/issue";
+import type { Series } from "@/server/schemas/models/series";
+import {
+  ISSUES,
+  MONGO_DB,
+  MONGO_PORT,
+  PUBLICATIONS,
+  SERIES,
+  SUPPORT_PORT,
+} from "./fixtures";
 
-async function resetCatalog(db: Db, publications: typeof PUBLICATIONS) {
+type CatalogFixtures = {
+  series: Series[];
+  issues: Issue[];
+  publications: NewPublication[];
+};
+
+const DEFAULT_CATALOG: CatalogFixtures = {
+  series: SERIES,
+  issues: ISSUES,
+  publications: PUBLICATIONS,
+};
+const EMPTY_CATALOG: CatalogFixtures = {
+  series: [],
+  issues: [],
+  publications: [],
+};
+
+async function resetCatalog(db: Db, catalog: CatalogFixtures) {
   await db.dropDatabase();
   const repositories = await createRepositories(db);
-  await repositories.publications.createMany(publications);
+  // direto na coleção: o repositório daria ids novos, e as cópias em
+  // `contents` já levam estes
+  if (catalog.series.length > 0) {
+    await db.collection<Series>("series").insertMany(catalog.series);
+  }
+  if (catalog.issues.length > 0) {
+    await db.collection<Issue>("issues").insertMany(catalog.issues);
+  }
+  await repositories.publications.createMany(catalog.publications);
 }
 
 /** Um retângulo com o nome: basta para ver que a capa carregou. */
@@ -39,18 +75,18 @@ async function main() {
   });
   const client = await new MongoClient(mongo.getUri()).connect();
   const db = client.db(MONGO_DB);
-  await resetCatalog(db, PUBLICATIONS);
+  await resetCatalog(db, DEFAULT_CATALOG);
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", `http://localhost:${SUPPORT_PORT}`);
     try {
       if (req.method === "POST" && url.pathname === "/catalogo/padrao") {
-        await resetCatalog(db, PUBLICATIONS);
+        await resetCatalog(db, DEFAULT_CATALOG);
         res.writeHead(204).end();
         return;
       }
       if (req.method === "POST" && url.pathname === "/catalogo/vazio") {
-        await resetCatalog(db, []);
+        await resetCatalog(db, EMPTY_CATALOG);
         res.writeHead(204).end();
         return;
       }
