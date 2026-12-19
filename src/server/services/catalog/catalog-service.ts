@@ -1,9 +1,12 @@
-import { type Filter, ObjectId, type Sort } from "mongodb";
+import { type Document, type Filter, ObjectId } from "mongodb";
 import { RegexUtils } from "@/lib/regex-utils";
+import { TextUtils } from "@/lib/text-utils";
+import { validate } from "@/server/errors";
 import type { PublicationRepository } from "@/server/repositories/publication-repository";
-import type {
-  CatalogQuery,
-  CatalogSort,
+import {
+  type CatalogQuery,
+  CatalogQuerySchema,
+  type CatalogSort,
 } from "@/server/schemas/catalog/catalog-query";
 import {
   type PublicationDetail,
@@ -33,20 +36,44 @@ export class CatalogService {
    * último. O `_id` desempata, para a mesma Publication não aparecer em
    * duas páginas.
    */
-  private static readonly SORTS: Record<CatalogSort, Sort> = {
+  private static readonly SORTS: Record<CatalogSort, Record<string, 1 | -1>> = {
     recent: { isPreSale: -1, releaseDate: -1, _id: -1 },
   };
 
+  /** Palavras da busca que contam; as seguintes são ignoradas. */
+  private static readonly MAX_WORDS = 8;
+
+  /** O campo calculado com o grupo de relevância de cada Publication. */
+  private static readonly RANK = "searchRank";
+
   constructor(private readonly deps: CatalogDeps) {}
 
-  async searchPublications(query: CatalogQuery): Promise<PublicationPage> {
-    const filter: Filter<Publication> = {};
+  /**
+   * Uma página das Publications que casam com a busca. Com texto, toda
+   * palavra precisa ser o começo de algum termo de busca, e a relevância
+   * vem antes da ordem escolhida (ver `rankByRelevance`).
+   */
+  async searchPublications(input: CatalogQuery): Promise<PublicationPage> {
+    const query = validate(CatalogQuerySchema, input);
+    // cada palavra vira uma regex no banco: as repetidas e as excedentes saem
+    const words = [...new Set(TextUtils.toSearchWords(query.text ?? ""))].slice(
+      0,
+      CatalogService.MAX_WORDS,
+    );
+    const filter = CatalogService.wordsFilter(words);
+    const sort = CatalogService.SORTS[query.sort];
+    const ranking = CatalogService.rankByRelevance(words);
+    let order: Record<string, 1 | -1> = sort;
+    if (ranking.length > 0) order = { [CatalogService.RANK]: 1, ...sort };
+
     const [docs, total] = await Promise.all([
-      this.deps.publications.find(filter, {
-        sort: CatalogService.SORTS[query.sort],
-        skip: (query.page - 1) * CatalogService.PAGE_SIZE,
-        limit: CatalogService.PAGE_SIZE,
-      }),
+      this.deps.publications.aggregate([
+        { $match: filter },
+        ...ranking,
+        { $sort: order },
+        { $skip: (query.page - 1) * CatalogService.PAGE_SIZE },
+        { $limit: CatalogService.PAGE_SIZE },
+      ]),
       this.deps.publications.count(filter),
     ]);
     return PublicationPageFromResultSchema.parse({
@@ -64,5 +91,50 @@ export class CatalogService {
     if (!doc) return null;
 
     return PublicationDetailFromDocumentSchema.parse(doc);
+  }
+
+  /**
+   * Toda palavra precisa ser o começo de algum termo de busca. As palavras
+   * só têm letras e números (`TextUtils.toSearchWords`), então não há o que
+   * escapar na regex; ancorada no começo, ela usa o índice de `search.terms`.
+   */
+  private static wordsFilter(words: string[]): Filter<Publication> {
+    if (words.length === 0) return {};
+    return {
+      $and: words.map((word) => ({ "search.terms": { $regex: `^${word}` } })),
+    };
+  }
+
+  /**
+   * Os grupos de relevância, do mais parecido para o menos: 0, título que
+   * começa com o texto; 1, título com todas as palavras; 2, o resto (casou
+   * por Publisher Collection, autor, Series ou ISBN). Sem texto, nada.
+   */
+  private static rankByRelevance(words: string[]): Document[] {
+    if (words.length === 0) return [];
+    const titleHas = (regex: string) => ({
+      $regexMatch: { input: "$search.title", regex },
+    });
+    return [
+      {
+        $addFields: {
+          // `$cond` em lista: o `$switch` pede uma chave `then`, que o
+          // JavaScript confunde com uma Promise
+          [CatalogService.RANK]: {
+            $cond: [
+              titleHas(`^${words.join(" ")}`),
+              0,
+              {
+                $cond: [
+                  { $and: words.map((word) => titleHas(`(^| )${word}`)) },
+                  1,
+                  2,
+                ],
+              },
+            ],
+          },
+        },
+      },
+    ];
   }
 }

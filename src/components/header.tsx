@@ -1,8 +1,9 @@
-import { SearchIcon } from "lucide-react";
 import Form from "next/form";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { Input } from "@/components/ui/input";
+import { Suspense } from "react";
+import { SearchField } from "@/components/search/search-field";
+import { SearchInput } from "@/components/search/search-input";
 
 /**
  * Cabeçalho de todas as páginas: a faixa de marca, o logotipo e a busca
@@ -27,22 +28,10 @@ export function Header() {
           {t("home")}
         </Link>
         <Form action="/" role="search" className="w-full sm:w-auto sm:flex-1">
-          <label htmlFor="site-search" className="sr-only">
-            {t("searchLabel")}
-          </label>
-          <div className="relative">
-            <SearchIcon
-              aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-muted-foreground"
-            />
-            <Input
-              id="site-search"
-              type="search"
-              name="busca"
-              placeholder={t("searchPlaceholder")}
-              className="pl-10"
-            />
-          </div>
+          {/* o endereço só existe na requisição: até lá, o campo vazio */}
+          <Suspense fallback={<SearchInput />}>
+            <SearchField />
+          </Suspense>
         </Form>
       </div>
     </header>

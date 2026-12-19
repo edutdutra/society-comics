@@ -43,9 +43,9 @@ Ordenação e filtros não ganham índice: com alguns milhares de documentos, a 
 
 ### Campos de busca
 
-- `search.title`: o título normalizado com `TextUtils.toComparable`.
+- `search.title`: as palavras do título, normalizadas por `TextUtils.toSearchWords` (comparáveis e sem pontuação) e separadas por espaço: `Batman: Ano Um` dá `batman ano um`.
 - `search.terms`: as palavras normalizadas, sem repetição, do título, do nome da Publisher Collection, dos autores e dos títulos das Series em `contents`, mais o ISBN.
-- **Quem calcula:** o `PublicationRepository`, a cada `create` e `update`, a partir dos campos do próprio documento. Quem chama nunca os informa, e uma Correction que mude o título os recalcula sozinha.
+- **Quem calcula:** o `PublicationRepository`, a cada `create` e `update` (pelo gancho `derive` do `BaseRepository`) e quando a capa principal assume a Publication (`replaceSource`), a partir dos campos do próprio documento. Quem chama nunca os informa, e uma Correction que mude o título os recalcula sozinha. Como dependem do documento inteiro, o `update` com campos derivados só grava se o documento não mudou desde a leitura (`updatedAt`); se mudou, relê e recalcula.
 - **Series Alias** não entram em `terms`. A busca por Issue as consulta na coleção `series` (ver CatalogService).
 
 ## Interfaces
@@ -156,7 +156,7 @@ PublicationSummary = {
 }
 ```
 
-- **Texto:** é normalizado com `toComparable` e dividido em palavras. Uma Publication casa quando **toda** palavra é o começo de algum dos `search.terms`.
+- **Texto:** é dividido em palavras por `TextUtils.toSearchWords`, como os termos. Uma Publication casa quando **toda** palavra é o começo de algum dos `search.terms`. Cada palavra vira uma regex no banco, então há limite: o texto tem até 200 caracteres (a página corta o excesso; o `CatalogService` recusa mais que isso) e contam só as 8 primeiras palavras distintas.
 - **Issue:** se o texto também puder ser lido como Issue, a busca acha as Publications que a reúnem.
   - O texto passa pelo `OriginalContentParser` e vale só um candidato com número: `Batman (2016) 45`, ou `Batman 45`, que casa com qualquer ano.
   - A Series é achada pela chave ou por um Series Alias; sem ano, por todas as chaves que começam com o título.

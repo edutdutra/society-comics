@@ -118,6 +118,8 @@ export class RegexUtils {
   static readonly PORTUGUESE_AND = /(?<!\p{L})e(?!\p{L})/u;
   /** Sequência de espaços em branco. */
   static readonly WHITESPACE_RUN = /\s+/g;
+  /** O que separa palavras: tudo que não é letra nem número. */
+  static readonly NON_WORD_RUN = /[^\p{L}\p{N}]+/u;
   /**
    * Uma barra invertida que escapa o caractere seguinte (o grupo 1), como
    * o markdown do Notion faz numa URL: `\?`, `\=`, `\&`.

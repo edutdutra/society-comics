@@ -21,6 +21,11 @@
       "title": "O catálogo está vazio",
       "description": "Ainda não há nenhuma publicação cadastrada."
     },
+    "noResults": {
+      "title": "Nenhuma publicação encontrada",
+      "description": "Confira a grafia ou tente outras palavras.",
+      "action": "Limpar busca e filtros"
+    },
     "beyondEnd": {
       "title": "Esta página não existe",
       "description": "A lista tem {totalPages, plural, one {# página} other {# páginas}}.",
@@ -75,6 +80,7 @@
     "route_not_found": "Endereço não encontrado.",
     "internal_error": "Algo deu errado do nosso lado.",
     "record_not_found": "O registro não foi encontrado.",
+    "record_conflict": "O registro foi alterado ao mesmo tempo por outra ação. Tente de novo.",
     "database_unavailable": "Não foi possível acessar o banco de dados agora. Tente de novo em instantes.",
     "import_url_unsupported": "O importador ainda não sabe ler esta URL.",
     "import_page_not_found": "Esta página não existe na loja da fonte.",

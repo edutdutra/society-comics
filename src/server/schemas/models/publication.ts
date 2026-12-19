@@ -54,6 +54,20 @@ export const OriginalContentSchema = z.object({
   unparsed: z.array(z.string()),
 });
 
+/**
+ * Campos de busca, derivados do próprio documento pelo repositório a cada
+ * escrita (ADR 0005). Quem grava a Publication nunca os informa.
+ */
+export const PublicationSearchSchema = z.object({
+  /** As palavras do título, comparáveis e separadas por espaço. */
+  title: z.string(),
+  /**
+   * As palavras comparáveis, sem repetição, do título, da Publisher
+   * Collection, dos autores e das Series reunidas, mais o ISBN.
+   */
+  terms: z.array(z.string().min(1)),
+});
+
 /** Publication: um produto físico lançado no Brasil (ver GLOSSARY.md). */
 export const PublicationSchema = BaseDocumentSchema.extend({
   source: PublicationSourceSchema,
@@ -79,8 +93,10 @@ export const PublicationSchema = BaseDocumentSchema.extend({
   pending: z.boolean(),
   /** Campos que a fonte não entregou. */
   missingFields: z.array(z.string()),
+  search: PublicationSearchSchema,
 });
 
 export type Publication = z.infer<typeof PublicationSchema>;
 export type PriceEntry = z.infer<typeof PriceEntrySchema>;
 export type Variant = z.infer<typeof VariantSchema>;
+export type PublicationSearch = z.infer<typeof PublicationSearchSchema>;

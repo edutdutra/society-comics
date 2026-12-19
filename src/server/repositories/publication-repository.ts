@@ -1,5 +1,6 @@
 import type { Db, ObjectId } from "mongodb";
 import { z } from "zod";
+import { TextUtils } from "@/lib/text-utils";
 import { validate } from "@/server/errors";
 import {
   BaseRepository,
@@ -10,12 +11,16 @@ import {
   PriceEntrySchema,
   type Publication,
   PublicationSchema,
+  type PublicationSearch,
   type Variant,
   VariantSchema,
 } from "@/server/schemas/models/publication";
 
+/** O que quem chama entrega para criar uma Publication: sem os campos de busca, que o repositório calcula. */
+export type NewPublication = NewDocument<Publication, "search">;
+
 /** Os dados que trocam com o produto que fornece a Publication. */
-export type SourceData = Omit<NewDocument<Publication>, "variants" | "prices">;
+export type SourceData = Omit<NewPublication, "variants" | "prices">;
 
 const SourceDataSchema = PublicationSchema.omit({
   _id: true,
@@ -24,9 +29,19 @@ const SourceDataSchema = PublicationSchema.omit({
   deletedAt: true,
   variants: true,
   prices: true,
+  search: true,
 });
 
-export class PublicationRepository extends BaseRepository<Publication> {
+/** Os campos de onde saem as palavras de busca. */
+type SearchSource = Pick<
+  Publication,
+  "title" | "publisherCollection" | "authors" | "contents" | "isbn"
+>;
+
+export class PublicationRepository extends BaseRepository<
+  Publication,
+  "search"
+> {
   constructor(db: Db) {
     super(db, "publications", PublicationSchema);
   }
@@ -36,7 +51,34 @@ export class PublicationRepository extends BaseRepository<Publication> {
     // mesmo código-base quando duas importações gravam ao mesmo tempo.
     await this.collection.createIndexes([
       { key: { "source.name": 1, "source.code": 1 }, unique: true },
+      // a busca por palavras: cada termo é uma entrada do índice (ADR 0005)
+      { key: { "search.terms": 1 } },
     ]);
+  }
+
+  /** Os campos de busca, recalculados a partir do próprio documento a cada escrita. */
+  protected override derive(doc: NewPublication): Pick<Publication, "search"> {
+    return { search: PublicationRepository.searchOf(doc) };
+  }
+
+  /**
+   * `title`: as palavras do título. `terms`: as palavras, sem repetição, do
+   * título, da Publisher Collection, dos autores e das Series reunidas,
+   * mais o ISBN.
+   */
+  private static searchOf(doc: SearchSource): PublicationSearch {
+    const texts = [
+      doc.title,
+      doc.publisherCollection?.name ?? "",
+      ...doc.authors,
+      ...doc.contents.map((issue) => issue.series.title),
+    ];
+    const words = texts.flatMap((text) => TextUtils.toSearchWords(text));
+    if (doc.isbn) words.push(...TextUtils.toSearchWords(doc.isbn));
+    return {
+      title: TextUtils.toSearchWords(doc.title).join(" "),
+      terms: [...new Set(words)],
+    };
   }
 
   /**
@@ -87,9 +129,16 @@ export class PublicationRepository extends BaseRepository<Publication> {
   ): Promise<Publication | null> {
     const valid = validate(SourceDataSchema, data);
     const newPrices = validate(z.array(PriceEntrySchema), prices);
+    const withSearch = {
+      ...valid,
+      search: PublicationRepository.searchOf(valid),
+    };
     // `$literal`: um valor começado por `$` não vira referência a campo
     const fields = Object.fromEntries(
-      Object.entries(valid).map(([key, value]) => [key, { $literal: value }]),
+      Object.entries(withSearch).map(([key, value]) => [
+        key,
+        { $literal: value },
+      ]),
     );
     const result = await this.collection.findOneAndUpdate(
       {
