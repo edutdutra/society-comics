@@ -4,7 +4,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { PublicationGrid } from "@/components/catalog/publication-grid";
 import { EmptyState } from "@/components/empty-state";
-import { Pagination } from "@/components/pagination";
+import { Pagination } from "@/components/pagination/pagination";
 import { buttonVariants } from "@/components/ui/button";
 import { RegexUtils } from "@/lib/regex-utils";
 import { getServices } from "@/server/services";
@@ -47,9 +47,6 @@ export async function PublicationResults({
     return (
       <EmptyState icon={BookOpenIcon} title={t("empty.title")}>
         <p>{t("empty.description")}</p>
-        <code className="rounded-lg bg-muted px-3 py-2 font-mono text-sm text-foreground">
-          {t.raw("empty.command")}
-        </code>
       </EmptyState>
     );
   }

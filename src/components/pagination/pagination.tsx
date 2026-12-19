@@ -1,6 +1,6 @@
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { PaginationLink } from "@/components/pagination-link";
+import { PaginationLink } from "@/components/pagination/pagination-link";
 
 type PaginationProps = {
   page: number;

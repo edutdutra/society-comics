@@ -10,17 +10,16 @@
   },
   "Catalog": {
     "title": "Publicações",
-    "total": "{count, plural, one {<strong>#</strong> publicação} other {<strong>#</strong> publicações}}",
+    "total": "<strong>{count, number}</strong> {count, plural, one {publicação} other {publicações}}",
     "listLabel": "Publicações encontradas",
     "preSale": "Pré-venda",
     "pending": "Pendente",
     "coverCount": "{count} capas",
     "noCover": "Capa indisponível",
-    "collectionNumber": "{collection} · nº {number}",
+    "number": "nº {number}",
     "empty": {
       "title": "O catálogo está vazio",
-      "description": "As publicações entram pelo terminal, com a URL de um produto, de uma listagem ou de uma coleção da Panini:",
-      "command": "pnpm catalog:import <url>"
+      "description": "Ainda não há nenhuma publicação cadastrada."
     },
     "beyondEnd": {
       "title": "Esta página não existe",

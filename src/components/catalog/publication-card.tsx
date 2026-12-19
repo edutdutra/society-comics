@@ -12,15 +12,6 @@ type PublicationCardProps = {
 export function PublicationCard({ publication }: PublicationCardProps) {
   const t = useTranslations("Catalog");
   const collection = publication.publisherCollection;
-  let collectionLine: string | null = null;
-  if (collection?.number) {
-    collectionLine = t("collectionNumber", {
-      collection: collection.name,
-      number: collection.number,
-    });
-  } else if (collection) {
-    collectionLine = collection.name;
-  }
 
   return (
     <Link
@@ -49,9 +40,11 @@ export function PublicationCard({ publication }: PublicationCardProps) {
         <span className="line-clamp-2 text-sm font-semibold group-hover:text-primary group-focus-visible:text-primary">
           {publication.title}
         </span>
-        {collectionLine && (
+        {collection && (
           <span className="text-xs text-muted-foreground">
-            {collectionLine}
+            {collection.name}
+            {collection.number &&
+              ` · ${t("number", { number: collection.number })}`}
           </span>
         )}
       </div>
