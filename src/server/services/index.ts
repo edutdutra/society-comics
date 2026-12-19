@@ -1,6 +1,7 @@
 import type { Db } from "mongodb";
 import { closeDb, getDb } from "@/server/db/client";
 import { createRepositories } from "@/server/repositories";
+import { CatalogService } from "@/server/services/catalog/catalog-service";
 import type {
   ImporterDeps,
   ImporterService,
@@ -10,6 +11,8 @@ import { PaniniImporterService } from "@/server/services/importer/panini-importe
 export type Services = {
   /** Um importador por fonte; quem chama escolhe pelo `canHandle(url)`. */
   importers: ImporterService[];
+  /** Leitura do Catalog para as páginas. */
+  catalog: CatalogService;
 };
 
 type ImporterClass = new (deps: ImporterDeps) => ImporterService;
@@ -23,6 +26,7 @@ export async function createServices(db: Db): Promise<Services> {
   const importerDeps: ImporterDeps = { series, issues, publications };
   return {
     importers: IMPORTERS.map((Importer) => new Importer(importerDeps)),
+    catalog: new CatalogService({ publications }),
   };
 }
 

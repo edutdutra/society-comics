@@ -151,6 +151,7 @@ PublicationPage = {
 PublicationSummary = {
   id, title, coverUrl, isPreSale, pending,
   coverCount: number,                 // 1 + variants
+  publisherCollection: { name, number } | null,              // a linha "Coleção · nº" do cartão
   matchedIssue: { seriesTitle, startYear, number } | null,   // a linha "Contém"
 }
 ```
@@ -168,7 +169,7 @@ PublicationSummary = {
   4. o resto.
   Dentro de cada grupo, vale a ordem escolhida.
 - **Ordens:**
-  - `recent`: `releaseDate` decrescente, com a data vazia por último. As pré-vendas, que têm data futura, ficam no topo.
+  - `recent`: as pré-vendas no topo, mesmo sem data ou com a data da fonte já passada; depois, `releaseDate` decrescente, com a data vazia por último.
   - `title`: `search.title` crescente.
   - `number`: nome da Publisher Collection e, dentro dela, o número como inteiro.
 - **Filtros:**

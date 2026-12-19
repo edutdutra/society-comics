@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { MONGO_DB, MONGO_PORT, SUPPORT_PORT } from "./e2e/support/fixtures";
 
 const PORT = 3100;
 const isCI = !!process.env.CI;
@@ -12,12 +13,42 @@ export default defineConfig({
     baseURL: `http://localhost:${PORT}`,
     trace: "on-first-retry",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  webServer: {
-    // No CI testa o build de produção; local usa o dev server (mais rápido).
-    command: isCI ? `pnpm start --port ${PORT}` : `pnpm dev --port ${PORT}`,
-    url: `http://localhost:${PORT}`,
-    reuseExistingServer: !isCI,
-    timeout: 120_000,
-  },
+  projects: [
+    // volta o Catalog às Publications de teste, caso o servidor de apoio
+    // tenha sido reaproveitado de outra execução
+    { name: "setup", testMatch: /catalog\.setup\.ts/ },
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"] },
+      dependencies: ["setup"],
+      testIgnore: /empty-catalog\.spec\.ts/,
+    },
+    // esvazia o Catalog: roda sozinho, depois dos demais
+    {
+      name: "catalogo vazio",
+      use: { ...devices["Desktop Chrome"] },
+      dependencies: ["chromium"],
+      testMatch: /empty-catalog\.spec\.ts/,
+    },
+  ],
+  webServer: [
+    {
+      // Mongo em memória com as Publications de teste, e as capas
+      command: "pnpm tsx e2e/support/server.ts",
+      url: `http://localhost:${SUPPORT_PORT}`,
+      reuseExistingServer: !isCI,
+      timeout: 120_000,
+    },
+    {
+      // No CI testa o build de produção; local usa o dev server (mais rápido).
+      command: isCI ? `pnpm start --port ${PORT}` : `pnpm dev --port ${PORT}`,
+      url: `http://localhost:${PORT}`,
+      reuseExistingServer: !isCI,
+      timeout: 120_000,
+      env: {
+        MONGODB_URI: `mongodb://127.0.0.1:${MONGO_PORT}`,
+        MONGODB_DB: MONGO_DB,
+      },
+    },
+  ],
 });

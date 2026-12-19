@@ -57,6 +57,7 @@ Commits seguem o Conventional Commits, em inglês, com o número da issue como e
 - Testes existem para **regras de negócio** (ex.: interpretar o "conteúdo original" da Panini em Issues, uma Correction sobreviver à reimportação). Infraestrutura (conexão com o banco, logs, health check, ponte do Hono) não tem teste.
 - O seam de cada regra (rota Hono via `api.request()` ou função do server) é decidido na spec. Quando a regra envolve o banco, use o Mongo em memória de `src/server/db/test-db.ts`. Arquivos `*.test.ts` ficam ao lado do código testado.
 - Front: só Playwright em `e2e/`; sem testes de componente.
+- O Playwright sobe um Mongo em memória com Publications inventadas (`e2e/support/fixtures.ts`), pelo servidor de apoio `e2e/support/server.ts`, que também serve as capas de teste. Um teste que muda o Catalog (como esvaziá-lo) roda num projeto próprio, depois dos demais, e o devolve ao padrão no fim.
 - Antes de declarar qualquer trabalho pronto: `pnpm check` verde, e `pnpm test:e2e` quando tocar em páginas.
 
 ## Regras do repositório (ele é público)

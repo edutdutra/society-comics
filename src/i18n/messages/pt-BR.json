@@ -8,9 +8,31 @@
     "searchLabel": "Buscar publicações",
     "searchPlaceholder": "Título, autor, ISBN ou edição original"
   },
-  "Home": {
+  "Catalog": {
     "title": "Publicações",
-    "tagline": "Seus quadrinhos, organizados."
+    "total": "{count, plural, one {<strong>#</strong> publicação} other {<strong>#</strong> publicações}}",
+    "listLabel": "Publicações encontradas",
+    "preSale": "Pré-venda",
+    "pending": "Pendente",
+    "coverCount": "{count} capas",
+    "noCover": "Capa indisponível",
+    "collectionNumber": "{collection} · nº {number}",
+    "pagination": {
+      "label": "Páginas",
+      "previous": "Página anterior",
+      "next": "Próxima página",
+      "page": "Página {page}"
+    },
+    "empty": {
+      "title": "O catálogo está vazio",
+      "description": "As publicações entram pelo terminal, com a URL de um produto, de uma listagem ou de uma coleção da Panini:",
+      "command": "pnpm catalog:import <url>"
+    },
+    "beyondEnd": {
+      "title": "Esta página não existe",
+      "description": "A lista tem {totalPages, plural, one {# página} other {# páginas}}.",
+      "action": "Ir para a primeira página"
+    }
   },
   "ErrorPage": {
     "title": "Algo deu errado",

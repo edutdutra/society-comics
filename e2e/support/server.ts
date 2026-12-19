@@ -1,0 +1,93 @@
+/**
+ * Servidor de apoio dos testes e2e, o primeiro `webServer` do Playwright:
+ * sobe um Mongo em memória com as Publications de `fixtures.ts` e serve as
+ * capas de teste. O Next recebe a conexão por variável de ambiente
+ * (`playwright.config.ts`); o banco de desenvolvimento não é tocado.
+ *
+ * - `GET /capas/<nome>.svg`: uma capa desenhada na hora; `quebrada` dá 404.
+ * - `POST /catalogo/padrao`: volta o Catalog às Publications de teste.
+ * - `POST /catalogo/vazio`: esvazia o Catalog.
+ */
+import { createServer } from "node:http";
+import { type Db, MongoClient } from "mongodb";
+import { MongoMemoryServer } from "mongodb-memory-server";
+import { createRepositories } from "@/server/repositories";
+import { MONGO_DB, MONGO_PORT, PUBLICATIONS, SUPPORT_PORT } from "./fixtures";
+
+async function resetCatalog(db: Db, publications: typeof PUBLICATIONS) {
+  await db.dropDatabase();
+  const repositories = await createRepositories(db);
+  await repositories.publications.createMany(publications);
+}
+
+/** Um retângulo com o nome: basta para ver que a capa carregou. */
+function coverSvg(name: string): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300" viewBox="0 0 200 300"><rect width="200" height="300" fill="#64748b"/><text x="100" y="150" fill="#fff" font-family="sans-serif" font-size="18" text-anchor="middle">${name}</text></svg>`;
+}
+
+/** O nome em `/capas/<nome>.svg`, ou `null` se o caminho não é de capa. */
+function coverName(pathname: string): string | null {
+  const prefix = "/capas/";
+  const suffix = ".svg";
+  if (!pathname.startsWith(prefix) || !pathname.endsWith(suffix)) return null;
+  return pathname.slice(prefix.length, -suffix.length);
+}
+
+async function main() {
+  const mongo = await MongoMemoryServer.create({
+    instance: { port: MONGO_PORT },
+  });
+  const client = await new MongoClient(mongo.getUri()).connect();
+  const db = client.db(MONGO_DB);
+  await resetCatalog(db, PUBLICATIONS);
+
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url ?? "/", `http://localhost:${SUPPORT_PORT}`);
+    try {
+      if (req.method === "POST" && url.pathname === "/catalogo/padrao") {
+        await resetCatalog(db, PUBLICATIONS);
+        res.writeHead(204).end();
+        return;
+      }
+      if (req.method === "POST" && url.pathname === "/catalogo/vazio") {
+        await resetCatalog(db, []);
+        res.writeHead(204).end();
+        return;
+      }
+      const cover = coverName(url.pathname);
+      if (cover && cover !== "quebrada") {
+        res.writeHead(200, { "content-type": "image/svg+xml" });
+        res.end(coverSvg(cover));
+        return;
+      }
+      if (url.pathname === "/") {
+        res.writeHead(200).end("ok");
+        return;
+      }
+      res.writeHead(404).end();
+    } catch (error) {
+      console.error(error);
+      res.writeHead(500).end();
+    }
+  });
+
+  server.listen(SUPPORT_PORT, () => {
+    console.info(
+      `apoio e2e em http://localhost:${SUPPORT_PORT}, Mongo em ${mongo.getUri()}`,
+    );
+  });
+
+  const stop = async () => {
+    server.close();
+    await client.close();
+    await mongo.stop();
+    process.exit(0);
+  };
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
