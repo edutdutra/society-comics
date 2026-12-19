@@ -151,6 +151,7 @@ PublicationPage = {
 PublicationSummary = {
   id, title, coverUrl, isPreSale, pending,
   coverCount: number,                 // 1 + variants
+  publisherCollection: { name, number } | null,              // a linha "Coleção · nº" do cartão
   matchedIssue: { seriesTitle, startYear, number } | null,   // a linha "Contém"
 }
 ```
@@ -168,7 +169,7 @@ PublicationSummary = {
   4. o resto.
   Dentro de cada grupo, vale a ordem escolhida.
 - **Ordens:**
-  - `recent`: `releaseDate` decrescente, com a data vazia por último. As pré-vendas, que têm data futura, ficam no topo.
+  - `recent`: as pré-vendas no topo, mesmo sem data ou com a data da fonte já passada; depois, `releaseDate` decrescente, com a data vazia por último.
   - `title`: `search.title` crescente.
   - `number`: nome da Publisher Collection e, dentro dela, o número como inteiro.
 - **Filtros:**
@@ -207,7 +208,7 @@ Um dado ausente vem `null`, e o front escreve "não informado". O ISBN não sai 
 - **Estrutura:** cabeçalho com a busca, filtros, total, grade de capas e paginação. Os resultados ficam em `<Suspense>`, com um esqueleto enquanto carregam.
 - **Busca e filtros:** são um formulário GET, que funciona sem JavaScript. Um componente cliente pequeno envia o formulário quando um filtro muda.
 - **Vazios:**
-  - Catalog sem nenhuma Publication: explica como importar pelo terminal.
+  - Catalog sem nenhuma Publication: avisa que ainda não há publicações, sem falar do importador.
   - Busca sem resultado: aviso com um link que limpa busca e filtros.
   - Página além do fim: aviso com um link para a primeira página.
 
@@ -299,7 +300,7 @@ Fixtures mínimas, escritas à mão, sem dados da Panini.
 - Filtro e ordem mudam a lista e ficam no endereço.
 - A paginação avança e volta.
 - Busca sem resultado mostra o aviso, e o link limpa a busca.
-- Catalog vazio mostra a explicação de como importar (num banco sem Publications).
+- Catalog vazio mostra o aviso de que não há publicações (num banco sem Publications).
 - Abrir uma Publication mostra os dados:
   - um dado ausente aparece como "não informado";
   - tocar numa capa variante a mostra no lugar da principal;

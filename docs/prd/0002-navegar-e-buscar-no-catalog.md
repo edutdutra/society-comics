@@ -91,7 +91,7 @@ Substituem as histórias 13 e 14 do [PRD 0001](0001-importador-panini.md).
 ### Vazios e erros
 
 43. Como leitor, quero um aviso quando nada for encontrado, com um botão para limpar a busca e os filtros.
-44. Como mantenedor, quero que o Catalog vazio explique que é preciso importar pelo terminal.
+44. Como leitor, quero um aviso quando o Catalog ainda não tem nenhuma publicação. A interface não fala do importador, que é ferramenta interna de quem mantém o app.
 45. Como leitor, quero a página de "não encontrado" ao abrir uma publicação que não existe.
 46. Como leitor, quero uma mensagem de erro com "tentar de novo" quando os dados não puderem ser carregados.
 47. Como leitor, quero que um endereço com filtro ou página inválidos não quebre a tela.

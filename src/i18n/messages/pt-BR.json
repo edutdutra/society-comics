@@ -8,9 +8,30 @@
     "searchLabel": "Buscar publicações",
     "searchPlaceholder": "Título, autor, ISBN ou edição original"
   },
-  "Home": {
+  "Catalog": {
     "title": "Publicações",
-    "tagline": "Seus quadrinhos, organizados."
+    "total": "<strong>{count, number}</strong> {count, plural, one {publicação} other {publicações}}",
+    "listLabel": "Publicações encontradas",
+    "preSale": "Pré-venda",
+    "pending": "Pendente",
+    "coverCount": "{count} capas",
+    "noCover": "Capa indisponível",
+    "number": "nº {number}",
+    "empty": {
+      "title": "O catálogo está vazio",
+      "description": "Ainda não há nenhuma publicação cadastrada."
+    },
+    "beyondEnd": {
+      "title": "Esta página não existe",
+      "description": "A lista tem {totalPages, plural, one {# página} other {# páginas}}.",
+      "action": "Ir para a primeira página"
+    }
+  },
+  "Pagination": {
+    "label": "Páginas",
+    "previous": "Página anterior",
+    "next": "Próxima página",
+    "page": "Página {page}"
   },
   "ErrorPage": {
     "title": "Algo deu errado",

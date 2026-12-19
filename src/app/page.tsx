@@ -1,12 +1,18 @@
 import { useTranslations } from "next-intl";
+import { Suspense } from "react";
+import { PublicationGridSkeleton } from "@/components/catalog/publication-grid-skeleton";
+import { PublicationResults } from "@/components/catalog/publication-results";
 import { PageMain } from "@/components/page-main";
 
-export default function Home() {
-  const t = useTranslations("Home");
+/** Publicações: a página inicial, com as Publications do Catalog em páginas. */
+export default function CatalogPage({ searchParams }: PageProps<"/">) {
+  const t = useTranslations("Catalog");
   return (
-    <PageMain className="gap-2">
+    <PageMain className="gap-6">
       <h1 className="text-2xl font-bold sm:text-[28px]">{t("title")}</h1>
-      <p className="text-muted-foreground">{t("tagline")}</p>
+      <Suspense fallback={<PublicationGridSkeleton />}>
+        <PublicationResults searchParams={searchParams} />
+      </Suspense>
     </PageMain>
   );
 }

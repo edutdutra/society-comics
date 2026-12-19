@@ -85,6 +85,15 @@ export abstract class BaseRepository<T extends BaseDocument> {
       .toArray()) as T[];
   }
 
+  async count(
+    filter: Filter<T>,
+    { withDeleted = false }: ReadOptions = {},
+  ): Promise<number> {
+    return this.collection.countDocuments(
+      withDeleted ? filter : this.notDeleted(filter),
+    );
+  }
+
   /**
    * Aplica `changes` ao documento. Valida o documento resultante, mas grava
    * só os campos alterados (e `updatedAt`), para não desfazer o que outra
