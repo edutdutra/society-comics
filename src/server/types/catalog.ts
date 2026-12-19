@@ -28,3 +28,35 @@ export type PublicationPage = {
   pageSize: number;
   totalPages: number;
 };
+
+/** Uma Issue que a Publication reúne, como aparece na página dela. */
+export type PublicationIssue = {
+  seriesTitle: string;
+  startYear: number | null;
+  /** `null` para uma Issue sem número. */
+  number: string | null;
+};
+
+/** Tudo o que a página da Publication mostra. Um dado ausente vem `null`. */
+export type PublicationDetail = {
+  id: string;
+  title: string;
+  coverUrl: string | null;
+  isPreSale: boolean;
+  pending: boolean;
+  releaseDate: string | null;
+  pages: number | null;
+  binding: string | null;
+  authors: string[];
+  editorial: string | null;
+  publisherCollection: { name: string; number: string | null } | null;
+  /** O preço visto mais recentemente na fonte. */
+  price: { cents: number; currency: "BRL"; seenAt: Date } | null;
+  /** O produto na loja da fonte. */
+  sourceUrl: string;
+  variants: { sku: string; coverUrl: string | null }[];
+  /** Na ordem da Publication. */
+  contents: PublicationIssue[];
+  /** Trechos do "Conteúdo original" não interpretados, para o aviso de pendente. */
+  unparsed: string[];
+};

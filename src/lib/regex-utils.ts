@@ -22,6 +22,11 @@ export class RegexUtils {
   /** Um inteiro positivo escrito só com dígitos, sem zero à esquerda (`1`, `24`). */
   static readonly POSITIVE_INTEGER = /^[1-9]\d*$/;
 
+  // Mongo
+
+  /** Um ObjectId escrito em hexadecimal, com 24 dígitos. */
+  static readonly OBJECT_ID_HEX = /^[\da-f]{24}$/i;
+
   // URL
 
   /** Uma URL absoluta, com esquema (`https:`, `mailto:`…). */

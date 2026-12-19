@@ -33,6 +33,36 @@
     "next": "Próxima página",
     "page": "Página {page}"
   },
+  "Publication": {
+    "notInformed": "não informado",
+    "preSale": "Pré-venda",
+    "pending": "Pendente",
+    "coverAlt": "Capa de {title}",
+    "noCover": "Capa indisponível",
+    "covers": "Capas",
+    "coverButton": "Capa {number}",
+    "facts": {
+      "releaseDate": "Lançamento",
+      "price": "Preço",
+      "pages": "Páginas",
+      "binding": "Encadernação",
+      "authors": "Autores",
+      "publisherCollection": "Coleção da editora",
+      "collectionNumber": "Número na coleção",
+      "editorial": "Linha editorial"
+    },
+    "priceSeen": "{price}, visto em {date}",
+    "store": "Ver na loja",
+    "issues": {
+      "title": "Edições originais",
+      "empty": "Nenhuma edição original identificada."
+    },
+    "pendingNotice": {
+      "title": "Lista de edições incompleta",
+      "description": "Estes trechos do conteúdo original não foram interpretados, então pode faltar alguma edição original:",
+      "noIssues": "Nenhuma edição original foi identificada no conteúdo original."
+    }
+  },
   "ErrorPage": {
     "title": "Algo deu errado",
     "description": "Não conseguimos carregar esta página.",

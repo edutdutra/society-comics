@@ -6,5 +6,7 @@ export const defaultLocale = "pt-BR";
 
 export default getRequestConfig(async () => ({
   locale: defaultLocale,
+  // o mesmo no servidor e no navegador, para as datas não mudarem na hidratação
+  timeZone: "America/Sao_Paulo",
   messages: (await import(`./messages/${defaultLocale}.json`)).default,
 }));

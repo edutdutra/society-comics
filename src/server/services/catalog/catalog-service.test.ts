@@ -1,4 +1,4 @@
-import type { Db } from "mongodb";
+import { type Db, ObjectId } from "mongodb";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { startTestMongo } from "@/server/db/test-db";
 import { createRepositories, type Repositories } from "@/server/repositories";
@@ -239,5 +239,129 @@ describe("searchPublications", () => {
 
     expect(titles(page)).toEqual(["Viva"]);
     expect(page.total).toBe(1);
+  });
+});
+
+describe("getPublication", () => {
+  it("devolve o detalhe, com o preço mais recente, as variantes e as Issues na ordem", async () => {
+    const batman = new ObjectId();
+    const superman = new ObjectId();
+    const saved = await repos.publications.create(
+      publication({
+        title: "A Saga do Batman 12",
+        isbn: "9786525912345",
+        coverUrl: "https://cdn.fake.test/capa.webp",
+        releaseDate: "2026-10-05",
+        pages: 196,
+        binding: "Capa dura",
+        authors: ["Tom King", "Mikel Janín"],
+        editorial: "DC",
+        publisherCollection: {
+          code: "ASBAT",
+          name: "A Saga do Batman",
+          number: "12",
+        },
+        variants: [
+          { sku: "TSTV", coverUrl: "https://cdn.fake.test/v1.webp" },
+          { sku: "TSTV2", coverUrl: null },
+        ],
+        prices: [
+          { cents: 8990, currency: "BRL", seenAt: new Date("2026-09-01") },
+          { cents: 9490, currency: "BRL", seenAt: new Date("2026-11-10") },
+          { cents: 9190, currency: "BRL", seenAt: new Date("2026-10-01") },
+        ],
+        contents: [
+          {
+            issueId: new ObjectId(),
+            number: "45",
+            series: { _id: batman, title: "Batman", startYear: 2016 },
+          },
+          {
+            issueId: new ObjectId(),
+            number: null,
+            series: {
+              _id: superman,
+              title: "Superman Especial",
+              startYear: null,
+            },
+          },
+          {
+            issueId: new ObjectId(),
+            number: "44",
+            series: { _id: batman, title: "Batman", startYear: 2016 },
+          },
+        ],
+        originalContent: {
+          text: "Batman (2016) 45; Superman Especial; Batman (2016) 44; Prévia",
+          unparsed: ["Prévia"],
+        },
+        pending: true,
+      }),
+    );
+
+    const detail = await catalog.getPublication(saved._id.toHexString());
+
+    expect(detail).toEqual({
+      id: saved._id.toHexString(),
+      title: "A Saga do Batman 12",
+      coverUrl: "https://cdn.fake.test/capa.webp",
+      isPreSale: false,
+      pending: true,
+      releaseDate: "2026-10-05",
+      pages: 196,
+      binding: "Capa dura",
+      authors: ["Tom King", "Mikel Janín"],
+      editorial: "DC",
+      publisherCollection: { name: "A Saga do Batman", number: "12" },
+      price: { cents: 9490, currency: "BRL", seenAt: new Date("2026-11-10") },
+      sourceUrl: saved.source.url,
+      variants: [
+        { sku: "TSTV", coverUrl: "https://cdn.fake.test/v1.webp" },
+        { sku: "TSTV2", coverUrl: null },
+      ],
+      contents: [
+        { seriesTitle: "Batman", startYear: 2016, number: "45" },
+        { seriesTitle: "Superman Especial", startYear: null, number: null },
+        { seriesTitle: "Batman", startYear: 2016, number: "44" },
+      ],
+      unparsed: ["Prévia"],
+    });
+  });
+
+  it("traz null nos dados ausentes e no preço, sem nenhum preço visto", async () => {
+    const saved = await repos.publications.create(
+      publication({ releaseDate: null }),
+    );
+
+    const detail = await catalog.getPublication(saved._id.toHexString());
+
+    expect(detail).toMatchObject({
+      releaseDate: null,
+      pages: null,
+      binding: null,
+      editorial: null,
+      publisherCollection: null,
+      price: null,
+      authors: [],
+      variants: [],
+      contents: [],
+      unparsed: [],
+    });
+  });
+
+  it("dá null para um id inválido, inexistente ou apagado", async () => {
+    const deleted = await repos.publications.create(publication());
+    await repos.publications.softDelete(deleted._id);
+
+    for (const id of [
+      "nao-e-um-id",
+      "",
+      // 12 caracteres: o driver aceitaria como id
+      "abcdefghijkl",
+      new ObjectId().toHexString(),
+      deleted._id.toHexString(),
+    ]) {
+      expect(await catalog.getPublication(id)).toBeNull();
+    }
   });
 });

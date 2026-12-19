@@ -9,6 +9,10 @@ type PublicationCoverProps = {
   title: string;
   /** O texto da capa padrão ("Capa indisponível"). */
   fallbackLabel: string;
+  /** Vazio quando o título já aparece ao lado, como no cartão. */
+  alt?: string;
+  /** Miniatura: a capa padrão fica só com a cor, sem texto. */
+  compact?: boolean;
   className?: string;
 };
 
@@ -21,6 +25,8 @@ export function PublicationCover({
   src,
   title,
   fallbackLabel,
+  alt = "",
+  compact = false,
   className,
 }: PublicationCoverProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -37,7 +43,7 @@ export function PublicationCover({
       {showImage ? (
         <Image
           src={src}
-          alt=""
+          alt={alt}
           fill
           unoptimized
           className="object-cover"
@@ -49,12 +55,16 @@ export function PublicationCover({
           aria-label={fallbackLabel}
           className="flex size-full flex-col justify-end gap-1 bg-brand-soft p-3.5 text-brand-soft-foreground"
         >
-          <span className="line-clamp-4 font-heading text-[17px] leading-tight font-bold">
-            {title}
-          </span>
-          <span className="text-[11px] font-medium tracking-wide uppercase">
-            {fallbackLabel}
-          </span>
+          {!compact && (
+            <>
+              <span className="line-clamp-4 font-heading text-[17px] leading-tight font-bold">
+                {title}
+              </span>
+              <span className="text-[11px] font-medium tracking-wide uppercase">
+                {fallbackLabel}
+              </span>
+            </>
+          )}
         </div>
       )}
     </div>

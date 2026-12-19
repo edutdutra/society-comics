@@ -189,7 +189,7 @@ PublicationDetail = {
   publisherCollection: { name, number } | null,
   price: { cents, currency, seenAt } | null,        // a entrada mais recente
   sourceUrl,
-  variants: [{ coverUrl }],
+  variants: [{ sku, coverUrl }],
   contents: [{ seriesTitle, startYear, number }],   // na ordem da Publication
   unparsed: string[],                               // trechos não interpretados, para o aviso de pendente
 }
@@ -215,7 +215,7 @@ Um dado ausente vem `null`, e o front escreve "não informado". O ISBN não sai 
 **`/publicacoes/[id]`: Publicação**
 - Mostra o `PublicationDetail`.
 - `null` chama `notFound()`.
-- **Edições originais:** cada uma é um link para `/?busca=<Series> <número>`.
+- **Edições originais:** cada uma é um link para `/?busca=<Series> (<ano>) <número>`, no formato que a busca por Issue lê; sem ano ou sem número, a parte some.
 - **Capas variantes:** uma miniatura de cada; tocar numa delas a mostra no lugar da capa principal.
 - **Pendente:** um aviso com os trechos não interpretados.
 

@@ -1,9 +1,11 @@
-import type { Filter, Sort } from "mongodb";
+import { type Filter, ObjectId, type Sort } from "mongodb";
+import { RegexUtils } from "@/lib/regex-utils";
 import type { PublicationRepository } from "@/server/repositories/publication-repository";
 import type { Publication } from "@/server/schemas/models/publication";
 import type {
   CatalogQuery,
   CatalogSort,
+  PublicationDetail,
   PublicationPage,
   PublicationSummary,
 } from "@/server/types/catalog";
@@ -48,6 +50,57 @@ export class CatalogService {
       page: query.page,
       pageSize: CatalogService.PAGE_SIZE,
       totalPages: Math.ceil(total / CatalogService.PAGE_SIZE),
+    };
+  }
+
+  /** A Publication para a página dela, ou `null` se o id é inválido, não existe ou foi apagada. */
+  async getPublication(id: string): Promise<PublicationDetail | null> {
+    if (!RegexUtils.OBJECT_ID_HEX.test(id)) return null;
+    const doc = await this.deps.publications.findById(new ObjectId(id));
+    if (!doc) return null;
+
+    const latestPrice = doc.prices.reduce<Publication["prices"][number] | null>(
+      (latest, entry) => {
+        if (latest && latest.seenAt >= entry.seenAt) return latest;
+        return entry;
+      },
+      null,
+    );
+    const price = latestPrice && {
+      cents: latestPrice.cents,
+      currency: latestPrice.currency,
+      seenAt: latestPrice.seenAt,
+    };
+    const publisherCollection = doc.publisherCollection && {
+      name: doc.publisherCollection.name,
+      number: doc.publisherCollection.number,
+    };
+    const contents = doc.contents.map((issue) => ({
+      seriesTitle: issue.series.title,
+      startYear: issue.series.startYear,
+      number: issue.number,
+    }));
+    const variants = doc.variants.map((variant) => ({
+      sku: variant.sku,
+      coverUrl: variant.coverUrl,
+    }));
+    return {
+      id: doc._id.toHexString(),
+      title: doc.title,
+      coverUrl: doc.coverUrl,
+      isPreSale: doc.isPreSale,
+      pending: doc.pending,
+      releaseDate: doc.releaseDate,
+      pages: doc.pages,
+      binding: doc.binding,
+      authors: doc.authors,
+      editorial: doc.editorial,
+      publisherCollection,
+      price,
+      sourceUrl: doc.source.url,
+      variants,
+      contents,
+      unparsed: doc.originalContent.unparsed,
     };
   }
 
