@@ -1,16 +1,15 @@
-import { cn } from "cn";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import type { ReactNode } from "react";
 import { PublicationCover } from "@/components/catalog/publication-cover";
-import type { PublicationSummary } from "@/server/services/catalog/catalog-service";
+import { Badge } from "@/components/ui/badge";
+import type { PublicationSummary } from "@/server/types/catalog";
+
+type PublicationCardProps = {
+  publication: PublicationSummary;
+};
 
 /** Um item da grade: a capa com os selos, o título e a Publisher Collection. */
-export function PublicationCard({
-  publication,
-}: {
-  publication: PublicationSummary;
-}) {
+export function PublicationCard({ publication }: PublicationCardProps) {
   const t = useTranslations("Catalog");
   const collection = publication.publisherCollection;
   let collectionLine: string | null = null;
@@ -36,19 +35,13 @@ export function PublicationCard({
         />
         <div className="absolute top-2 left-2 flex flex-col items-start gap-1">
           {publication.isPreSale && (
-            <Badge className="bg-presale text-presale-foreground">
-              {t("preSale")}
-            </Badge>
+            <Badge variant="presale">{t("preSale")}</Badge>
           )}
           {publication.pending && (
-            <Badge className="bg-pending text-pending-foreground">
-              {t("pending")}
-            </Badge>
+            <Badge variant="pending">{t("pending")}</Badge>
           )}
           {publication.coverCount > 1 && (
-            <Badge className="bg-primary text-primary-foreground">
-              {t("coverCount", { count: publication.coverCount })}
-            </Badge>
+            <Badge>{t("coverCount", { count: publication.coverCount })}</Badge>
           )}
         </div>
       </div>
@@ -63,24 +56,5 @@ export function PublicationCard({
         )}
       </div>
     </Link>
-  );
-}
-
-function Badge({
-  className,
-  children,
-}: {
-  className: string;
-  children: ReactNode;
-}) {
-  return (
-    <span
-      className={cn(
-        "rounded-sm px-2 py-[3px] text-[11px] leading-tight font-semibold",
-        className,
-      )}
-    >
-      {children}
-    </span>
   );
 }

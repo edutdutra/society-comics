@@ -17,12 +17,6 @@
     "coverCount": "{count} capas",
     "noCover": "Capa indisponível",
     "collectionNumber": "{collection} · nº {number}",
-    "pagination": {
-      "label": "Páginas",
-      "previous": "Página anterior",
-      "next": "Próxima página",
-      "page": "Página {page}"
-    },
     "empty": {
       "title": "O catálogo está vazio",
       "description": "As publicações entram pelo terminal, com a URL de um produto, de uma listagem ou de uma coleção da Panini:",
@@ -33,6 +27,12 @@
       "description": "A lista tem {totalPages, plural, one {# página} other {# páginas}}.",
       "action": "Ir para a primeira página"
     }
+  },
+  "Pagination": {
+    "label": "Páginas",
+    "previous": "Página anterior",
+    "next": "Próxima página",
+    "page": "Página {page}"
   },
   "ErrorPage": {
     "title": "Algo deu errado",

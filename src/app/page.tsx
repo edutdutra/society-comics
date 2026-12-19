@@ -1,6 +1,6 @@
 import { useTranslations } from "next-intl";
 import { Suspense } from "react";
-import { PublicationGridSkeleton } from "@/components/catalog/publication-grid";
+import { PublicationGridSkeleton } from "@/components/catalog/publication-grid-skeleton";
 import { PublicationResults } from "@/components/catalog/publication-results";
 import { PageMain } from "@/components/page-main";
 
