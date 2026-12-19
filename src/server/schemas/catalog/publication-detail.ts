@@ -3,7 +3,11 @@ import {
   PublicationIssueFromRefSchema,
   PublicationIssueSchema,
 } from "@/server/schemas/catalog/publication-issue";
-import { PublicationSchema } from "@/server/schemas/models/publication";
+import {
+  OriginalContentSchema,
+  PublicationSchema,
+  PublicationSourceSchema,
+} from "@/server/schemas/models/publication";
 
 /**
  * Tudo o que a página da Publication mostra. Um dado ausente vem `null`.
@@ -35,9 +39,31 @@ export const PublicationDetailSchema = z.object({
   unparsed: z.array(z.string()),
 });
 
-/** Da Publication gravada para o detalhe: o transform fica aqui, fora do service. */
-export const PublicationDetailFromDocumentSchema = PublicationSchema.transform(
-  (doc) => ({
+/**
+ * Da Publication gravada para o detalhe: o transform fica aqui, fora do
+ * service. Lê só os campos que usa, para um campo que a página não mostra
+ * não a derrubar.
+ */
+export const PublicationDetailFromDocumentSchema = PublicationSchema.pick({
+  _id: true,
+  title: true,
+  coverUrl: true,
+  isPreSale: true,
+  pending: true,
+  releaseDate: true,
+  pages: true,
+  binding: true,
+  authors: true,
+  editorial: true,
+  publisherCollection: true,
+  variants: true,
+  contents: true,
+})
+  .extend({
+    source: PublicationSourceSchema.pick({ url: true }),
+    originalContent: OriginalContentSchema.pick({ unparsed: true }),
+  })
+  .transform((doc) => ({
     id: doc._id.toHexString(),
     title: doc.title,
     coverUrl: doc.coverUrl,
@@ -58,7 +84,7 @@ export const PublicationDetailFromDocumentSchema = PublicationSchema.transform(
       PublicationIssueFromRefSchema.parse(ref),
     ),
     unparsed: doc.originalContent.unparsed,
-  }),
-).pipe(PublicationDetailSchema);
+  }))
+  .pipe(PublicationDetailSchema);
 
 export type PublicationDetail = z.output<typeof PublicationDetailSchema>;

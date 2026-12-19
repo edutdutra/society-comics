@@ -242,6 +242,27 @@ describe("searchPublications", () => {
   });
 });
 
+describe("documentos gravados antes de um campo existir", () => {
+  it("aparecem na lista e na página, desde que tenham o que elas mostram", async () => {
+    const saved = await repos.publications.create(
+      publication({ title: "Antiga" }),
+    );
+    // como um documento gravado antes desses campos entrarem no schema
+    await db
+      .collection("publications")
+      .updateOne(
+        { _id: saved._id },
+        { $unset: { missingFields: "", prices: "", "source.kind": "" } },
+      );
+
+    const page = await catalog.searchPublications({ sort: "recent", page: 1 });
+    const detail = await catalog.getPublication(saved._id.toHexString());
+
+    expect(titles(page)).toEqual(["Antiga"]);
+    expect(detail?.title).toBe("Antiga");
+  });
+});
+
 describe("getPublication", () => {
   it("devolve o detalhe, com as variantes e as Issues na ordem, sem preço nem ISBN", async () => {
     const batman = new ObjectId();

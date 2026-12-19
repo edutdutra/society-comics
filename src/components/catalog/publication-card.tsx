@@ -2,7 +2,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { PublicationBadges } from "@/components/catalog/publication-badges";
 import { PublicationCover } from "@/components/catalog/publication-cover";
-import type { PublicationSummary } from "@/server/types/catalog";
+import type { PublicationSummary } from "@/server/schemas/catalog/publication-summary";
 
 type PublicationCardProps = {
   publication: PublicationSummary;

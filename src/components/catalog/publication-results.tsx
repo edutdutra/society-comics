@@ -8,8 +8,11 @@ import { Pagination } from "@/components/pagination/pagination";
 import { buttonVariants } from "@/components/ui/button";
 import { RegexUtils } from "@/lib/regex-utils";
 import { type UrlParams, UrlUtils } from "@/lib/url-utils";
+import {
+  CatalogPageSchema,
+  type CatalogQuery,
+} from "@/server/schemas/catalog/catalog-query";
 import { getServices } from "@/server/services";
-import type { CatalogQuery } from "@/server/types/catalog";
 
 /** Os parâmetros do endereço, como o Next os entrega à página. */
 type SearchParams = UrlParams;
@@ -20,12 +23,6 @@ type PublicationResultsProps = {
 
 /** O parâmetro do endereço com o número da página. */
 const PAGE_PARAM = "pagina";
-
-/**
- * Acima disto, a página é tratada como inválida: o deslocamento no banco
- * (`(página - 1) × 24`) precisa continuar sendo um inteiro que ele aceita.
- */
-const MAX_PAGE = 100_000;
 
 /**
  * O total, a grade e a paginação das Publications pedidas no endereço. Lê
@@ -96,14 +93,15 @@ function toQuery(params: SearchParams): CatalogQuery {
   return { sort: "recent", page: readPage(params) };
 }
 
+/** Só dígitos (nada de `1e3` ou `0x10`) e dentro do que a busca aceita; senão, a primeira. */
 function readPage(params: SearchParams): number {
   const value = params[PAGE_PARAM];
   if (typeof value !== "string" || !RegexUtils.POSITIVE_INTEGER.test(value)) {
     return 1;
   }
-  const page = Number(value);
-  if (page > MAX_PAGE) return 1;
-  return page;
+  const page = CatalogPageSchema.safeParse(Number(value));
+  if (!page.success) return 1;
+  return page.data;
 }
 
 /** A mesma lista na página `page`, com os demais parâmetros; a primeira não leva `pagina`. */

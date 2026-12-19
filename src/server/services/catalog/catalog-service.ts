@@ -1,17 +1,19 @@
 import { type Filter, ObjectId, type Sort } from "mongodb";
 import { RegexUtils } from "@/lib/regex-utils";
 import type { PublicationRepository } from "@/server/repositories/publication-repository";
+import type {
+  CatalogQuery,
+  CatalogSort,
+} from "@/server/schemas/catalog/catalog-query";
 import {
   type PublicationDetail,
   PublicationDetailFromDocumentSchema,
 } from "@/server/schemas/catalog/publication-detail";
+import {
+  type PublicationPage,
+  PublicationPageFromResultSchema,
+} from "@/server/schemas/catalog/publication-page";
 import type { Publication } from "@/server/schemas/models/publication";
-import type {
-  CatalogQuery,
-  CatalogSort,
-  PublicationPage,
-  PublicationSummary,
-} from "@/server/types/catalog";
 
 export type CatalogDeps = {
   publications: PublicationRepository;
@@ -47,13 +49,12 @@ export class CatalogService {
       }),
       this.deps.publications.count(filter),
     ]);
-    return {
-      items: docs.map((doc) => CatalogService.toSummary(doc)),
+    return PublicationPageFromResultSchema.parse({
+      items: docs,
       total,
       page: query.page,
       pageSize: CatalogService.PAGE_SIZE,
-      totalPages: Math.ceil(total / CatalogService.PAGE_SIZE),
-    };
+    });
   }
 
   /** A Publication para a página dela, ou `null` se o id é inválido, não existe ou foi apagada. */
@@ -63,21 +64,5 @@ export class CatalogService {
     if (!doc) return null;
 
     return PublicationDetailFromDocumentSchema.parse(doc);
-  }
-
-  private static toSummary(doc: Publication): PublicationSummary {
-    const publisherCollection = doc.publisherCollection && {
-      name: doc.publisherCollection.name,
-      number: doc.publisherCollection.number,
-    };
-    return {
-      id: doc._id.toHexString(),
-      title: doc.title,
-      coverUrl: doc.coverUrl,
-      isPreSale: doc.isPreSale,
-      pending: doc.pending,
-      coverCount: 1 + doc.variants.length,
-      publisherCollection,
-    };
   }
 }
