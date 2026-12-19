@@ -1,6 +1,6 @@
 import { useTranslations } from "next-intl";
 import { PublicationCard } from "@/components/catalog/publication-card";
-import type { PublicationSummary } from "@/server/types/catalog";
+import type { PublicationSummary } from "@/server/schemas/catalog/publication-summary";
 
 /** 2 colunas no celular em pé, 3 deitado, 4 no tablet e 6 no computador. */
 export const PUBLICATION_GRID =
