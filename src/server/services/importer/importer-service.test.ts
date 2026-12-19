@@ -2,6 +2,7 @@ import type { Db } from "mongodb";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { startTestMongo } from "@/server/db/test-db";
 import { createRepositories, type Repositories } from "@/server/repositories";
+import { CatalogService } from "@/server/services/catalog/catalog-service";
 import { ImporterService } from "@/server/services/importer/importer-service";
 
 /** Fonte falsa: devolve os registros escritos à mão em cada teste. */
@@ -592,6 +593,32 @@ describe("ImporterService", () => {
       expect(next.existing).toEqual([
         { sku: "ABC001", title: "Batman: Ano Um" },
       ]);
+    });
+
+    it("a busca passa a achar a Publication pelos dados da capa principal que a assume", async () => {
+      const catalog = new CatalogService({ publications: repos.publications });
+      const search = async (text: string) =>
+        (
+          await catalog.searchPublications({ sort: "recent", page: 1, text })
+        ).items.map((item) => item.title);
+      await importRecords([
+        variant("ABC001", "V", {
+          title: "Coringa Vol. 1",
+          isbn: "9780000000099",
+        }),
+      ]);
+
+      await importRecords([
+        record({
+          sku: "ABC001",
+          title: "Arlequina Especial",
+          isbn: "9780000000001",
+        }),
+      ]);
+
+      expect(await search("arlequina")).toEqual(["Arlequina Especial"]);
+      expect(await search("9780000000001")).toEqual(["Arlequina Especial"]);
+      expect(await search("coringa")).toEqual([]);
     });
 
     it("não assume a Publication que veio de uma reimpressão: a principal é a mesma capa", async () => {

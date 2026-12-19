@@ -11,6 +11,7 @@ export type ErrorCode =
   | "route_not_found"
   | "internal_error"
   | "record_not_found"
+  | "record_conflict"
   // infraestrutura
   | "database_unavailable"
   // importação

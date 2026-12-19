@@ -9,6 +9,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { RegexUtils } from "@/lib/regex-utils";
 import { type UrlParams, UrlUtils } from "@/lib/url-utils";
 import {
+  CATALOG_TEXT_MAX_LENGTH,
   CatalogPageSchema,
   type CatalogQuery,
 } from "@/server/schemas/catalog/catalog-query";
@@ -24,6 +25,9 @@ type PublicationResultsProps = {
 /** O parâmetro do endereço com o número da página. */
 const PAGE_PARAM = "pagina";
 
+/** O parâmetro do endereço com o texto da busca, que o formulário do cabeçalho envia. */
+const SEARCH_PARAM = "busca";
+
 /**
  * O total, a grade e a paginação das Publications pedidas no endereço. Lê
  * o banco a cada visita: fica dentro de `<Suspense>` na página.
@@ -37,9 +41,26 @@ export async function PublicationResults({
   // só pode rodar durante a requisição.
   await io();
   const { catalog } = await getServices();
-  const result = await catalog.searchPublications(toQuery(params));
+  const query = toQuery(params);
+  const result = await catalog.searchPublications(query);
   const t = await getTranslations("Catalog");
   const hrefFor = (page: number) => pageHref(params, page);
+
+  if (result.total === 0 && query.text) {
+    return (
+      <EmptyState
+        icon={SearchXIcon}
+        title={t("noResults.title")}
+        action={
+          <Link href="/" className={buttonVariants({ className: "mt-2" })}>
+            {t("noResults.action")}
+          </Link>
+        }
+      >
+        <p>{t("noResults.description")}</p>
+      </EmptyState>
+    );
+  }
 
   if (result.total === 0) {
     return (
@@ -90,7 +111,12 @@ export async function PublicationResults({
 
 /** O endereço traduzido para a busca; um parâmetro inválido é ignorado. */
 function toQuery(params: SearchParams): CatalogQuery {
-  return { sort: "recent", page: readPage(params) };
+  const query: CatalogQuery = { sort: "recent", page: readPage(params) };
+  const text = params[SEARCH_PARAM];
+  if (typeof text === "string" && text.trim()) {
+    query.text = text.trim().slice(0, CATALOG_TEXT_MAX_LENGTH);
+  }
+  return query;
 }
 
 /** Só dígitos (nada de `1e3` ou `0x10`) e dentro do que a busca aceita; senão, a primeira. */

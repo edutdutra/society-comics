@@ -2,8 +2,7 @@ import { type Db, ObjectId } from "mongodb";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { startTestMongo } from "@/server/db/test-db";
 import { createRepositories, type Repositories } from "@/server/repositories";
-import type { NewDocument } from "@/server/repositories/base-repository";
-import type { Publication } from "@/server/schemas/models/publication";
+import type { NewPublication } from "@/server/repositories/publication-repository";
 import { createServices, type Services } from "@/server/services";
 
 let mongo: Awaited<ReturnType<typeof startTestMongo>>;
@@ -29,9 +28,7 @@ beforeEach(async () => {
 let nextCode = 1;
 
 /** Uma Publication mínima, inventada; cada uma com um código próprio. */
-function publication(
-  overrides: Partial<NewDocument<Publication>> = {},
-): NewDocument<Publication> {
+function publication(overrides: Partial<NewPublication> = {}): NewPublication {
   const code = `TST${String(nextCode++).padStart(3, "0")}`;
   return {
     source: {
@@ -61,7 +58,7 @@ function publication(
   };
 }
 
-async function seed(...docs: NewDocument<Publication>[]) {
+async function seed(...docs: NewPublication[]) {
   return repos.publications.createMany(docs);
 }
 
@@ -239,6 +236,136 @@ describe("searchPublications", () => {
 
     expect(titles(page)).toEqual(["Viva"]);
     expect(page.total).toBe(1);
+  });
+});
+
+describe("busca por texto", () => {
+  const search = (text: string) =>
+    catalog.searchPublications({ sort: "recent", page: 1, text });
+
+  it("ignora acentos e caixa: titas acha Titãs", async () => {
+    await seed(
+      publication({ title: "Jovens Titãs 01" }),
+      publication({ title: "Liga da Justiça 01" }),
+    );
+
+    expect(titles(await search("TITAS"))).toEqual(["Jovens Titãs 01"]);
+  });
+
+  it("aceita o começo de uma palavra: bat acha Batman", async () => {
+    await seed(
+      publication({ title: "Batman 01" }),
+      publication({ title: "Combate Final" }),
+    );
+
+    expect(titles(await search("bat"))).toEqual(["Batman 01"]);
+  });
+
+  it("acha por autor, por Publisher Collection, pela Series reunida e por ISBN", async () => {
+    await seed(
+      publication({ title: "Por autor", authors: ["Tom King"] }),
+      publication({
+        title: "Por coleção",
+        publisherCollection: {
+          code: "ASBAT",
+          name: "A Saga do Batman",
+          number: "1",
+        },
+      }),
+      publication({
+        title: "Pela Series",
+        contents: [
+          {
+            issueId: new ObjectId(),
+            number: "1",
+            series: {
+              _id: new ObjectId(),
+              title: "Nightwing",
+              startYear: 2016,
+            },
+          },
+        ],
+      }),
+      publication({ title: "Por ISBN", isbn: "9786525912345" }),
+    );
+
+    expect(titles(await search("king"))).toEqual(["Por autor"]);
+    expect(titles(await search("saga batman"))).toEqual(["Por coleção"]);
+    expect(titles(await search("nightwing"))).toEqual(["Pela Series"]);
+    expect(titles(await search("9786525912345"))).toEqual(["Por ISBN"]);
+  });
+
+  it("exige que toda palavra case", async () => {
+    await seed(
+      publication({ title: "Batman: Ano Um" }),
+      publication({ title: "Batman: O Cavaleiro das Trevas" }),
+    );
+
+    expect(titles(await search("batman ano"))).toEqual(["Batman: Ano Um"]);
+    expect(titles(await search("batman superman"))).toEqual([]);
+  });
+
+  it("põe primeiro o título que começa com o texto, depois o que tem todas as palavras, depois o resto", async () => {
+    await seed(
+      publication({
+        title: "Coleção de Batman",
+        releaseDate: "2026-12-01",
+        publisherCollection: { code: "X", name: "Batman Ano Um", number: null },
+      }),
+      publication({ title: "Ano Um de Batman", releaseDate: "2026-11-01" }),
+      publication({ title: "Batman Ano Um", releaseDate: "2020-01-01" }),
+      publication({
+        title: "Batman Ano Um Especial",
+        releaseDate: "2021-01-01",
+      }),
+    );
+
+    // dentro de cada grupo, a ordem escolhida: as mais recentes primeiro
+    expect(titles(await search("batman ano um"))).toEqual([
+      "Batman Ano Um Especial",
+      "Batman Ano Um",
+      "Ano Um de Batman",
+      "Coleção de Batman",
+    ]);
+  });
+
+  it("usa só as primeiras palavras de um texto muito longo", async () => {
+    const title = "Batman Ano Um Edição Definitiva de Luxo Volume Único";
+    await seed(publication({ title }));
+
+    // as 8 primeiras casam; as que passam do limite não precisam casar
+    const text = "batman ano um edicao definitiva de luxo volume sem par algum";
+    expect(titles(await search(text))).toEqual([title]);
+  });
+
+  it("sem palavras para buscar, lista tudo", async () => {
+    await seed(publication({ title: "A" }), publication({ title: "B" }));
+
+    expect((await search("  —  ")).total).toBe(2);
+  });
+
+  it("recalcula a busca quando a Publication é alterada", async () => {
+    const saved = await repos.publications.create(
+      publication({ title: "Título Antigo" }),
+    );
+
+    await repos.publications.update(saved._id, { title: "Título Novo" });
+
+    expect(titles(await search("novo"))).toEqual(["Título Novo"]);
+    expect(titles(await search("antigo"))).toEqual([]);
+  });
+
+  it("a busca reflete duas alterações simultâneas em campos diferentes", async () => {
+    const saved = await repos.publications.create(
+      publication({ title: "Título Antigo", authors: ["Autora Antiga"] }),
+    );
+
+    await Promise.all([
+      repos.publications.update(saved._id, { title: "Título Novo" }),
+      repos.publications.update(saved._id, { authors: ["Autora Nova"] }),
+    ]);
+
+    expect(titles(await search("novo nova"))).toEqual(["Título Novo"]);
   });
 });
 

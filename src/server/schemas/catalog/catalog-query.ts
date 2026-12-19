@@ -9,8 +9,13 @@ export const CatalogSortSchema = z.enum(["recent"]);
  */
 export const CatalogPageSchema = z.number().int().min(1).max(100_000);
 
+/** O texto da busca, em caracteres: mais que isso não é uma busca de verdade. */
+export const CATALOG_TEXT_MAX_LENGTH = 200;
+
 /** O que a página de Publicações pede ao `CatalogService`. */
 export const CatalogQuerySchema = z.object({
+  /** O que a pessoa digitou na busca. Toda palavra precisa casar. */
+  text: z.string().max(CATALOG_TEXT_MAX_LENGTH).optional(),
   sort: CatalogSortSchema,
   page: CatalogPageSchema,
 });

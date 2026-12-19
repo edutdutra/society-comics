@@ -6,9 +6,11 @@ import {
   validate,
 } from "@/server/errors";
 import { createLogger } from "@/server/log";
-import type { NewDocument } from "@/server/repositories/base-repository";
 import type { IssueRepository } from "@/server/repositories/issue-repository";
-import type { PublicationRepository } from "@/server/repositories/publication-repository";
+import type {
+  NewPublication,
+  PublicationRepository,
+} from "@/server/repositories/publication-repository";
 import type { SeriesRepository } from "@/server/repositories/series-repository";
 import {
   type ImportRecord,
@@ -370,9 +372,9 @@ export abstract class ImporterService {
    * `variants`).
    */
   private keepWhatIsMissing(
-    next: NewDocument<Publication>,
+    next: NewPublication,
     current: Publication,
-  ): NewDocument<Publication> {
+  ): NewPublication {
     const kept = { ...next };
     const stillMissing: string[] = [];
     for (const field of next.missingFields) {
@@ -442,7 +444,7 @@ export abstract class ImporterService {
   private toPublication(
     { record, variants, originalContent, pending }: PlannedPublication,
     contents: IssueRef[],
-  ): NewDocument<Publication> {
+  ): NewPublication {
     const now = this.now();
     return {
       source: {

@@ -1,6 +1,5 @@
 import { ObjectId } from "mongodb";
-import type { NewDocument } from "@/server/repositories/base-repository";
-import type { Publication } from "@/server/schemas/models/publication";
+import type { NewPublication } from "@/server/repositories/publication-repository";
 
 /**
  * As Publications dos testes e2e: inventadas e escritas à mão, sem dados
@@ -20,8 +19,8 @@ export const coverUrl = (name: string) => `${COVERS}/${name}.svg`;
 
 function publication(
   code: string,
-  overrides: Partial<NewDocument<Publication>>,
-): NewDocument<Publication> {
+  overrides: Partial<NewPublication>,
+): NewPublication {
   return {
     source: {
       name: "e2e",
@@ -77,7 +76,7 @@ const FILLERS = Array.from({ length: 25 }, (_, i) => {
   });
 });
 
-export const PUBLICATIONS: NewDocument<Publication>[] = [
+export const PUBLICATIONS: NewPublication[] = [
   publication("LIGES001", {
     title: "Liga Estelar 01",
     releaseDate: "2099-03-01",

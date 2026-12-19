@@ -1,23 +1,36 @@
 import {
   type Collection,
   type Db,
+  type Document,
   type Filter,
   type FindOptions,
   ObjectId,
   type OptionalUnlessRequiredId,
 } from "mongodb";
 import type { z } from "zod";
-import { NotFoundError, validate } from "@/server/errors";
+import { ConflictError, NotFoundError, validate } from "@/server/errors";
 import type { BaseDocument } from "@/server/schemas/models/base-document";
 
 /** Campos que o repositório preenche sozinho. */
 type ManagedField = keyof BaseDocument;
 
-/** O que quem chama entrega para criar um documento. */
-export type NewDocument<T extends BaseDocument> = Omit<T, ManagedField>;
+/** Quantas vezes o `update` relê e tenta de novo antes de desistir. */
+const MAX_UPDATE_ATTEMPTS = 5;
+
+/**
+ * O que quem chama entrega para criar um documento: tudo, menos os campos
+ * que o repositório preenche (os de controle e os derivados `D`).
+ */
+export type NewDocument<
+  T extends BaseDocument,
+  D extends keyof T = never,
+> = Omit<T, ManagedField | D>;
 
 /** O que quem chama pode alterar num documento. */
-export type DocumentChanges<T extends BaseDocument> = Partial<NewDocument<T>>;
+export type DocumentChanges<
+  T extends BaseDocument,
+  D extends keyof T = never,
+> = Partial<NewDocument<T, D>>;
 
 export type ReadOptions = {
   /** Inclui os documentos apagados. Por padrão as leituras os ignoram. */
@@ -34,8 +47,14 @@ export type ReadOptions = {
  * soft delete: `softDelete` preenche `deletedAt`, e as leituras e
  * alterações daqui ignoram os documentos apagados. Uma leitura que precise
  * deles passa `{ withDeleted: true }`.
+ *
+ * Campos derivados (`D`) são calculados por `derive` a partir do próprio
+ * documento, a cada criação e alteração; quem chama nunca os informa.
  */
-export abstract class BaseRepository<T extends BaseDocument> {
+export abstract class BaseRepository<
+  T extends BaseDocument,
+  D extends keyof T = never,
+> {
   protected readonly collection: Collection<T>;
 
   constructor(
@@ -49,13 +68,18 @@ export abstract class BaseRepository<T extends BaseDocument> {
   /** Cria os índices da coleção. Idempotente. */
   abstract ensureIndexes(): Promise<void>;
 
-  async create(doc: NewDocument<T>): Promise<T> {
+  /** Os campos derivados do documento. Sem campos derivados, nada. */
+  protected derive(_doc: NewDocument<T, D>): Pick<T, D> {
+    return {} as Pick<T, D>;
+  }
+
+  async create(doc: NewDocument<T, D>): Promise<T> {
     const valid = this.toNewDocument(doc, new Date());
     await this.collection.insertOne(valid as OptionalUnlessRequiredId<T>);
     return valid;
   }
 
-  async createMany(docs: NewDocument<T>[]): Promise<T[]> {
+  async createMany(docs: NewDocument<T, D>[]): Promise<T[]> {
     if (docs.length === 0) return [];
     const now = new Date();
     const valid = docs.map((doc) => this.toNewDocument(doc, now));
@@ -95,38 +119,91 @@ export abstract class BaseRepository<T extends BaseDocument> {
   }
 
   /**
-   * Aplica `changes` ao documento. Valida o documento resultante, mas grava
-   * só os campos alterados (e `updatedAt`), para não desfazer o que outra
-   * escrita mudou nos demais. Lança `NotFoundError` se o id não existe ou
-   * foi apagado.
+   * Roda o pipeline de agregação sobre os documentos não apagados (salvo
+   * com `withDeleted`). O resultado tem a forma que o pipeline der.
    */
-  async update(id: ObjectId, changes: DocumentChanges<T>): Promise<T> {
+  async aggregate(
+    pipeline: Document[],
+    { withDeleted = false }: ReadOptions = {},
+  ): Promise<Document[]> {
+    const stages = withDeleted
+      ? pipeline
+      : [{ $match: { deletedAt: null } }, ...pipeline];
+    return this.collection.aggregate(stages).toArray();
+  }
+
+  /**
+   * Aplica `changes` ao documento. Valida o documento resultante, mas grava
+   * só os campos alterados (e `updatedAt` e os derivados, recalculados),
+   * para não desfazer o que outra escrita mudou nos demais. Lança
+   * `NotFoundError` se o id não existe ou foi apagado.
+   *
+   * Os derivados dependem do documento inteiro: se outra escrita o mudou
+   * entre a leitura e a gravação, eles sairiam do passo. Por isso, quando há
+   * derivados, só grava se `updatedAt` ainda é o lido; senão relê e tenta de
+   * novo, até `MAX_UPDATE_ATTEMPTS` vezes, e então lança `ConflictError`.
+   */
+  async update(id: ObjectId, changes: DocumentChanges<T, D>): Promise<T> {
+    for (let attempt = 1; attempt <= MAX_UPDATE_ATTEMPTS; attempt++) {
+      const result = await this.tryUpdate(id, changes);
+      if (result) return result;
+    }
+    throw new ConflictError(
+      "record_conflict",
+      `${this.collection.collectionName} ${id} kept changing during the update`,
+      { context: { id: id.toHexString(), attempts: MAX_UPDATE_ATTEMPTS } },
+    );
+  }
+
+  /** Uma tentativa de `update`: `null` se outra escrita chegou antes. */
+  private async tryUpdate(
+    id: ObjectId,
+    changes: DocumentChanges<T, D>,
+  ): Promise<T | null> {
     const current = await this.findById(id);
     if (!current) throw this.notFound(id);
 
+    const merged = { ...current, ...changes };
+    const derived = this.derive(merged);
     const next = validate(this.schema, {
-      ...current,
-      ...changes,
+      ...merged,
+      ...derived,
       _id: id,
-      updatedAt: new Date(),
+      updatedAt: BaseRepository.nextUpdatedAt(current.updatedAt),
     });
+    const changedKeys = [
+      ...Object.keys(changes),
+      ...Object.keys(derived),
+      "updatedAt",
+    ];
     const changed = Object.fromEntries(
-      [...Object.keys(changes), "updatedAt"].map((key) => [
-        key,
-        next[key as keyof T],
-      ]),
+      changedKeys.map((key) => [key, next[key as keyof T]]),
     );
+    const filter: Record<string, unknown> = { _id: id };
+    const guarded = Object.keys(derived).length > 0;
+    if (guarded) filter.updatedAt = current.updatedAt;
+
     const result = await this.collection.findOneAndUpdate(
-      this.notDeleted({ _id: id } as Filter<T>),
+      this.notDeleted(filter as Filter<T>),
       { $set: changed as Partial<T> },
       { returnDocument: "after" },
     );
-    if (!result) throw this.notFound(id);
-    return result as T;
+    if (result) return result as T;
+    if (guarded) return null;
+    throw this.notFound(id);
+  }
+
+  /**
+   * O `updatedAt` da próxima gravação, sempre depois do atual: duas escritas
+   * no mesmo milissegundo não podem deixar o mesmo valor, ou a checagem do
+   * `update` não veria a segunda.
+   */
+  private static nextUpdatedAt(current: Date): Date {
+    return new Date(Math.max(Date.now(), current.getTime() + 1));
   }
 
   /** Devolve o documento que casa com `filter`; se não houver, cria `doc`. */
-  async upsert(filter: Filter<T>, doc: NewDocument<T>): Promise<T> {
+  async upsert(filter: Filter<T>, doc: NewDocument<T, D>): Promise<T> {
     const valid = this.toNewDocument(doc, new Date());
     const result = await this.collection.findOneAndUpdate(
       this.notDeleted(filter),
@@ -161,9 +238,10 @@ export abstract class BaseRepository<T extends BaseDocument> {
     );
   }
 
-  private toNewDocument(doc: NewDocument<T>, now: Date): T {
+  private toNewDocument(doc: NewDocument<T, D>, now: Date): T {
     return validate(this.schema, {
       ...doc,
+      ...this.derive(doc),
       _id: new ObjectId(),
       createdAt: now,
       updatedAt: now,
