@@ -18,6 +18,25 @@
     "noCover": "Capa indisponível",
     "number": "nº {number}",
     "contains": "Contém {issue}",
+    "filters": {
+      "legend": "Filtros",
+      "active": "{label}: {value}",
+      "publisherCollection": {
+        "label": "Coleção da editora",
+        "all": "Todas as coleções"
+      },
+      "year": { "label": "Ano", "all": "Todos os anos" },
+      "binding": { "label": "Encadernação", "all": "Todas as encadernações" },
+      "editorial": { "label": "Linha", "all": "Todas as linhas" },
+      "preSale": "Pré-venda",
+      "pending": "Pendentes"
+    },
+    "sort": {
+      "label": "Ordenar por",
+      "recent": "Mais recentes",
+      "title": "Título",
+      "number": "Número na coleção"
+    },
     "empty": {
       "title": "O catálogo está vazio",
       "description": "Ainda não há nenhuma publicação cadastrada."

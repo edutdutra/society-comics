@@ -64,7 +64,8 @@ export class PublicationRepository extends BaseRepository<
   }
 
   /**
-   * `title`: as palavras do título. `terms`: as palavras, sem repetição, do
+   * `title` e `collection`: as palavras do título e do nome da Publisher
+   * Collection, para ordenar. `terms`: as palavras, sem repetição, do
    * título, da Publisher Collection, dos autores e das Series reunidas,
    * mais o ISBN.
    */
@@ -77,8 +78,15 @@ export class PublicationRepository extends BaseRepository<
     ];
     const words = texts.flatMap((text) => TextUtils.toSearchWords(text));
     if (doc.isbn) words.push(...TextUtils.toSearchWords(doc.isbn));
+    let collection: string | null = null;
+    if (doc.publisherCollection) {
+      collection = TextUtils.toSearchWords(doc.publisherCollection.name).join(
+        " ",
+      );
+    }
     return {
       title: TextUtils.toSearchWords(doc.title).join(" "),
+      collection,
       terms: [...new Set(words)],
     };
   }

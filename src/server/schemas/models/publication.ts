@@ -61,6 +61,8 @@ export const OriginalContentSchema = z.object({
 export const PublicationSearchSchema = z.object({
   /** As palavras do título, comparáveis e separadas por espaço. */
   title: z.string(),
+  /** As palavras do nome da Publisher Collection, como em `title`; `null` sem coleção. */
+  collection: z.string().nullable(),
   /**
    * As palavras comparáveis, sem repetição, do título, da Publisher
    * Collection, dos autores e das Series reunidas, mais o ISBN.

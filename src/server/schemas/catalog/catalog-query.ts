@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-/** Ordens da lista de Publications. As de título e número entram na #29. */
-export const CatalogSortSchema = z.enum(["recent"]);
+/** Ordens da lista de Publications (ver `CatalogService`). */
+export const CatalogSortSchema = z.enum(["recent", "title", "number"]);
 
 /**
  * Número de página: a partir de 1. Acima do máximo, o deslocamento no banco
@@ -12,10 +12,23 @@ export const CatalogPageSchema = z.number().int().min(1).max(100_000);
 /** O texto da busca, em caracteres: mais que isso não é uma busca de verdade. */
 export const CATALOG_TEXT_MAX_LENGTH = 200;
 
+/** O valor de um filtro de texto: os que existem no Catalog são curtos. */
+const FilterValueSchema = z.string().min(1).max(200);
+
 /** O que a página de Publicações pede ao `CatalogService`. */
 export const CatalogQuerySchema = z.object({
   /** O que a pessoa digitou na busca. Toda palavra precisa casar. */
   text: z.string().max(CATALOG_TEXT_MAX_LENGTH).optional(),
+  /** O código da Publisher Collection. */
+  publisherCollection: FilterValueSchema.optional(),
+  /** O ano de lançamento. */
+  year: z.number().int().min(1000).max(9999).optional(),
+  binding: FilterValueSchema.optional(),
+  editorial: FilterValueSchema.optional(),
+  /** Só as pré-vendas. */
+  preSale: z.literal(true).optional(),
+  /** Só as pendentes. */
+  pending: z.literal(true).optional(),
   sort: CatalogSortSchema,
   page: CatalogPageSchema,
 });

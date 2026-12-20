@@ -44,6 +44,7 @@ Ordenação e filtros não ganham índice: com alguns milhares de documentos, a 
 ### Campos de busca
 
 - `search.title`: as palavras do título, normalizadas por `TextUtils.toSearchWords` (comparáveis e sem pontuação) e separadas por espaço: `Batman: Ano Um` dá `batman ano um`.
+- `search.collection`: o nome da Publisher Collection, normalizado como o título, para a ordem `number`; `null` sem coleção.
 - `search.terms`: as palavras normalizadas, sem repetição, do título, do nome da Publisher Collection, dos autores e dos títulos das Series em `contents`, mais o ISBN.
 - **Quem calcula:** o `PublicationRepository`, a cada `create` e `update` (pelo gancho `derive` do `BaseRepository`) e quando a capa principal assume a Publication (`replaceSource`), a partir dos campos do próprio documento. Quem chama nunca os informa, e uma Correction que mude o título os recalcula sozinha. Como dependem do documento inteiro, o `update` com campos derivados só grava se o documento não mudou desde a leitura (`updatedAt`); se mudou, relê e recalcula.
 - **Series Alias** não entram em `terms`. A busca por Issue as consulta na coleção `series` (ver CatalogService).
@@ -172,7 +173,7 @@ PublicationSummary = {
 - **Ordens:**
   - `recent`: as pré-vendas no topo, mesmo sem data ou com a data da fonte já passada; depois, `releaseDate` decrescente, com a data vazia por último.
   - `title`: `search.title` crescente.
-  - `number`: nome da Publisher Collection e, dentro dela, o número como inteiro.
+  - `number`: `search.collection` (o código separa duas coleções com o mesmo nome) e, dentro dela, o número convertido em inteiro (`10` depois de `9`); sem número, e depois sem coleção, por último. Sem collation: ela valeria para a consulta toda, e o índice de `search.terms` deixaria de servir à regex.
 - **Filtros:**
   - `year`: intervalo de `releaseDate` dentro do ano.
   - `publisherCollection`: `publisherCollection.code`.
@@ -204,9 +205,10 @@ Um dado ausente vem `null`, e o front escreve "não informado". O ISBN e o preç
 
 **`/`: Publicações**
 - **Parâmetros da URL:** `busca`, `colecao` (código da Publisher Collection), `ano`, `encadernacao`, `linha`, `pre-venda=1`, `pendentes=1`, `ordem` (`recentes` \| `titulo` \| `numero`) e `pagina`.
-- **Leitura dos parâmetros:** o front os traduz para a `CatalogQuery`. Um parâmetro inválido é ignorado, nunca vira erro.
+- **Leitura dos parâmetros:** o front os traduz para a `CatalogQuery`. Um parâmetro inválido é ignorado, nunca vira erro; um filtro só vale com um valor que existe no Catalog (`filterOptions`). A busca roda junto com `filterOptions`, com os parâmetros validados só pelo formato; ela roda de novo só quando algum filtro pede um valor que não existe.
 - **Estrutura:** cabeçalho com a busca, filtros, total, grade de capas e paginação. Os resultados ficam em `<Suspense>`, com um esqueleto enquanto carregam.
-- **Busca e filtros:** são um formulário GET, que funciona sem JavaScript. Um componente cliente pequeno envia o formulário quando um filtro muda.
+- **Busca e filtros:** são um formulário GET, que funciona sem JavaScript. O formulário é o do cabeçalho; os filtros e a ordem ficam na página e entram nele pelo atributo `form`, então buscar mantém os filtros e filtrar mantém a busca (e volta à primeira página). Um componente cliente pequeno envia o formulário quando um filtro muda, e outro tira do endereço os campos vazios.
+  - Cada chip de seleção é um `<select>` nativo invisível sobre o rótulo, e cada chip de alternância uma caixa de seleção invisível: abrem os controles do sistema e cobrem o chip inteiro como alvo de toque.
 - **Vazios:**
   - Catalog sem nenhuma Publication: avisa que ainda não há publicações, sem falar do importador.
   - Busca sem resultado: aviso com um link que limpa busca e filtros.

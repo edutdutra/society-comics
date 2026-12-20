@@ -11,6 +11,10 @@ import {
   type CatalogSort,
 } from "@/server/schemas/catalog/catalog-query";
 import {
+  type FilterOptions,
+  FilterOptionsFromResultSchema,
+} from "@/server/schemas/catalog/filter-options";
+import {
   type PublicationDetail,
   PublicationDetailFromDocumentSchema,
 } from "@/server/schemas/catalog/publication-detail";
@@ -24,6 +28,23 @@ import {
   type IssueCandidate,
   OriginalContentParser,
 } from "@/server/services/importer/original-content-parser";
+
+/** Como uma ordem se monta na consulta. */
+type SortPlan = {
+  /** Campos calculados antes de ordenar. */
+  fields?: Document;
+  sort: Record<string, 1 | -1>;
+};
+
+/** O número na Publisher Collection como inteiro; `null` se não há ou não é um. */
+const COLLECTION_NUMBER = {
+  $convert: {
+    input: "$publisherCollection.number",
+    to: "int",
+    onError: null,
+    onNull: null,
+  },
+};
 
 export type CatalogDeps = {
   series: SeriesRepository;
@@ -39,14 +60,48 @@ export class CatalogService {
   /** Publications por página: divide bem em 2, 3, 4 e 6 colunas. */
   static readonly PAGE_SIZE = 24;
 
+  /** Os campos calculados da ordem `number`. */
+  private static readonly NUMBER_FIELDS = {
+    noCollection: "noCollection",
+    noNumber: "noNumber",
+    number: "collectionNumber",
+  };
+
   /**
-   * `recent`: as pré-vendas no topo, mesmo sem data ou com a data da fonte
-   * já passada; depois, `releaseDate` decrescente, com a data vazia por
-   * último. O `_id` desempata, para a mesma Publication não aparecer em
+   * As ordens. O `_id` desempata, para a mesma Publication não aparecer em
    * duas páginas.
+   * - `recent`: as pré-vendas no topo, mesmo sem data ou com a data da
+   *   fonte já passada; depois, `releaseDate` decrescente, com a data vazia
+   *   por último.
+   * - `title`: `search.title`, já sem acentos nem caixa.
+   * - `number`: o nome da Publisher Collection (`search.collection`, sem
+   *   acentos nem caixa; o código separa duas com o mesmo nome) e, dentro
+   *   dela, o número pelo valor (`10` depois de `9`). Sem número, e depois
+   *   sem coleção, por último.
    */
-  private static readonly SORTS: Record<CatalogSort, Record<string, 1 | -1>> = {
-    recent: { isPreSale: -1, releaseDate: -1, _id: -1 },
+  private static readonly SORTS: Record<CatalogSort, SortPlan> = {
+    recent: { sort: { isPreSale: -1, releaseDate: -1, _id: -1 } },
+    title: { sort: { "search.title": 1, _id: 1 } },
+    number: {
+      fields: {
+        [CatalogService.NUMBER_FIELDS.noCollection]: {
+          $eq: [{ $ifNull: ["$publisherCollection", null] }, null],
+        },
+        [CatalogService.NUMBER_FIELDS.noNumber]: {
+          $eq: [COLLECTION_NUMBER, null],
+        },
+        [CatalogService.NUMBER_FIELDS.number]: COLLECTION_NUMBER,
+      },
+      sort: {
+        [CatalogService.NUMBER_FIELDS.noCollection]: 1,
+        "search.collection": 1,
+        "publisherCollection.code": 1,
+        [CatalogService.NUMBER_FIELDS.noNumber]: 1,
+        [CatalogService.NUMBER_FIELDS.number]: 1,
+        "publisherCollection.number": 1,
+        _id: 1,
+      },
+    },
   };
 
   /** Palavras da busca que contam; as seguintes são ignoradas. */
@@ -75,16 +130,22 @@ export class CatalogService {
       CatalogService.MAX_WORDS,
     );
     const issueIds = await this.matchingIssueIds(query.text ?? "");
-    const filter = CatalogService.searchFilter(words, issueIds);
-    const sort = CatalogService.SORTS[query.sort];
+    const filter = CatalogService.allOf([
+      CatalogService.searchFilter(words, issueIds),
+      ...CatalogService.chosenFilters(query),
+    ]);
+    const plan = CatalogService.SORTS[query.sort];
     const ranking = CatalogService.rankByRelevance(words, issueIds);
-    let order: Record<string, 1 | -1> = sort;
-    if (ranking.length > 0) order = { [CatalogService.RANK]: 1, ...sort };
+    let order = plan.sort;
+    if (ranking.length > 0) order = { [CatalogService.RANK]: 1, ...plan.sort };
+    const sortFields: Document[] = [];
+    if (plan.fields) sortFields.push({ $addFields: plan.fields });
 
     const [docs, total] = await Promise.all([
       this.deps.publications.aggregate([
         { $match: filter },
         ...ranking,
+        ...sortFields,
         { $sort: order },
         { $skip: (query.page - 1) * CatalogService.PAGE_SIZE },
         { $limit: CatalogService.PAGE_SIZE },
@@ -98,6 +159,41 @@ export class CatalogService {
       page: query.page,
       pageSize: CatalogService.PAGE_SIZE,
     });
+  }
+
+  /**
+   * Os valores que os filtros oferecem: só os que existem nas Publications
+   * não apagadas. Um `$facet` lê a coleção uma vez para os quatro.
+   */
+  async filterOptions(): Promise<FilterOptions> {
+    const distinct = (field: string) => [
+      { $match: { [field]: { $type: "string" } } },
+      { $group: { _id: `$${field}` } },
+    ];
+    const [result] = await this.deps.publications.aggregate([
+      {
+        $facet: {
+          publisherCollections: [
+            { $match: { "publisherCollection.code": { $type: "string" } } },
+            // com nomes diferentes para o mesmo código, vale o mais recente
+            { $sort: { updatedAt: -1, _id: -1 } },
+            {
+              $group: {
+                _id: "$publisherCollection.code",
+                name: { $first: "$publisherCollection.name" },
+              },
+            },
+          ],
+          years: [
+            { $match: { releaseDate: { $type: "string" } } },
+            { $group: { _id: { $substrBytes: ["$releaseDate", 0, 4] } } },
+          ],
+          bindings: distinct("binding"),
+          editorials: distinct("editorial"),
+        },
+      },
+    ]);
+    return FilterOptionsFromResultSchema.parse(result);
   }
 
   /** A Publication para a página dela, ou `null` se o id é inválido, não existe ou foi apagada. */
@@ -135,6 +231,36 @@ export class CatalogService {
     const key = OriginalContentParser.seriesKey(title, startYear);
     if (startYear === null) return this.deps.series.findByKeyPrefix(key);
     return this.deps.series.findByKeysOrAliases([key]);
+  }
+
+  /** Os filtros escolhidos na página, cada um uma condição. */
+  private static chosenFilters(query: CatalogQuery): Filter<Publication>[] {
+    const filters: Filter<Publication>[] = [];
+    if (query.publisherCollection) {
+      filters.push({ "publisherCollection.code": query.publisherCollection });
+    }
+    if (query.year) {
+      // `releaseDate` é `AAAA-MM-DD`: a ordem do texto é a das datas
+      filters.push({
+        releaseDate: {
+          $gte: `${query.year}-01-01`,
+          $lte: `${query.year}-12-31`,
+        },
+      });
+    }
+    if (query.binding) filters.push({ binding: query.binding });
+    if (query.editorial) filters.push({ editorial: query.editorial });
+    if (query.preSale) filters.push({ isPreSale: true });
+    if (query.pending) filters.push({ pending: true });
+    return filters;
+  }
+
+  /** Todas as condições; as vazias (`{}`, sem texto) não entram. */
+  private static allOf(filters: Filter<Publication>[]): Filter<Publication> {
+    const conditions = filters.filter((f) => Object.keys(f).length > 0);
+    if (conditions.length === 0) return {};
+    if (conditions.length === 1) return conditions[0] ?? {};
+    return { $and: conditions };
   }
 
   /** Casam as palavras ou reúnem alguma das Issues achadas. */
