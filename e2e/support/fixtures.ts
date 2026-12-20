@@ -118,6 +118,7 @@ export const PUBLICATIONS: NewPublication[] = [
     releaseDate: "2099-03-01",
     isPreSale: true,
     publisherCollection: { code: "LIGES", name: "Liga Estelar", number: "1" },
+    editorial: "Estelar",
     // a mesma Issue da Capitã Nebulosa 03, para a busca por ela achar as duas
     contents: [issue(NEBULOSA, "5")],
   }),

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { startTestMongo } from "@/server/db/test-db";
 import { createRepositories, type Repositories } from "@/server/repositories";
 import type { NewPublication } from "@/server/repositories/publication-repository";
+import type { CatalogQuery } from "@/server/schemas/catalog/catalog-query";
 import type { IssueRef } from "@/server/schemas/models/issue";
 import { createServices, type Services } from "@/server/services";
 import { OriginalContentParser } from "@/server/services/importer/original-content-parser";
@@ -267,6 +268,131 @@ describe("searchPublications", () => {
 
     expect(titles(page)).toEqual(["Viva"]);
     expect(page.total).toBe(1);
+  });
+});
+
+describe("ordens title e number", () => {
+  const sorted = (sort: CatalogQuery["sort"]) =>
+    catalog.searchPublications({ sort, page: 1 });
+
+  it("title ordena alfabeticamente, ignorando acentos e caixa", async () => {
+    await seed(
+      publication({ title: "Zatanna" }),
+      publication({ title: "Ártemis" }),
+      publication({ title: "batman" }),
+      publication({ title: "Asa Noturna" }),
+    );
+
+    expect(titles(await sorted("title"))).toEqual([
+      "Ártemis",
+      "Asa Noturna",
+      "batman",
+      "Zatanna",
+    ]);
+  });
+
+  it("number ordena por coleção e, dentro dela, pelo número (10 depois de 9); sem coleção, entra pelo título", async () => {
+    const saga = (code: string, number: string | null) => ({
+      code,
+      name: "A Saga do Batman",
+      number,
+    });
+    await seed(
+      publication({ title: "Avulsa" }),
+      publication({
+        title: "Saga 10",
+        publisherCollection: saga("SAGA", "10"),
+      }),
+      publication({
+        title: "Ábaco 2",
+        publisherCollection: { code: "ABACO", name: "Ábaco", number: "2" },
+      }),
+      publication({ title: "Saga 9", publisherCollection: saga("SAGA", "9") }),
+      publication({
+        title: "Saga sem nº",
+        publisherCollection: saga("SAGA", null),
+      }),
+      publication({ title: "Saga 1", publisherCollection: saga("SAGA", "1") }),
+      // outra coleção com o mesmo nome: fica num bloco próprio
+      publication({
+        title: "Saga B 1",
+        publisherCollection: saga("SAGAB", "1"),
+      }),
+    );
+
+    // palavra por palavra, como no título: "a saga" vem antes de "abaco"
+    expect(titles(await sorted("number"))).toEqual([
+      "Saga sem nº",
+      "Saga 1",
+      "Saga 9",
+      "Saga 10",
+      "Saga B 1",
+      "Ábaco 2",
+      "Avulsa",
+    ]);
+  });
+});
+
+describe("filtros", () => {
+  const filtered = (filters: Partial<CatalogQuery>) =>
+    catalog.searchPublications({ sort: "recent", page: 1, ...filters });
+
+  const collection = (code: string, name: string, number: string | null) => ({
+    code,
+    name,
+    number,
+  });
+
+  beforeEach(async () => {
+    await seed(
+      publication({
+        title: "Saga 1",
+        publisherCollection: collection("SAGA", "A Saga", "1"),
+        releaseDate: "2025-12-31",
+        binding: "Capa dura",
+        editorial: "DC",
+      }),
+      publication({
+        title: "Saga 2",
+        publisherCollection: collection("SAGA", "A Saga", "2"),
+        releaseDate: "2026-01-01",
+        binding: "Brochura",
+        editorial: "DC",
+        isPreSale: true,
+      }),
+      publication({
+        title: "Avulsa",
+        releaseDate: "2026-06-15",
+        binding: "Capa dura",
+        editorial: "Vertigo",
+        pending: true,
+      }),
+      publication({ title: "Sem dados", releaseDate: null }),
+    );
+  });
+
+  it.each<[string, Partial<CatalogQuery>, string[]]>([
+    [
+      "Publisher Collection",
+      { publisherCollection: "SAGA" },
+      ["Saga 2", "Saga 1"],
+    ],
+    ["ano", { year: 2026 }, ["Saga 2", "Avulsa"]],
+    ["encadernação", { binding: "Capa dura" }, ["Avulsa", "Saga 1"]],
+    ["linha editorial", { editorial: "DC" }, ["Saga 2", "Saga 1"]],
+    ["pré-venda", { preSale: true }, ["Saga 2"]],
+    ["pendentes", { pending: true }, ["Avulsa"]],
+  ])("filtra por %s", async (_name, filters, expected) => {
+    expect(titles(await filtered(filters))).toEqual(expected);
+  });
+
+  it("combina os filtros entre si e com o texto, e o total conta só os que passam", async () => {
+    const byFilters = await filtered({ binding: "Capa dura", year: 2026 });
+    const withText = await filtered({ editorial: "DC", text: "saga 1" });
+
+    expect(titles(byFilters)).toEqual(["Avulsa"]);
+    expect(byFilters.total).toBe(1);
+    expect(titles(withText)).toEqual(["Saga 1"]);
   });
 });
 
@@ -538,6 +664,77 @@ describe("documentos gravados antes de um campo existir", () => {
     });
 
     expect(titles(page)).toEqual(["A Saga do Batman 3", "Batman 45 Anos"]);
+  });
+});
+
+describe("filterOptions", () => {
+  it("devolve só os valores presentes nas Publications não apagadas, em ordem alfabética e os anos do mais novo para o mais velho", async () => {
+    await seed(
+      publication({
+        publisherCollection: { code: "SAGA", name: "A Saga", number: "1" },
+        releaseDate: "2024-03-01",
+        binding: "Capa dura",
+        editorial: "Vertigo",
+      }),
+      publication({
+        publisherCollection: { code: "SAGA", name: "A Saga", number: "2" },
+        releaseDate: "2026-01-10",
+        binding: "Brochura",
+        editorial: "DC",
+      }),
+      publication({
+        publisherCollection: { code: "ABS", name: "Absolute", number: null },
+        releaseDate: "2024-11-30",
+        binding: "Capa dura",
+      }),
+      publication({ releaseDate: null }),
+    );
+    const deleted = await repos.publications.create(
+      publication({
+        publisherCollection: { code: "OLD", name: "Antiga", number: "1" },
+        releaseDate: "1999-01-01",
+        binding: "Cartonado",
+        editorial: "Marvel",
+      }),
+    );
+    await repos.publications.softDelete(deleted._id);
+
+    expect(await catalog.filterOptions()).toEqual({
+      publisherCollections: [
+        { code: "SAGA", name: "A Saga" },
+        { code: "ABS", name: "Absolute" },
+      ],
+      years: [2026, 2024],
+      bindings: ["Brochura", "Capa dura"],
+      editorials: ["DC", "Vertigo"],
+    });
+  });
+
+  it("com nomes diferentes para o mesmo código, a coleção aparece uma vez, sempre com o mesmo nome", async () => {
+    await seed(
+      publication({
+        publisherCollection: { code: "SAGA", name: "Saga Antiga", number: "1" },
+      }),
+      publication({
+        publisherCollection: { code: "SAGA", name: "A Saga Nova", number: "2" },
+      }),
+    );
+
+    const { publisherCollections } = await catalog.filterOptions();
+
+    // o primeiro nome em ordem alfabética
+    expect(publisherCollections).toEqual([
+      { code: "SAGA", name: "A Saga Nova" },
+    ]);
+  });
+
+  it("sem Publications, tudo vazio", async () => {
+    expect(await catalog.filterOptions()).toEqual({
+      publisherCollections: [],
+      years: [],
+      bindings: [],
+      editorials: [],
+    });
   });
 });
 

@@ -1,5 +1,6 @@
 import type { Db, ObjectId } from "mongodb";
 import { z } from "zod";
+import { RegexUtils } from "@/lib/regex-utils";
 import { TextUtils } from "@/lib/text-utils";
 import { validate } from "@/server/errors";
 import {
@@ -64,9 +65,9 @@ export class PublicationRepository extends BaseRepository<
   }
 
   /**
-   * `title`: as palavras do título. `terms`: as palavras, sem repetição, do
-   * título, da Publisher Collection, dos autores e das Series reunidas,
-   * mais o ISBN.
+   * `title`, `collection` e `number`: para ordenar (ver o schema). `terms`:
+   * as palavras, sem repetição, do título, da Publisher Collection, dos
+   * autores e das Series reunidas, mais o ISBN.
    */
   private static searchOf(doc: SearchSource): PublicationSearch {
     const texts = [
@@ -77,8 +78,14 @@ export class PublicationRepository extends BaseRepository<
     ];
     const words = texts.flatMap((text) => TextUtils.toSearchWords(text));
     if (doc.isbn) words.push(...TextUtils.toSearchWords(doc.isbn));
+    const name = doc.publisherCollection?.name ?? doc.title;
+    const number = doc.publisherCollection?.number ?? "";
+    let collectionNumber: number | null = null;
+    if (RegexUtils.DIGITS.test(number)) collectionNumber = Number(number);
     return {
       title: TextUtils.toSearchWords(doc.title).join(" "),
+      collection: TextUtils.toSearchWords(name).join(" "),
+      number: collectionNumber,
       terms: [...new Set(words)],
     };
   }

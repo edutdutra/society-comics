@@ -109,6 +109,18 @@ export abstract class BaseRepository<
       .toArray()) as T[];
   }
 
+  /** Os valores distintos do campo nos documentos não apagados, em ordem nenhuma. */
+  async distinct(
+    field: string,
+    { withDeleted = false }: ReadOptions = {},
+  ): Promise<unknown[]> {
+    const filter = {} as Filter<T>;
+    return this.collection.distinct(
+      field,
+      withDeleted ? filter : this.notDeleted(filter),
+    );
+  }
+
   async count(
     filter: Filter<T>,
     { withDeleted = false }: ReadOptions = {},

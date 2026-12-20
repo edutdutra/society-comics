@@ -11,6 +11,10 @@ import {
   type CatalogSort,
 } from "@/server/schemas/catalog/catalog-query";
 import {
+  type FilterOptions,
+  FilterOptionsFromValuesSchema,
+} from "@/server/schemas/catalog/filter-options";
+import {
   type PublicationDetail,
   PublicationDetailFromDocumentSchema,
 } from "@/server/schemas/catalog/publication-detail";
@@ -40,13 +44,24 @@ export class CatalogService {
   static readonly PAGE_SIZE = 24;
 
   /**
-   * `recent`: as pré-vendas no topo, mesmo sem data ou com a data da fonte
-   * já passada; depois, `releaseDate` decrescente, com a data vazia por
-   * último. O `_id` desempata, para a mesma Publication não aparecer em
+   * As ordens. O `_id` desempata, para a mesma Publication não aparecer em
    * duas páginas.
+   * - `recent`: as pré-vendas no topo, mesmo sem data ou com a data da
+   *   fonte já passada; depois, `releaseDate` decrescente, com a data vazia
+   *   por último.
+   * - `title`: `search.title`, já sem acentos nem caixa.
+   * - `number`: `search.collection` (o código separa duas coleções com o
+   *   mesmo nome) e `search.number`, o número como inteiro.
    */
   private static readonly SORTS: Record<CatalogSort, Record<string, 1 | -1>> = {
     recent: { isPreSale: -1, releaseDate: -1, _id: -1 },
+    title: { "search.title": 1, _id: 1 },
+    number: {
+      "search.collection": 1,
+      "publisherCollection.code": 1,
+      "search.number": 1,
+      _id: 1,
+    },
   };
 
   /** Palavras da busca que contam; as seguintes são ignoradas. */
@@ -75,11 +90,15 @@ export class CatalogService {
       CatalogService.MAX_WORDS,
     );
     const issueIds = await this.matchingIssueIds(query.text ?? "");
-    const filter = CatalogService.searchFilter(words, issueIds);
-    const sort = CatalogService.SORTS[query.sort];
+    const filter = {
+      $and: [
+        CatalogService.searchFilter(words, issueIds),
+        CatalogService.chosenFilters(query),
+      ],
+    };
     const ranking = CatalogService.rankByRelevance(words, issueIds);
-    let order: Record<string, 1 | -1> = sort;
-    if (ranking.length > 0) order = { [CatalogService.RANK]: 1, ...sort };
+    let order = CatalogService.SORTS[query.sort];
+    if (ranking.length > 0) order = { [CatalogService.RANK]: 1, ...order };
 
     const [docs, total] = await Promise.all([
       this.deps.publications.aggregate([
@@ -97,6 +116,24 @@ export class CatalogService {
       total,
       page: query.page,
       pageSize: CatalogService.PAGE_SIZE,
+    });
+  }
+
+  /** Os valores que os filtros oferecem: só os que existem nas Publications não apagadas. */
+  async filterOptions(): Promise<FilterOptions> {
+    const { publications } = this.deps;
+    const [publisherCollections, releaseDates, bindings, editorials] =
+      await Promise.all([
+        publications.distinct("publisherCollection"),
+        publications.distinct("releaseDate"),
+        publications.distinct("binding"),
+        publications.distinct("editorial"),
+      ]);
+    return FilterOptionsFromValuesSchema.parse({
+      publisherCollections,
+      releaseDates,
+      bindings,
+      editorials,
     });
   }
 
@@ -135,6 +172,25 @@ export class CatalogService {
     const key = OriginalContentParser.seriesKey(title, startYear);
     if (startYear === null) return this.deps.series.findByKeyPrefix(key);
     return this.deps.series.findByKeysOrAliases([key]);
+  }
+
+  /**
+   * Os filtros escolhidos, como um filtro de igualdade por campo; os não
+   * escolhidos ficam de fora (o driver gravaria `undefined` como `null`).
+   */
+  private static chosenFilters(query: CatalogQuery): Filter<Publication> {
+    const fields = {
+      "publisherCollection.code": query.publisherCollection,
+      // `releaseDate` é `AAAA-MM-DD`
+      releaseDate: query.year && { $regex: `^${query.year}-` },
+      binding: query.binding,
+      editorial: query.editorial,
+      isPreSale: query.preSale,
+      pending: query.pending,
+    };
+    return Object.fromEntries(
+      Object.entries(fields).filter(([, value]) => value !== undefined),
+    );
   }
 
   /** Casam as palavras ou reúnem alguma das Issues achadas. */

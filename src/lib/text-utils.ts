@@ -1,6 +1,16 @@
 import { RegexUtils } from "@/lib/regex-utils";
 
 export class TextUtils {
+  private static readonly COLLATOR = new Intl.Collator("pt-BR");
+
+  /**
+   * Compara dois textos como uma pessoa, para `sort`: acentos e caixa não
+   * mandam na ordem (`Ártemis` antes de `Asa`).
+   */
+  static compare(a: string, b: string): number {
+    return TextUtils.COLLATOR.compare(a, b);
+  }
+
   /** Aspas simples tipográficas viram `'`; travessões viram `-`. */
   static plainTypography(text: string): string {
     return text
