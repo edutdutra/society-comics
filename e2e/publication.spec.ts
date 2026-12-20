@@ -56,6 +56,22 @@ test("as edições originais aparecem na ordem da Publication, com link para a b
   );
 });
 
+test("clicar numa edição original leva à busca por ela", async ({ page }) => {
+  await openFromList(page, "Capitã Nebulosa 03");
+
+  await page
+    .getByRole("region", { name: "Edições originais" })
+    .getByRole("link", { name: "Capitã Nebulosa (2024) #5" })
+    .click();
+
+  await expect(page).toHaveURL("/?busca=Capit%C3%A3+Nebulosa+%282024%29+5");
+  const items = page
+    .getByRole("list", { name: "Publicações encontradas" })
+    .getByRole("listitem");
+  await expect(items).toHaveText([/Liga Estelar 01/, /Capitã Nebulosa 03/]);
+  await expect(items.first()).toContainText("Contém Capitã Nebulosa (2024) #5");
+});
+
 test("um dado ausente aparece como não informado", async ({ page }) => {
   await openFromList(page, "Ecos do Silêncio 02");
 

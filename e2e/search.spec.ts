@@ -19,11 +19,27 @@ test("buscar atualiza o endereço e a lista, ignorando acentos", async ({
   await search(page, "capita nebulosa");
 
   await expect(page).toHaveURL("/?busca=capita+nebulosa");
-  await expect(page.getByText("1 publicação", { exact: true })).toBeVisible();
+  // a Liga Estelar 01 entra porque reúne uma Issue da Series Capitã Nebulosa
+  await expect(page.getByText("2 publicações", { exact: true })).toBeVisible();
   await expect(grid(page).getByRole("listitem")).toHaveText([
     /Capitã Nebulosa 03/,
+    /Liga Estelar 01/,
   ]);
   await expect(searchbox(page)).toHaveValue("capita nebulosa");
+});
+
+test("buscar uma edição original mostra as Publications que a reúnem", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  await search(page, "Capitã Nebulosa (2024) 5");
+
+  const items = grid(page).getByRole("listitem");
+  await expect(items).toHaveText([/Liga Estelar 01/, /Capitã Nebulosa 03/]);
+  for (const item of await items.all()) {
+    await expect(item).toContainText("Contém Capitã Nebulosa (2024) #5");
+  }
 });
 
 test("voltar no navegador restaura a busca anterior", async ({ page }) => {

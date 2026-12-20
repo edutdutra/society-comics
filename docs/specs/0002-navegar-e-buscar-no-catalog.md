@@ -152,7 +152,7 @@ PublicationSummary = {
   id, title, coverUrl, isPreSale, pending,
   coverCount: number,                 // 1 + variants
   publisherCollection: { name, number } | null,              // a linha "Coleção · nº" do cartão
-  matchedIssue: { seriesTitle, startYear, number } | null,   // a linha "Contém"
+  matchedIssue: { name, searchText } | null,   // a linha "Contém": a Issue como na página da Publication
 }
 ```
 
@@ -161,7 +161,8 @@ PublicationSummary = {
   - O texto passa pelo `OriginalContentParser` e vale só um candidato com número: `Batman (2016) 45`, ou `Batman 45`, que casa com qualquer ano.
   - A Series é achada pela chave ou por um Series Alias; sem ano, por todas as chaves que começam com o título.
   - Depois vêm as Issues com esse número e as Publications que as contêm (`contents.issueId`).
-  - Essas Publications entram no resultado mesmo que as palavras não casem, e trazem `matchedIssue`.
+  - Essas Publications entram no resultado mesmo que as palavras não casem, e trazem `matchedIssue`: a primeira das Issues achadas, na ordem de `contents`.
+  - Buscar só o título de uma Series (`Batman`) não é busca por Issue: acha pelas palavras, porque os títulos das Series de `contents` estão em `search.terms`.
 - **Relevância**, quando há texto:
   1. Publications com `matchedIssue`;
   2. `search.title` começando com o texto;

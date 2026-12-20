@@ -596,7 +596,7 @@ describe("ImporterService", () => {
     });
 
     it("a busca passa a achar a Publication pelos dados da capa principal que a assume", async () => {
-      const catalog = new CatalogService({ publications: repos.publications });
+      const catalog = new CatalogService(repos);
       const search = async (text: string) =>
         (
           await catalog.searchPublications({ sort: "recent", page: 1, text })

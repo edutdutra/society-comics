@@ -120,6 +120,8 @@ export class RegexUtils {
   static readonly WHITESPACE_RUN = /\s+/g;
   /** O que separa palavras: tudo que não é letra nem número. */
   static readonly NON_WORD_RUN = /[^\p{L}\p{N}]+/u;
+  /** Um caractere com sentido especial numa regex. */
+  static readonly REGEX_SPECIAL_CHAR = /[.*+?^${}()|[\]\\]/g;
   /**
    * Uma barra invertida que escapa o caractere seguinte (o grupo 1), como
    * o markdown do Notion faz numa URL: `\?`, `\=`, `\&`.
@@ -139,4 +141,9 @@ export class RegexUtils {
   static readonly MONGO_BAD_AUTH = /bad auth|authentication failed/i;
   /** Host do cluster não encontrado no DNS. */
   static readonly MONGO_HOST_NOT_FOUND = /ENOTFOUND|querySrv/i;
+
+  /** O texto como regex que casa com ele ao pé da letra: `a.b` → `a\.b`. */
+  static escape(text: string): string {
+    return text.replace(RegexUtils.REGEX_SPECIAL_CHAR, "\\$&");
+  }
 }

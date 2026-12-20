@@ -17,6 +17,7 @@
     "coverCount": "{count} capas",
     "noCover": "Capa indisponível",
     "number": "nº {number}",
+    "contains": "Contém {issue}",
     "empty": {
       "title": "O catálogo está vazio",
       "description": "Ainda não há nenhuma publicação cadastrada."
