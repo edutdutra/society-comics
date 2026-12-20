@@ -2,16 +2,8 @@ import Form from "next/form";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Suspense } from "react";
-import { OmitEmptyFields } from "@/components/search/omit-empty-fields";
 import { SearchField } from "@/components/search/search-field";
 import { SearchInput } from "@/components/search/search-input";
-
-/**
- * O `id` do formulário da busca. Os filtros e a ordem da página de
- * Publicações ficam fora dele, mas fazem parte dele pelo atributo `form`:
- * buscar mantém os filtros, e filtrar mantém a busca.
- */
-export const SEARCH_FORM_ID = "busca-publicacoes";
 
 /**
  * Cabeçalho de todas as páginas: a faixa de marca, o logotipo e a busca
@@ -35,13 +27,7 @@ export function Header() {
           </span>
           {t("home")}
         </Link>
-        <Form
-          id={SEARCH_FORM_ID}
-          action="/"
-          role="search"
-          className="w-full sm:w-auto sm:flex-1"
-        >
-          <OmitEmptyFields formId={SEARCH_FORM_ID} />
+        <Form action="/" role="search" className="w-full sm:w-auto sm:flex-1">
           {/* o endereço só existe na requisição: até lá, o campo vazio */}
           <Suspense fallback={<SearchInput />}>
             <SearchField />

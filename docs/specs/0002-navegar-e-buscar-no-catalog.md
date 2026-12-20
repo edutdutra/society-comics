@@ -44,7 +44,7 @@ Ordenação e filtros não ganham índice: com alguns milhares de documentos, a 
 ### Campos de busca
 
 - `search.title`: as palavras do título, normalizadas por `TextUtils.toSearchWords` (comparáveis e sem pontuação) e separadas por espaço: `Batman: Ano Um` dá `batman ano um`.
-- `search.collection`: o nome da Publisher Collection, normalizado como o título, para a ordem `number`; `null` sem coleção.
+- `search.collection` e `search.number`, para a ordem `number`: o nome da Publisher Collection normalizado como o título (sem coleção, o próprio título, para a Publication ficar entre as coleções como se fosse a única da sua) e o número dela como inteiro (`null` sem número ou se não é um).
 - `search.terms`: as palavras normalizadas, sem repetição, do título, do nome da Publisher Collection, dos autores e dos títulos das Series em `contents`, mais o ISBN.
 - **Quem calcula:** o `PublicationRepository`, a cada `create` e `update` (pelo gancho `derive` do `BaseRepository`) e quando a capa principal assume a Publication (`replaceSource`), a partir dos campos do próprio documento. Quem chama nunca os informa, e uma Correction que mude o título os recalcula sozinha. Como dependem do documento inteiro, o `update` com campos derivados só grava se o documento não mudou desde a leitura (`updatedAt`); se mudou, relê e recalcula.
 - **Series Alias** não entram em `terms`. A busca por Issue as consulta na coleção `series` (ver CatalogService).
@@ -173,7 +173,7 @@ PublicationSummary = {
 - **Ordens:**
   - `recent`: as pré-vendas no topo, mesmo sem data ou com a data da fonte já passada; depois, `releaseDate` decrescente, com a data vazia por último.
   - `title`: `search.title` crescente.
-  - `number`: `search.collection` (o código separa duas coleções com o mesmo nome) e, dentro dela, o número convertido em inteiro (`10` depois de `9`); sem número, e depois sem coleção, por último. Sem collation: ela valeria para a consulta toda, e o índice de `search.terms` deixaria de servir à regex.
+  - `number`: `search.collection`, o código (separa duas coleções com o mesmo nome) e `search.number` (`10` depois de `9`; sem número, antes do primeiro).
 - **Filtros:**
   - `year`: intervalo de `releaseDate` dentro do ano.
   - `publisherCollection`: `publisherCollection.code`.
@@ -200,14 +200,15 @@ Um dado ausente vem `null`, e o front escreve "não informado". O ISBN e o preç
 
 **`filterOptions() → { publisherCollections: [{ code, name }], years: number[], bindings: string[], editorials: string[] }`**
 - Só valores que existem nas Publications não apagadas, em ordem alfabética. Os anos vêm em ordem decrescente.
+- Com nomes diferentes para o mesmo código, a coleção aparece uma vez, com o primeiro nome em ordem alfabética.
 
 ### Páginas
 
 **`/`: Publicações**
 - **Parâmetros da URL:** `busca`, `colecao` (código da Publisher Collection), `ano`, `encadernacao`, `linha`, `pre-venda=1`, `pendentes=1`, `ordem` (`recentes` \| `titulo` \| `numero`) e `pagina`.
-- **Leitura dos parâmetros:** o front os traduz para a `CatalogQuery`. Um parâmetro inválido é ignorado, nunca vira erro; um filtro só vale com um valor que existe no Catalog (`filterOptions`). A busca roda junto com `filterOptions`, com os parâmetros validados só pelo formato; ela roda de novo só quando algum filtro pede um valor que não existe.
+- **Leitura dos parâmetros:** um schema Zod os traduz para a `CatalogQuery`. Um parâmetro com formato inválido é ignorado, nunca vira erro; um valor bem formado que não existe no Catalog (uma coleção que não há) só não acha nada.
 - **Estrutura:** cabeçalho com a busca, filtros, total, grade de capas e paginação. Os resultados ficam em `<Suspense>`, com um esqueleto enquanto carregam.
-- **Busca e filtros:** são um formulário GET, que funciona sem JavaScript. O formulário é o do cabeçalho; os filtros e a ordem ficam na página e entram nele pelo atributo `form`, então buscar mantém os filtros e filtrar mantém a busca (e volta à primeira página). Um componente cliente pequeno envia o formulário quando um filtro muda, e outro tira do endereço os campos vazios.
+- **Busca e filtros:** a busca do cabeçalho é um formulário GET e começa uma busca nova, sem filtros. Os filtros e a ordem são um formulário cliente com react-hook-form, cujos campos têm os nomes dos parâmetros: a cada mudança, ele navega para o endereço com a busca atual e só os campos preenchidos, voltando à primeira página. Os filtros dependem de JavaScript.
   - Cada chip de seleção é um `<select>` nativo invisível sobre o rótulo, e cada chip de alternância uma caixa de seleção invisível: abrem os controles do sistema e cobrem o chip inteiro como alvo de toque.
 - **Vazios:**
   - Catalog sem nenhuma Publication: avisa que ainda não há publicações, sem falar do importador.
@@ -232,7 +233,7 @@ Um dado ausente vem `null`, e o front escreve "não informado". O ISBN e o preç
 - **Busca própria, sem Atlas Search** ([ADR 0005](../adr/0005-busca-propria-sem-atlas-search.md)). Palavras normalizadas gravadas no documento, com casamento por prefixo e um índice multikey.
 - **Sem cache de leitura.** As páginas leem o banco a cada visita, dentro de `<Suspense>`. Os dados só mudam pelo CLI, que roda em outro processo e não tem como invalidar o cache do Next. Sem cache, o build também não precisa de banco.
 - **Capas sem o otimizador do Next.** `next/image` com `unoptimized`: o otimizador guardaria cópias redimensionadas no servidor, e os termos da Panini não permitem copiar as capas. As imagens vêm do CDN da Panini (hoje `d14d9vp3wdof84.cloudfront.net`, já em WebP), com carregamento preguiçoso. Sem capa, ou se ela falhar, aparece a imagem padrão, no mesmo tamanho.
-- **Endereço em português e sem biblioteca de estado.** Os parâmetros da URL são texto de interface. Formulário GET e links comuns bastam, sem nuqs.
+- **Endereço em português e sem biblioteca de estado.** Os parâmetros da URL são texto de interface. O endereço é a fonte do estado: o formulário de filtros parte dele e navega para ele, sem nuqs.
 - **Front:**
   - shadcn/ui sobre Base UI, com o código dos componentes no repositório, e lucide-react para ícones.
   - `src/components/ui/` guarda os componentes básicos, e `src/components/catalog/`, os das telas do Catalog.

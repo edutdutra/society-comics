@@ -291,7 +291,7 @@ describe("ordens title e number", () => {
     ]);
   });
 
-  it("number ordena por coleção e, dentro dela, 10 vem depois de 9; sem número e sem coleção vão por último", async () => {
+  it("number ordena por coleção e, dentro dela, pelo número (10 depois de 9); sem coleção, entra pelo título", async () => {
     const saga = (code: string, number: string | null) => ({
       code,
       name: "A Saga do Batman",
@@ -322,10 +322,10 @@ describe("ordens title e number", () => {
 
     // palavra por palavra, como no título: "a saga" vem antes de "abaco"
     expect(titles(await sorted("number"))).toEqual([
+      "Saga sem nº",
       "Saga 1",
       "Saga 9",
       "Saga 10",
-      "Saga sem nº",
       "Saga B 1",
       "Ábaco 2",
       "Avulsa",
@@ -710,23 +710,19 @@ describe("filterOptions", () => {
     });
   });
 
-  it("com nomes diferentes para o mesmo código, a coleção leva o da Publication alterada por último", async () => {
+  it("com nomes diferentes para o mesmo código, a coleção aparece uma vez, sempre com o mesmo nome", async () => {
     await seed(
       publication({
-        publisherCollection: { code: "SAGA", name: "A Saga", number: "1" },
+        publisherCollection: { code: "SAGA", name: "Saga Antiga", number: "1" },
       }),
-    );
-    const renamed = await repos.publications.create(
       publication({
-        publisherCollection: { code: "SAGA", name: "Saga Antiga", number: "2" },
+        publisherCollection: { code: "SAGA", name: "A Saga Nova", number: "2" },
       }),
     );
-    await repos.publications.update(renamed._id, {
-      publisherCollection: { code: "SAGA", name: "A Saga Nova", number: "2" },
-    });
 
     const { publisherCollections } = await catalog.filterOptions();
 
+    // o primeiro nome em ordem alfabética
     expect(publisherCollections).toEqual([
       { code: "SAGA", name: "A Saga Nova" },
     ]);

@@ -1,107 +1,140 @@
+"use client";
+
+import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import {
-  type FilterOption,
-  FilterSelect,
-} from "@/components/filters/filter-select";
+import { type ReactNode, useEffect, useMemo } from "react";
+import { useForm } from "react-hook-form";
+import { FilterSelect } from "@/components/filters/filter-select";
 import { FilterToggle } from "@/components/filters/filter-toggle";
-import { SubmitOnChange } from "@/components/filters/submit-on-change";
-import { SEARCH_FORM_ID } from "@/components/header";
-import type { CatalogQuery } from "@/server/schemas/catalog/catalog-query";
+import { UrlUtils } from "@/lib/url-utils";
 import type { FilterOptions } from "@/server/schemas/catalog/filter-options";
 
-/** O parâmetro do endereço de cada filtro: o nome do campo no formulário. */
-export const FILTER_PARAMS = {
-  publisherCollection: "colecao",
-  year: "ano",
-  binding: "encadernacao",
-  editorial: "linha",
-  preSale: "pre-venda",
-  pending: "pendentes",
-} as const;
-
-type SelectFilter = keyof Pick<
-  typeof FILTER_PARAMS,
-  "publisherCollection" | "year" | "binding" | "editorial"
->;
+/** Os campos do formulário, com os nomes dos parâmetros do endereço. */
+type FilterFields = {
+  colecao: string;
+  ano: string;
+  encadernacao: string;
+  linha: string;
+  "pre-venda": boolean;
+  pendentes: boolean;
+  ordem: string;
+};
 
 type CatalogFiltersProps = {
   /** Os valores que existem no Catalog. */
   options: FilterOptions;
-  /** A busca atual, com os filtros escolhidos. */
-  query: CatalogQuery;
+  /** O que fica à esquerda da ordem (o total). */
+  children?: ReactNode;
 };
 
 /**
- * A linha de chips dos filtros. Os campos fazem parte do formulário da
- * busca, no cabeçalho, e o enviam assim que mudam. Um filtro sem valores no
- * Catalog não aparece.
+ * Os filtros e a ordem da lista. Partem do endereço e, a cada mudança,
+ * navegam para ele com só os campos preenchidos, mantendo a busca e
+ * voltando à primeira página. Um filtro sem valores no Catalog não aparece.
  */
-export function CatalogFilters({ options, query }: CatalogFiltersProps) {
-  const t = useTranslations("Catalog.filters");
-  const choices: Record<SelectFilter, FilterOption[]> = {
-    publisherCollection: options.publisherCollections.map((collection) => ({
-      value: collection.code,
-      label: collection.name,
-    })),
-    year: options.years.map((year) => ({
-      value: String(year),
-      label: String(year),
-    })),
-    binding: options.bindings.map(asOption),
-    editorial: options.editorials.map(asOption),
-  };
-  const chosen: Record<SelectFilter, string | undefined> = {
-    publisherCollection: query.publisherCollection,
-    year: query.year?.toString(),
-    binding: query.binding,
-    editorial: query.editorial,
-  };
-  const selects = (Object.keys(choices) as SelectFilter[]).filter(
-    (filter) => choices[filter].length > 0,
-  );
+export function CatalogFilters({ options, children }: CatalogFiltersProps) {
+  const t = useTranslations("Catalog");
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  // `values` acompanha o endereço, inclusive ao voltar no navegador
+  const values = useMemo(() => fieldsFrom(searchParams), [searchParams]);
+  const { register, watch } = useForm<FilterFields>({ values });
+  const chosen = watch();
+
+  // só as mudanças da pessoa: a que vem do endereço (`values`) não navega
+  useEffect(() => {
+    const subscription = watch((fields, { type }) => {
+      if (type !== "change") return;
+      const params = { busca: searchParams.get("busca"), ...filled(fields) };
+      router.push(UrlUtils.href("/", params), { scroll: false });
+    });
+    return () => subscription.unsubscribe();
+  }, [watch, searchParams, router]);
+
+  const selects = [
+    {
+      name: "colecao",
+      filter: "publisherCollection",
+      options: options.publisherCollections.map(({ code, name }) => ({
+        value: code,
+        label: name,
+      })),
+    },
+    {
+      name: "ano",
+      filter: "year",
+      options: options.years.map((year) => ({
+        value: String(year),
+        label: String(year),
+      })),
+    },
+    {
+      name: "encadernacao",
+      filter: "binding",
+      options: options.bindings.map((value) => ({ value, label: value })),
+    },
+    {
+      name: "linha",
+      filter: "editorial",
+      options: options.editorials.map((value) => ({ value, label: value })),
+    },
+  ] as const;
 
   return (
-    <SubmitOnChange>
+    <form className="flex flex-col gap-6">
       <fieldset className="flex flex-wrap gap-2">
-        <legend className="sr-only">{t("legend")}</legend>
-        {selects.map((filter) => {
-          const label = t(`${filter}.label`);
-          const valueLabel = choices[filter].find(
-            (option) => option.value === chosen[filter],
-          )?.label;
-          let display = label;
-          if (valueLabel) display = t("active", { label, value: valueLabel });
-          return (
+        <legend className="sr-only">{t("filters.legend")}</legend>
+        {selects
+          .filter((select) => select.options.length > 0)
+          .map((select) => (
             <FilterSelect
-              key={filter}
-              name={FILTER_PARAMS[filter]}
-              form={SEARCH_FORM_ID}
-              label={label}
-              display={display}
-              active={valueLabel !== undefined}
-              emptyOption={t(`${filter}.all`)}
-              options={choices[filter]}
-              value={chosen[filter]}
+              key={select.name}
+              {...register(select.name)}
+              label={t(`filters.${select.filter}.label`)}
+              emptyOption={t(`filters.${select.filter}.all`)}
+              options={select.options}
+              chosen={chosen[select.name]}
             />
-          );
-        })}
-        <FilterToggle
-          name={FILTER_PARAMS.preSale}
-          form={SEARCH_FORM_ID}
-          label={t("preSale")}
-          checked={query.preSale === true}
-        />
-        <FilterToggle
-          name={FILTER_PARAMS.pending}
-          form={SEARCH_FORM_ID}
-          label={t("pending")}
-          checked={query.pending === true}
-        />
+          ))}
+        <FilterToggle {...register("pre-venda")} label={t("filters.preSale")} />
+        <FilterToggle {...register("pendentes")} label={t("filters.pending")} />
       </fieldset>
-    </SubmitOnChange>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {children}
+        <FilterSelect
+          {...register("ordem")}
+          label={t("sort.label")}
+          emptyOption={t("sort.recent")}
+          options={[
+            { value: "titulo", label: t("sort.title") },
+            { value: "numero", label: t("sort.number") },
+          ]}
+          chosen={chosen.ordem}
+          highlight={false}
+        />
+      </div>
+    </form>
   );
 }
 
-function asOption(value: string): FilterOption {
-  return { value, label: value };
+/** Os campos como estão no endereço. */
+function fieldsFrom(params: URLSearchParams): FilterFields {
+  const text = (name: keyof FilterFields) => params.get(name) ?? "";
+  return {
+    colecao: text("colecao"),
+    ano: text("ano"),
+    encadernacao: text("encadernacao"),
+    linha: text("linha"),
+    "pre-venda": params.get("pre-venda") === "1",
+    pendentes: params.get("pendentes") === "1",
+    ordem: text("ordem"),
+  };
+}
+
+/** Só os campos preenchidos, como parâmetros do endereço; uma caixa marcada vai como `1`. */
+function filled(fields: Partial<FilterFields>): Record<string, string> {
+  const entries = Object.entries(fields)
+    .filter(([, value]) => value !== "" && value !== false)
+    .map(([name, value]) => [name, value === true ? "1" : value]);
+  return Object.fromEntries(entries);
 }

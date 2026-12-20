@@ -20,7 +20,6 @@
     "contains": "Contém {issue}",
     "filters": {
       "legend": "Filtros",
-      "active": "{label}: {value}",
       "publisherCollection": {
         "label": "Coleção da editora",
         "all": "Todas as coleções"
@@ -51,6 +50,9 @@
       "description": "A lista tem {totalPages, plural, one {# página} other {# páginas}}.",
       "action": "Ir para a primeira página"
     }
+  },
+  "Filters": {
+    "active": "{label}: {value}"
   },
   "Pagination": {
     "label": "Páginas",

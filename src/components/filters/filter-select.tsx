@@ -1,43 +1,51 @@
 import { cn } from "cn";
 import { ChevronDownIcon } from "lucide-react";
+import { useTranslations } from "next-intl";
+import type { ComponentProps } from "react";
 
 export type FilterOption = {
   value: string;
   label: string;
 };
 
-type FilterSelectProps = {
-  /** O parâmetro do endereço. */
-  name: string;
-  /** O formulário de que o campo faz parte, quando fica fora dele. */
-  form?: string;
-  /** O nome do campo para leitores de tela. */
+type FilterSelectProps = ComponentProps<"select"> & {
+  /** O nome do filtro: o que o chip mostra sem valor, e o nome para leitores de tela. */
   label: string;
-  /** O que o chip mostra: o nome do filtro, ou ele com o valor escolhido. */
-  display: string;
-  /** Destaca o chip: há um valor escolhido. */
-  active: boolean;
   /** A primeira opção, de valor vazio (ex.: "Todas as linhas"). */
   emptyOption: string;
   options: FilterOption[];
-  value?: string;
+  /** O valor escolhido, para o chip mostrá-lo. */
+  chosen: string;
+  /**
+   * Com valor, o chip fica em destaque e mostra "Nome: valor". Sem
+   * destaque (a ordem), mostra só a opção escolhida.
+   */
+  highlight?: boolean;
 };
 
 /**
  * Um chip de seleção: o rótulo visível com o chevron, e por cima um
- * `<select>` nativo invisível, que abre a lista do sistema e funciona sem
- * JavaScript.
+ * `<select>` nativo invisível, que abre a lista do sistema e cobre o chip
+ * inteiro como alvo de toque. Os demais atributos vão para o `<select>`
+ * (ex.: o `register` do react-hook-form).
  */
 export function FilterSelect({
-  name,
-  form,
   label,
-  display,
-  active,
   emptyOption,
   options,
-  value = "",
+  chosen,
+  highlight = true,
+  ...select
 }: FilterSelectProps) {
+  const t = useTranslations("Filters");
+  const option = options.find((item) => item.value === chosen);
+  const active = highlight && option !== undefined;
+  let display = label;
+  if (option && highlight) {
+    display = t("active", { label, value: option.label });
+  }
+  if (!highlight) display = option?.label ?? emptyOption;
+
   return (
     <div
       className={cn(
@@ -50,16 +58,14 @@ export function FilterSelect({
       <span aria-hidden="true">{display}</span>
       <ChevronDownIcon aria-hidden="true" className="size-4" />
       <select
-        name={name}
-        form={form}
+        {...select}
         aria-label={label}
-        defaultValue={value}
         className="absolute -inset-px cursor-pointer appearance-none opacity-0"
       >
         <option value="">{emptyOption}</option>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
+        {options.map((item) => (
+          <option key={item.value} value={item.value}>
+            {item.label}
           </option>
         ))}
       </select>

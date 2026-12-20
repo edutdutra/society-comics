@@ -21,6 +21,8 @@ export class RegexUtils {
   static readonly LINE_END = /\r?\n/;
   /** Um inteiro positivo escrito só com dígitos, sem zero à esquerda (`1`, `24`). */
   static readonly POSITIVE_INTEGER = /^[1-9]\d*$/;
+  /** Um inteiro não negativo escrito só com dígitos (`0`, `007`, `24`). */
+  static readonly DIGITS = /^\d+$/;
 
   // Mongo
 
