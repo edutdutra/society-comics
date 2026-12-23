@@ -291,6 +291,23 @@ describe("ordens title e number", () => {
     ]);
   });
 
+  it("title põe o mesmo título (as Publications de uma coleção) na ordem do número", async () => {
+    const absolute = (number: string) =>
+      publication({
+        title: "Absolute Batman",
+        publisherCollection: { code: "ABATM", name: "Absolute Batman", number },
+      });
+    await seed(absolute("10"), absolute("2"), absolute("1"));
+
+    const page = await sorted("title");
+
+    expect(page.items.map((item) => item.publisherCollection?.number)).toEqual([
+      "1",
+      "2",
+      "10",
+    ]);
+  });
+
   it("number ordena por coleção e, dentro dela, pelo número (10 depois de 9); sem coleção, entra pelo título", async () => {
     const saga = (code: string, number: string | null) => ({
       code,
@@ -448,6 +465,21 @@ describe("busca por texto", () => {
     expect(titles(await search("saga batman"))).toEqual(["Por coleção"]);
     expect(titles(await search("nightwing"))).toEqual(["Pela Series"]);
     expect(titles(await search("9786525912345"))).toEqual(["Por ISBN"]);
+  });
+
+  it("acha pelo número na Publisher Collection, que não está no título", async () => {
+    const absolute = (number: string) =>
+      publication({
+        title: "Absolute Batman",
+        publisherCollection: { code: "ABATM", name: "Absolute Batman", number },
+      });
+    await seed(absolute("3"), absolute("4"));
+
+    const page = await search("absolute batman 3");
+
+    expect(page.items.map((item) => item.publisherCollection?.number)).toEqual([
+      "3",
+    ]);
   });
 
   it("exige que toda palavra case", async () => {

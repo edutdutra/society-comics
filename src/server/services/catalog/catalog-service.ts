@@ -49,13 +49,14 @@ export class CatalogService {
    * - `recent`: as pré-vendas no topo, mesmo sem data ou com a data da
    *   fonte já passada; depois, `releaseDate` decrescente, com a data vazia
    *   por último.
-   * - `title`: `search.title`, já sem acentos nem caixa.
+   * - `title`: `search.title`, já sem acentos nem caixa; o mesmo título
+   *   (as Publications de uma coleção) segue o número.
    * - `number`: `search.collection` (o código separa duas coleções com o
    *   mesmo nome) e `search.number`, o número como inteiro.
    */
   private static readonly SORTS: Record<CatalogSort, Record<string, 1 | -1>> = {
     recent: { isPreSale: -1, releaseDate: -1, _id: -1 },
-    title: { "search.title": 1, _id: 1 },
+    title: { "search.title": 1, "search.number": 1, _id: 1 },
     number: {
       "search.collection": 1,
       "publisherCollection.code": 1,

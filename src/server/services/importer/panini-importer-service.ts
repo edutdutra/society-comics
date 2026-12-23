@@ -98,8 +98,7 @@ const MAX_PAGES = 200;
  */
 const FIELD_ATTRIBUTES = {
   isbn: ["isbn"],
-  publisherCollection: ["collection_code", "collection"],
-  publisherCollectionNumber: ["number"],
+  publisherCollection: ["collection_code"],
   pages: ["pages"],
   binding: ["binding_description"],
   releaseDate: ["release_date"],
@@ -120,6 +119,15 @@ export type RecoveredAttributes = {
 const UNKNOWN_BINDING = "Não disponível";
 /** `erp_product_type` de uma assinatura, que não é Publication. */
 const SUBSCRIPTION_TYPE = "subscription";
+/**
+ * As formas de numeração no título da Panini, da mais específica à mais
+ * genérica: vale a primeira que casar (ver `splitNumbering`).
+ */
+const TITLE_NUMBERINGS = [
+  RegexUtils.PANINI_TITLE_NUMBER_OF_TOTAL,
+  RegexUtils.PANINI_TITLE_VOLUME,
+  RegexUtils.PANINI_TITLE_TRAILING_NUMBER,
+];
 /** O código da coleção da editora são os primeiros caracteres do SKU. */
 const COLLECTION_CODE_LENGTH = 5;
 
@@ -311,9 +319,11 @@ export class PaniniImporterService extends ImporterService {
 
     const { code, kind } = PaniniImporterService.readSku(product.sku);
     const url = PaniniImporterService.productUrl(product.url_key);
-    const title = PaniniImporterService.readTitle(product.name, kind);
-    const publisherCollection =
-      PaniniImporterService.readPublisherCollection(attributes);
+    const { title, publisherCollection } =
+      PaniniImporterService.readPublisherCollection(
+        PaniniImporterService.readTitle(product.name, kind),
+        attributes,
+      );
     const binding = PaniniImporterService.readBinding(attributes);
     const isPreSale =
       attributes.value("is_pre_sale") === "1" ||
@@ -371,14 +381,62 @@ export class PaniniImporterService extends ImporterService {
     return name.replace(RegexUtils.PANINI_VARIANT_TITLE_SUFFIX, "");
   }
 
-  /** A Publisher Collection, quando o produto tem código e nome dela. */
+  /**
+   * O título e a Publisher Collection, quando o produto tem o código dela.
+   * O nome da coleção é o título sem a numeração ("Absolute Batman 03" →
+   * "Absolute Batman"), e não o atributo `collection`, que traz nomes
+   * internos da Panini ("ABSOLUTE FLASH N.01"). O número é o do título,
+   * e o título perde a numeração, que o número já mostra. Sem numeração no
+   * título, ou se o número do título não é o do atributo `number` (então
+   * faz parte do nome), é edição única: sem número, mesmo que a Panini
+   * ponha um ("nº 1"), e com o título inteiro, que é também o nome da
+   * coleção. Por isso o número nunca falta: ou está no título, ou não há.
+   */
   private static readPublisherCollection(
+    fullTitle: string,
     attributes: ProductAttributes,
-  ): ImportRecordInput["publisherCollection"] {
+  ): Pick<ImportRecordInput, "title" | "publisherCollection"> {
     const code = attributes.value("collection_code");
-    const name = attributes.value("collection");
-    if (!code || !name) return;
-    return { code, name, number: attributes.value("number") };
+    if (!code) return { title: fullTitle };
+    const given = attributes.value("number");
+    const numbering = PaniniImporterService.splitNumbering(fullTitle);
+    const matches =
+      numbering !== undefined &&
+      (given === undefined || Number(given) === numbering.number);
+    if (!matches) {
+      return {
+        title: fullTitle,
+        publisherCollection: { code, name: fullTitle },
+      };
+    }
+    return {
+      title: numbering.title,
+      publisherCollection: {
+        code,
+        name: numbering.name,
+        number: String(numbering.number),
+      },
+    };
+  }
+
+  /**
+   * A numeração do título, pela primeira forma de `TITLE_NUMBERINGS` que
+   * casar: o nome antes dela, o número e o título sem ela.
+   */
+  private static splitNumbering(
+    title: string,
+  ): { name: string; number: number; title: string } | undefined {
+    for (const pattern of TITLE_NUMBERINGS) {
+      const groups = title.match(pattern)?.groups;
+      if (!groups) continue;
+      // o número no fim não tem `rest`
+      const { name = "", number = "", rest = "" } = groups;
+      return {
+        name: name.trim(),
+        number: Number(number),
+        title: `${name}${rest}`.trim(),
+      };
+    }
   }
 
   /** A encadernação; o rótulo "Não disponível" conta como ausente. */
