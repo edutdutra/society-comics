@@ -8,8 +8,6 @@ export const FilterOptionsSchema = z.object({
   publisherCollections: z.array(
     z.object({ code: z.string(), name: z.string() }),
   ),
-  /** Em ordem alfabética. */
-  editorials: z.array(z.string()),
 });
 
 /** Os valores distintos de um campo; o de quem não o tem vem `null`. */
@@ -28,7 +26,6 @@ const distinct = <T extends z.ZodType>(value: T) =>
 export const FilterOptionsFromValuesSchema = z
   .object({
     publisherCollections: distinct(PublisherCollectionSchema),
-    editorials: distinct(z.string()),
   })
   .transform((values) => {
     const byName = values.publisherCollections.sort((a, b) =>
@@ -38,10 +35,7 @@ export const FilterOptionsFromValuesSchema = z
     for (const { code, name } of byName) {
       if (!byCode.has(code)) byCode.set(code, { code, name });
     }
-    return {
-      publisherCollections: [...byCode.values()],
-      editorials: values.editorials.sort(TextUtils.compare),
-    };
+    return { publisherCollections: [...byCode.values()] };
   })
   .pipe(FilterOptionsSchema);
 

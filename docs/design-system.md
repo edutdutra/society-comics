@@ -88,9 +88,9 @@ Só os que as páginas de Publicações e da Publicação usam.
 ### Filtros e ordem
 
 - Uma linha de chips que quebra quando falta espaço: 36px de altura, raio 12px, fundo `card`, borda `border`, texto 13px/500.
-- Chip de seleção (Coleção da editora, Linha) leva um chevron; chip de alternância (Pré-venda, Pendentes) não.
-- O chip de seleção não muda de tamanho ao escolher: Coleção da editora tem 320px e Linha 176px, e o valor que não cabe ganha reticências ("Coleção da editora: Absolute Caçador…"). O seletor da ordem tem a largura da opção mais longa.
-- **Ativo:** fundo `primary`, texto `primary-foreground`, e o valor escolhido no rótulo ("Linha: DC").
+- Chip de seleção (Coleção da editora) leva um chevron; chip de alternância (Pré-venda, Pendentes) não.
+- O chip de seleção não muda de tamanho ao escolher: Coleção da editora tem 320px, e o valor que não cabe ganha reticências ("Coleção da editora: Absolute Caçador…"). O seletor da ordem tem a largura da opção mais longa.
+- **Ativo:** fundo `primary`, texto `primary-foreground`, e o valor escolhido no rótulo ("Coleção da editora: Absolute Batman").
 - A ordem fica num seletor à direita do total ("Mais recentes", "Título", "Número").
 - No celular, os chips continuam na linha que quebra; os alvos de toque crescem para 44px.
 

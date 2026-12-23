@@ -123,14 +123,10 @@ export class CatalogService {
   /** Os valores que os filtros oferecem: só os que existem nas Publications não apagadas. */
   async filterOptions(): Promise<FilterOptions> {
     const { publications } = this.deps;
-    const [publisherCollections, editorials] = await Promise.all([
-      publications.distinct("publisherCollection"),
-      publications.distinct("editorial"),
-    ]);
-    return FilterOptionsFromValuesSchema.parse({
-      publisherCollections,
-      editorials,
-    });
+    const publisherCollections = await publications.distinct(
+      "publisherCollection",
+    );
+    return FilterOptionsFromValuesSchema.parse({ publisherCollections });
   }
 
   /** A Publication para a página dela, ou `null` se o id é inválido, não existe ou foi apagada. */
@@ -177,7 +173,6 @@ export class CatalogService {
   private static chosenFilters(query: CatalogQuery): Filter<Publication> {
     const fields = {
       "publisherCollection.code": query.publisherCollection,
-      editorial: query.editorial,
       isPreSale: query.preSale,
       pending: query.pending,
     };

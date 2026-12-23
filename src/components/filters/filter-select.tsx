@@ -11,7 +11,7 @@ export type FilterOption = {
 type FilterSelectProps = ComponentProps<"select"> & {
   /** O nome do filtro: o que o chip mostra sem valor, e o nome para leitores de tela. */
   label: string;
-  /** A primeira opção, de valor vazio (ex.: "Todas as linhas"). */
+  /** A primeira opção, de valor vazio (ex.: "Todas as coleções"). */
   emptyOption: string;
   options: FilterOption[];
   /** O valor escolhido, para o chip mostrá-lo. */

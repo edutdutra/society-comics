@@ -12,7 +12,6 @@ import type { FilterOptions } from "@/server/schemas/catalog/filter-options";
 /** Os campos do formulário, com os nomes dos parâmetros do endereço. */
 type FilterFields = {
   colecao: string;
-  linha: string;
   "pre-venda": boolean;
   pendentes: boolean;
   ordem: string;
@@ -49,41 +48,25 @@ export function CatalogFilters({ options, children }: CatalogFiltersProps) {
     return () => subscription.unsubscribe();
   }, [watch, searchParams, router]);
 
-  const selects = [
-    {
-      name: "colecao",
-      filter: "publisherCollection",
-      width: "w-80",
-      options: options.publisherCollections.map(({ code, name }) => ({
-        value: code,
-        label: name,
-      })),
-    },
-    {
-      name: "linha",
-      filter: "editorial",
-      width: "w-44",
-      options: options.editorials.map((value) => ({ value, label: value })),
-    },
-  ] as const;
+  const collections = options.publisherCollections.map(({ code, name }) => ({
+    value: code,
+    label: name,
+  }));
 
   return (
     <form className="flex flex-col gap-6">
       <fieldset className="flex flex-wrap gap-2">
         <legend className="sr-only">{t("filters.legend")}</legend>
-        {selects
-          .filter((select) => select.options.length > 0)
-          .map((select) => (
-            <FilterSelect
-              key={select.name}
-              {...register(select.name)}
-              label={t(`filters.${select.filter}.label`)}
-              emptyOption={t(`filters.${select.filter}.all`)}
-              options={select.options}
-              chosen={chosen[select.name]}
-              width={select.width}
-            />
-          ))}
+        {collections.length > 0 && (
+          <FilterSelect
+            {...register("colecao")}
+            label={t("filters.publisherCollection.label")}
+            emptyOption={t("filters.publisherCollection.all")}
+            options={collections}
+            chosen={chosen.colecao}
+            width="w-80"
+          />
+        )}
         <FilterToggle {...register("pre-venda")} label={t("filters.preSale")} />
         <FilterToggle {...register("pendentes")} label={t("filters.pending")} />
       </fieldset>
@@ -110,7 +93,6 @@ function fieldsFrom(params: URLSearchParams): FilterFields {
   const text = (name: keyof FilterFields) => params.get(name) ?? "";
   return {
     colecao: text("colecao"),
-    linha: text("linha"),
     "pre-venda": params.get("pre-venda") === "1",
     pendentes: params.get("pendentes") === "1",
     ordem: text("ordem"),

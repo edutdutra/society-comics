@@ -29,24 +29,21 @@ test("filtro e ordem mudam a lista e ficam no endereço", async ({ page }) => {
 
   await changeUntil(
     page,
-    () => filter(page, "Linha").selectOption("Estelar").then(),
-    "/?linha=Estelar",
+    () => filter(page, "Ordenar por").selectOption("Título").then(),
+    "/?ordem=titulo",
   );
-  await expect(items(page)).toHaveText([
-    /Liga Estelar 01/,
-    /Capitã Nebulosa 03/,
-  ]);
-  await expect(page.getByText("Linha: Estelar")).toBeVisible();
+  await expect(items(page).first()).toContainText("Capitã Nebulosa 03");
 
   await changeUntil(
     page,
-    () => filter(page, "Ordenar por").selectOption("Título").then(),
-    "/?linha=Estelar&ordem=titulo",
+    () =>
+      filter(page, "Coleção da editora").selectOption("Liga Estelar").then(),
+    "/?colecao=LIGES&ordem=titulo",
   );
-  await expect(items(page)).toHaveText([
-    /Capitã Nebulosa 03/,
-    /Liga Estelar 01/,
-  ]);
+  await expect(items(page)).toHaveText([/Liga Estelar 01/]);
+  await expect(
+    page.getByText("Coleção da editora: Liga Estelar"),
+  ).toBeVisible();
 });
 
 test("filtrar mantém a busca, e uma busca nova começa sem filtros", async ({
@@ -56,13 +53,11 @@ test("filtrar mantém a busca, e uma busca nova começa sem filtros", async ({
 
   await changeUntil(
     page,
-    () => filter(page, "Linha").selectOption("Estelar").then(),
-    "/?busca=capita&linha=Estelar",
+    () =>
+      filter(page, "Coleção da editora").selectOption("Capitã Nebulosa").then(),
+    "/?busca=capita&colecao=CANEB",
   );
-  await expect(items(page)).toHaveText([
-    /Capitã Nebulosa 03/,
-    /Liga Estelar 01/,
-  ]);
+  await expect(items(page)).toHaveText([/Capitã Nebulosa 03/]);
 
   const searchbox = page.getByRole("searchbox", { name: "Buscar publicações" });
   await searchbox.fill("liga");
@@ -130,7 +125,7 @@ test("no celular, busca e filtros continuam utilizáveis", async ({ page }) => {
 test("filtrar a partir de uma busca sem resultado mantém a ordem", async ({
   page,
 }) => {
-  await page.goto("/?linha=Estelar&pendentes=1&ordem=titulo");
+  await page.goto("/?pre-venda=1&pendentes=1&ordem=titulo");
   await expect(
     page.getByRole("heading", { name: "Nenhuma publicação encontrada" }),
   ).toBeVisible();
@@ -138,10 +133,7 @@ test("filtrar a partir de uma busca sem resultado mantém a ordem", async ({
   await changeUntil(
     page,
     () => page.getByRole("checkbox", { name: "Pendentes" }).uncheck(),
-    "/?linha=Estelar&ordem=titulo",
+    "/?pre-venda=1&ordem=titulo",
   );
-  await expect(items(page)).toHaveText([
-    /Capitã Nebulosa 03/,
-    /Liga Estelar 01/,
-  ]);
+  await expect(items(page)).toHaveText([/Liga Estelar 01/]);
 });
