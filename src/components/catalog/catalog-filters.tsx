@@ -12,8 +12,6 @@ import type { FilterOptions } from "@/server/schemas/catalog/filter-options";
 /** Os campos do formulário, com os nomes dos parâmetros do endereço. */
 type FilterFields = {
   colecao: string;
-  ano: string;
-  encadernacao: string;
   linha: string;
   "pre-venda": boolean;
   pendentes: boolean;
@@ -59,19 +57,6 @@ export function CatalogFilters({ options, children }: CatalogFiltersProps) {
         value: code,
         label: name,
       })),
-    },
-    {
-      name: "ano",
-      filter: "year",
-      options: options.years.map((year) => ({
-        value: String(year),
-        label: String(year),
-      })),
-    },
-    {
-      name: "encadernacao",
-      filter: "binding",
-      options: options.bindings.map((value) => ({ value, label: value })),
     },
     {
       name: "linha",
@@ -122,8 +107,6 @@ function fieldsFrom(params: URLSearchParams): FilterFields {
   const text = (name: keyof FilterFields) => params.get(name) ?? "";
   return {
     colecao: text("colecao"),
-    ano: text("ano"),
-    encadernacao: text("encadernacao"),
     linha: text("linha"),
     "pre-venda": params.get("pre-venda") === "1",
     pendentes: params.get("pendentes") === "1",

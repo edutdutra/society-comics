@@ -135,8 +135,6 @@ Um service novo, que recebe os repositórios de Publication, Series e Issue. Fic
 CatalogQuery = {
   text?: string,
   publisherCollection?: string,       // código
-  year?: number,
-  binding?: string,
   editorial?: string,
   preSale?: true,
   pending?: true,
@@ -175,9 +173,9 @@ PublicationSummary = {
   - `title`: `search.title` crescente.
   - `number`: `search.collection`, o código (separa duas coleções com o mesmo nome) e `search.number` (`10` depois de `9`; sem número, antes do primeiro).
 - **Filtros:**
-  - `year`: intervalo de `releaseDate` dentro do ano.
   - `publisherCollection`: `publisherCollection.code`.
-  - `binding`, `editorial`, `isPreSale` e `pending`: igualdade.
+  - `editorial`, `isPreSale` e `pending`: igualdade.
+  - Sem filtro de ano: a `releaseDate` da Panini é a da última impressão, e uma reimpressão da nº 1 apareceria no ano errado. Sem filtro de encadernação, por escolha do produto.
   - Os filtros se combinam entre si e com o texto.
 - **Página além do fim:** devolve `items` vazio, com o `total` real.
 
@@ -198,14 +196,14 @@ PublicationDetail = {
 
 Um dado ausente vem `null`, e o front escreve "não informado". O ISBN e o preço não saem do service, porque não aparecem na tela. O detalhe é montado pelo schema de saída `PublicationDetailFromDocumentSchema` (`schemas/catalog/`), que guarda o transform a partir do documento; o front usa o type inferido dele.
 
-**`filterOptions() → { publisherCollections: [{ code, name }], years: number[], bindings: string[], editorials: string[] }`**
-- Só valores que existem nas Publications não apagadas, em ordem alfabética. Os anos vêm em ordem decrescente.
+**`filterOptions() → { publisherCollections: [{ code, name }], editorials: string[] }`**
+- Só valores que existem nas Publications não apagadas, em ordem alfabética.
 - Com nomes diferentes para o mesmo código, a coleção aparece uma vez, com o primeiro nome em ordem alfabética.
 
 ### Páginas
 
 **`/`: Publicações**
-- **Parâmetros da URL:** `busca`, `colecao` (código da Publisher Collection), `ano`, `encadernacao`, `linha`, `pre-venda=1`, `pendentes=1`, `ordem` (`recentes` \| `titulo` \| `numero`) e `pagina`.
+- **Parâmetros da URL:** `busca`, `colecao` (código da Publisher Collection), `linha`, `pre-venda=1`, `pendentes=1`, `ordem` (`recentes` \| `titulo` \| `numero`) e `pagina`.
 - **Leitura dos parâmetros:** um schema Zod os traduz para a `CatalogQuery`. Um parâmetro com formato inválido é ignorado, nunca vira erro; um valor bem formado que não existe no Catalog (uma coleção que não há) só não acha nada.
 - **Estrutura:** cabeçalho com a busca, filtros, total, grade de capas e paginação. Os resultados ficam em `<Suspense>`, com um esqueleto enquanto carregam.
 - **Busca e filtros:** a busca do cabeçalho é um formulário GET e começa uma busca nova, sem filtros. Os filtros e a ordem são um formulário cliente com react-hook-form, cujos campos têm os nomes dos parâmetros: a cada mudança, ele navega para o endereço com a busca atual e só os campos preenchidos, voltando à primeira página. Os filtros dependem de JavaScript.

@@ -122,17 +122,12 @@ export class CatalogService {
   /** Os valores que os filtros oferecem: só os que existem nas Publications não apagadas. */
   async filterOptions(): Promise<FilterOptions> {
     const { publications } = this.deps;
-    const [publisherCollections, releaseDates, bindings, editorials] =
-      await Promise.all([
-        publications.distinct("publisherCollection"),
-        publications.distinct("releaseDate"),
-        publications.distinct("binding"),
-        publications.distinct("editorial"),
-      ]);
+    const [publisherCollections, editorials] = await Promise.all([
+      publications.distinct("publisherCollection"),
+      publications.distinct("editorial"),
+    ]);
     return FilterOptionsFromValuesSchema.parse({
       publisherCollections,
-      releaseDates,
-      bindings,
       editorials,
     });
   }
@@ -181,9 +176,6 @@ export class CatalogService {
   private static chosenFilters(query: CatalogQuery): Filter<Publication> {
     const fields = {
       "publisherCollection.code": query.publisherCollection,
-      // `releaseDate` é `AAAA-MM-DD`
-      releaseDate: query.year && { $regex: `^${query.year}-` },
-      binding: query.binding,
       editorial: query.editorial,
       isPreSale: query.preSale,
       pending: query.pending,

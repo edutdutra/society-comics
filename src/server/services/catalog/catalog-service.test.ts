@@ -377,8 +377,6 @@ describe("filtros", () => {
       { publisherCollection: "SAGA" },
       ["Saga 2", "Saga 1"],
     ],
-    ["ano", { year: 2026 }, ["Saga 2", "Avulsa"]],
-    ["encadernação", { binding: "Capa dura" }, ["Avulsa", "Saga 1"]],
     ["linha editorial", { editorial: "DC" }, ["Saga 2", "Saga 1"]],
     ["pré-venda", { preSale: true }, ["Saga 2"]],
     ["pendentes", { pending: true }, ["Avulsa"]],
@@ -387,10 +385,10 @@ describe("filtros", () => {
   });
 
   it("combina os filtros entre si e com o texto, e o total conta só os que passam", async () => {
-    const byFilters = await filtered({ binding: "Capa dura", year: 2026 });
+    const byFilters = await filtered({ editorial: "DC", preSale: true });
     const withText = await filtered({ editorial: "DC", text: "saga 1" });
 
-    expect(titles(byFilters)).toEqual(["Avulsa"]);
+    expect(titles(byFilters)).toEqual(["Saga 2"]);
     expect(byFilters.total).toBe(1);
     expect(titles(withText)).toEqual(["Saga 1"]);
   });
@@ -668,7 +666,7 @@ describe("documentos gravados antes de um campo existir", () => {
 });
 
 describe("filterOptions", () => {
-  it("devolve só os valores presentes nas Publications não apagadas, em ordem alfabética e os anos do mais novo para o mais velho", async () => {
+  it("devolve só os valores presentes nas Publications não apagadas, em ordem alfabética", async () => {
     await seed(
       publication({
         publisherCollection: { code: "SAGA", name: "A Saga", number: "1" },
@@ -704,8 +702,6 @@ describe("filterOptions", () => {
         { code: "SAGA", name: "A Saga" },
         { code: "ABS", name: "Absolute" },
       ],
-      years: [2026, 2024],
-      bindings: ["Brochura", "Capa dura"],
       editorials: ["DC", "Vertigo"],
     });
   });
@@ -731,8 +727,6 @@ describe("filterOptions", () => {
   it("sem Publications, tudo vazio", async () => {
     expect(await catalog.filterOptions()).toEqual({
       publisherCollections: [],
-      years: [],
-      bindings: [],
       editorials: [],
     });
   });

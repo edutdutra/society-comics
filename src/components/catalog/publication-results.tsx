@@ -21,8 +21,7 @@ type PublicationResultsProps = {
   searchParams: Promise<UrlParams>;
 };
 
-const { year, publisherCollection, binding, editorial } =
-  CatalogQuerySchema.shape;
+const { publisherCollection, editorial } = CatalogQuerySchema.shape;
 
 /** Um número escrito só com dígitos (nada de `1e3` ou `0x10`). */
 const DigitsSchema = z
@@ -55,8 +54,6 @@ const CatalogParamsSchema = z
         .transform((text) => text.slice(0, CATALOG_TEXT_MAX_LENGTH)),
     ),
     colecao: ignoreInvalid(publisherCollection),
-    ano: ignoreInvalid(DigitsSchema.pipe(year.unwrap())),
-    encadernacao: ignoreInvalid(binding),
     linha: ignoreInvalid(editorial),
     "pre-venda": ignoreInvalid(CheckedSchema),
     pendentes: ignoreInvalid(CheckedSchema),
@@ -70,8 +67,6 @@ const CatalogParamsSchema = z
     (params): CatalogQuery => ({
       text: params.busca,
       publisherCollection: params.colecao,
-      year: params.ano,
-      binding: params.encadernacao,
       editorial: params.linha,
       preSale: params["pre-venda"],
       pending: params.pendentes,

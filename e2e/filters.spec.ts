@@ -89,14 +89,14 @@ test("um endereço com parâmetros inválidos mostra a lista normalmente", async
   page,
 }) => {
   await page.goto(
-    "/?ano=abc&encadernacao=&ordem=xyz&pre-venda=talvez&pendentes=sim&pagina=-3",
+    "/?colecao=&ordem=xyz&pre-venda=talvez&pendentes=sim&pagina=-3",
   );
   await expect(page.getByText("30 publicações", { exact: true })).toBeVisible();
   await expect(items(page)).toHaveCount(24);
   await expect(items(page).first()).toContainText("Liga Estelar 01");
 
-  // fora dos limites da busca: um ano de cinco dígitos e um código enorme
-  await page.goto(`/?ano=12345&colecao=${"X".repeat(300)}`);
+  // fora dos limites da busca: um código enorme
+  await page.goto(`/?colecao=${"X".repeat(300)}`);
   await expect(page.getByText("30 publicações", { exact: true })).toBeVisible();
 });
 
@@ -114,12 +114,16 @@ test("no celular, busca e filtros continuam utilizáveis", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto("/");
 
-  const year = filter(page, "Ano");
-  const box = await year.boundingBox();
+  const collection = filter(page, "Coleção da editora");
+  const box = await collection.boundingBox();
   expect(box?.height).toBeGreaterThanOrEqual(44);
   expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(375);
 
-  await changeUntil(page, () => year.selectOption("2099").then(), "/?ano=2099");
+  await changeUntil(
+    page,
+    () => collection.selectOption("LIGES").then(),
+    "/?colecao=LIGES",
+  );
   await expect(items(page)).toHaveText([/Liga Estelar 01/]);
 });
 

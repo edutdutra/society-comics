@@ -82,15 +82,15 @@ Só os que as páginas de Publicações e da Publicação usam.
 ### Busca
 
 - Campo de 44px de altura, fundo `card`, borda `input`, raio 12px, ícone de lupa à esquerda em `muted-foreground`.
-- Placeholder: "Título, autor, ISBN ou edição original". Tem `<label>` (pode ser só para leitores de tela).
+- Placeholder: "Título, autor ou edição original". Tem `<label>` (pode ser só para leitores de tela).
 - Foco: contorno de 2px em `ring`.
 
 ### Filtros e ordem
 
 - Uma linha de chips que quebra quando falta espaço: 36px de altura, raio 12px, fundo `card`, borda `border`, texto 13px/500.
-- Chip de seleção (Coleção da editora, Ano, Encadernação, Linha) leva um chevron; chip de alternância (Pré-venda, Pendentes) não.
+- Chip de seleção (Coleção da editora, Linha) leva um chevron; chip de alternância (Pré-venda, Pendentes) não.
 - **Ativo:** fundo `primary`, texto `primary-foreground`, e o valor escolhido no rótulo ("Linha: DC").
-- A ordem fica num seletor à direita do total ("Mais recentes", "Título", "Número na coleção").
+- A ordem fica num seletor à direita do total ("Mais recentes", "Título", "Número").
 - No celular, os chips continuam na linha que quebra; os alvos de toque crescem para 44px.
 
 ### Total

@@ -8,10 +8,7 @@ export const FilterOptionsSchema = z.object({
   publisherCollections: z.array(
     z.object({ code: z.string(), name: z.string() }),
   ),
-  /** Do mais novo para o mais velho. */
-  years: z.array(z.number().int()),
-  /** Em ordem alfabética, como `editorials`. */
-  bindings: z.array(z.string()),
+  /** Em ordem alfabética. */
   editorials: z.array(z.string()),
 });
 
@@ -31,8 +28,6 @@ const distinct = <T extends z.ZodType>(value: T) =>
 export const FilterOptionsFromValuesSchema = z
   .object({
     publisherCollections: distinct(PublisherCollectionSchema),
-    releaseDates: distinct(z.string()),
-    bindings: distinct(z.string()),
     editorials: distinct(z.string()),
   })
   .transform((values) => {
@@ -43,11 +38,8 @@ export const FilterOptionsFromValuesSchema = z
     for (const { code, name } of byName) {
       if (!byCode.has(code)) byCode.set(code, { code, name });
     }
-    const years = values.releaseDates.map((date) => Number(date.slice(0, 4)));
     return {
       publisherCollections: [...byCode.values()],
-      years: [...new Set(years)].sort((a, b) => b - a),
-      bindings: values.bindings.sort(TextUtils.compare),
       editorials: values.editorials.sort(TextUtils.compare),
     };
   })
