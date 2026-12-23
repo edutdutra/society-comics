@@ -21,10 +21,6 @@ export const CatalogQuerySchema = z.object({
   text: z.string().max(CATALOG_TEXT_MAX_LENGTH).optional(),
   /** O código da Publisher Collection. */
   publisherCollection: FilterValueSchema.optional(),
-  /** O ano de lançamento. */
-  year: z.number().int().min(1000).max(9999).optional(),
-  binding: FilterValueSchema.optional(),
-  editorial: FilterValueSchema.optional(),
   /** Só as pré-vendas. */
   preSale: z.literal(true).optional(),
   /** Só as pendentes. */

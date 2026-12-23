@@ -6,7 +6,7 @@
   "Header": {
     "home": "Society Comics",
     "searchLabel": "Buscar publicações",
-    "searchPlaceholder": "Título, autor, ISBN ou edição original"
+    "searchPlaceholder": "Título, autor ou edição original"
   },
   "Catalog": {
     "title": "Publicações",
@@ -24,9 +24,6 @@
         "label": "Coleção da editora",
         "all": "Todas as coleções"
       },
-      "year": { "label": "Ano", "all": "Todos os anos" },
-      "binding": { "label": "Encadernação", "all": "Todas as encadernações" },
-      "editorial": { "label": "Linha", "all": "Todas as linhas" },
       "preSale": "Pré-venda",
       "pending": "Pendentes"
     },
@@ -34,7 +31,7 @@
       "label": "Ordenar por",
       "recent": "Mais recentes",
       "title": "Título",
-      "number": "Número na coleção"
+      "number": "Número"
     },
     "empty": {
       "title": "O catálogo está vazio",

@@ -243,11 +243,11 @@ describe("PaniniImporterService.toRecord", () => {
       code: "ABCDE001",
       kind: "regular",
       url: "https://panini.com.br/heroi-exemplo-vol-01",
-      title: "Herói Exemplo Vol. 01",
+      title: "Herói Exemplo",
       isbn: "9780000000001",
       publisherCollection: {
         code: "ABCDE",
-        name: "HEROI EXEMPLO",
+        name: "Herói Exemplo",
         number: "1",
       },
       pages: 148,
@@ -299,7 +299,6 @@ describe("PaniniImporterService.toRecord", () => {
       missingFields: [
         "isbn",
         "publisherCollection",
-        "publisherCollectionNumber",
         "pages",
         "binding",
         "releaseDate",
@@ -318,13 +317,13 @@ describe("PaniniImporterService.toRecord", () => {
         !["isbn", "number", "author", "product_contains"].includes(code),
     );
 
-    const record = PaniniImporterService.toRecord(product(null), {
-      items,
-      complete: false,
-    });
+    const record = PaniniImporterService.toRecord(
+      { ...product(null), name: "Herói Exemplo" },
+      { items, complete: false },
+    );
 
     expect(record).toMatchObject({
-      publisherCollection: { code: "ABCDE", name: "HEROI EXEMPLO" },
+      publisherCollection: { code: "ABCDE", name: "Herói Exemplo" },
       pages: 148,
       binding: "Capa dura",
       releaseDate: "2027-01-21",
@@ -332,12 +331,7 @@ describe("PaniniImporterService.toRecord", () => {
       isPreSale: true,
       coverUrl: "https://cdn.example.test/capa.webp",
       authors: [],
-      missingFields: [
-        "isbn",
-        "publisherCollectionNumber",
-        "authors",
-        "originalContent",
-      ],
+      missingFields: ["isbn", "authors", "originalContent"],
     });
     expect(record.publisherCollection?.number).toBeUndefined();
     expect(record.isbn).toBeUndefined();
@@ -345,7 +339,9 @@ describe("PaniniImporterService.toRecord", () => {
   });
 
   it("conta como faltando um campo de que só parte dos atributos voltou", () => {
-    const items = ALL_ATTRIBUTES.filter(({ code }) => code !== "collection");
+    const items = ALL_ATTRIBUTES.filter(
+      ({ code }) => code !== "collection_code",
+    );
 
     const record = PaniniImporterService.toRecord(product(null), {
       items,
@@ -380,6 +376,133 @@ describe("PaniniImporterService.toRecord", () => {
     expect(record.releaseDate).toBeUndefined();
     expect(record.isbn).toBe("9780000000001");
     expect(record.missingFields).toEqual(["pages", "releaseDate"]);
+  });
+
+  describe("título e Publisher Collection", () => {
+    const record = (name: string, number?: string) =>
+      PaniniImporterService.toRecord({
+        ...product([
+          { code: "collection_code", value: "ABCDE" },
+          { code: "collection", value: "NOME INTERNO N.01" },
+          ...(number === undefined ? [] : [{ code: "number", value: number }]),
+        ]),
+        name,
+      });
+
+    it.each([
+      [
+        "Absolute Caçador De Marte 01",
+        "1",
+        "Absolute Caçador De Marte",
+        "Absolute Caçador De Marte",
+        "1",
+      ],
+      ["Batman (2025) 16", "16", "Batman (2025)", "Batman (2025)", "16"],
+      [
+        "Batman: Silêncio 2 - 02",
+        "2",
+        "Batman: Silêncio 2",
+        "Batman: Silêncio 2",
+        "2",
+      ],
+      [
+        "A Saga Do Batman Vol. 15/71",
+        "71",
+        "A Saga Do Batman",
+        "A Saga Do Batman",
+        "71",
+      ],
+      [
+        "A Saga Da Liga Da Justiça 01/24",
+        "24",
+        "A Saga Da Liga Da Justiça",
+        "A Saga Da Liga Da Justiça",
+        "24",
+      ],
+      [
+        "Grandes Heróis DC: Os Novos 52 Vol. 10 - Superman: Qual O Preço Do Amanhã?",
+        "10",
+        "Grandes Heróis DC: Os Novos 52 - Superman: Qual O Preço Do Amanhã?",
+        "Grandes Heróis DC: Os Novos 52",
+        "10",
+      ],
+      [
+        "Sandman Apresenta Vol. 6: Garotos Detetives Mortos",
+        "6",
+        "Sandman Apresenta: Garotos Detetives Mortos",
+        "Sandman Apresenta",
+        "6",
+      ],
+    ])("%s: o título perde a numeração e a coleção é o nome antes dela", (name, number, title, collection, expected) => {
+      expect(record(name, number)).toMatchObject({
+        title,
+        publisherCollection: {
+          code: "ABCDE",
+          name: collection,
+          number: expected,
+        },
+      });
+    });
+
+    it("sem o número da Panini, usa o do título e não o conta como faltando", () => {
+      // o atributo `number` não voltou na recuperação em partes
+      const items = ALL_ATTRIBUTES.filter(({ code }) => code !== "number");
+      const fromTitle = PaniniImporterService.toRecord(
+        { ...product(null), name: "Absolute Superman 04" },
+        { items, complete: false },
+      );
+      const fromTotal = record("A Saga Do Batman Vol. 3/59");
+
+      expect(fromTitle).toMatchObject({
+        title: "Absolute Superman",
+        publisherCollection: { name: "Absolute Superman", number: "4" },
+        missingFields: [],
+      });
+      expect(fromTotal.publisherCollection?.number).toBe("59");
+    });
+
+    it.each([
+      // edição única: a Panini põe nº 1, que não quer dizer nada
+      ["Batman: Lenda Imortal", "1"],
+      ["Batman: Ano Um (DC De Bolso)", "14"],
+      // o número do título não é o da Panini: faz parte do nome
+      ["Superman 1978", "1"],
+    ])("%s: sem numeração no título, é edição única, sem número, e o título é também o nome da coleção", (name, number) => {
+      const result = record(name, number);
+
+      expect(result).toMatchObject({
+        title: name,
+        publisherCollection: { code: "ABCDE", name },
+        missingFields: [],
+      });
+      expect(result.publisherCollection?.number).toBeUndefined();
+    });
+
+    it("sem Publisher Collection, o título fica com a numeração", () => {
+      const record = PaniniImporterService.toRecord({
+        ...product([]),
+        name: "Absolute Batman 03",
+      });
+
+      expect(record.title).toBe("Absolute Batman 03");
+      expect(record.publisherCollection).toBeUndefined();
+    });
+
+    it("a variante perde o sufixo de capa variante e a numeração", () => {
+      const variant = PaniniImporterService.toRecord({
+        ...product([
+          { code: "collection_code", value: "ABATM" },
+          { code: "number", value: "7" },
+        ]),
+        sku: "ABATM007V2",
+        name: "Absolute Batman 07 - Capa Variante 2",
+      });
+
+      expect(variant).toMatchObject({
+        title: "Absolute Batman",
+        publisherCollection: { name: "Absolute Batman", number: "7" },
+      });
+    });
   });
 
   it.each([

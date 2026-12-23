@@ -50,7 +50,7 @@ Claro e escuro, pela preferência do sistema (`prefers-color-scheme`), sem botã
 | Título da página (`h1`) | Space Grotesk | 28px / 700 (24px no celular) |
 | Título de seção (`h2`) | Space Grotesk | 18px / 600 |
 | Corpo | Inter | 16px / 400 (14px em listas e filtros) |
-| Título no cartão | Inter | 14px / 600, até 2 linhas |
+| Título no cartão | Inter | 14px / 600, sempre 2 linhas de altura |
 | Metadados | Inter | 12px / 400, `muted-foreground` |
 | Selo | Inter | 11px / 600 |
 | Rótulo pequeno | Inter | 12px / 600, maiúsculas, espaçamento 0,08em |
@@ -82,15 +82,16 @@ Só os que as páginas de Publicações e da Publicação usam.
 ### Busca
 
 - Campo de 44px de altura, fundo `card`, borda `input`, raio 12px, ícone de lupa à esquerda em `muted-foreground`.
-- Placeholder: "Título, autor, ISBN ou edição original". Tem `<label>` (pode ser só para leitores de tela).
+- Placeholder: "Título, autor ou edição original". Tem `<label>` (pode ser só para leitores de tela).
 - Foco: contorno de 2px em `ring`.
 
 ### Filtros e ordem
 
 - Uma linha de chips que quebra quando falta espaço: 36px de altura, raio 12px, fundo `card`, borda `border`, texto 13px/500.
-- Chip de seleção (Coleção da editora, Ano, Encadernação, Linha) leva um chevron; chip de alternância (Pré-venda, Pendentes) não.
-- **Ativo:** fundo `primary`, texto `primary-foreground`, e o valor escolhido no rótulo ("Linha: DC").
-- A ordem fica num seletor à direita do total ("Mais recentes", "Título", "Número na coleção").
+- Chip de seleção (Coleção da editora) leva um chevron; chip de alternância (Pré-venda, Pendentes) não.
+- O chip de seleção não muda de tamanho ao escolher: Coleção da editora tem 320px, e o valor que não cabe ganha reticências ("Coleção da editora: Absolute Caçador…"). O seletor da ordem tem a largura da opção mais longa.
+- **Ativo:** fundo `primary`, texto `primary-foreground`, e o valor escolhido no rótulo ("Coleção da editora: Absolute Batman").
+- A ordem fica num seletor à direita do total ("Mais recentes", "Título", "Número").
 - No celular, os chips continuam na linha que quebra; os alvos de toque crescem para 44px.
 
 ### Total
@@ -105,7 +106,8 @@ Só os que as páginas de Publicações e da Publicação usam.
 ### Cartão da publicação
 
 - Um link para a página da Publicação, com fundo `card`, padding de 10px, raio 16px e a sombra do tema claro.
-- Por dentro: a capa e, abaixo dela, o título (14px/600, até 2 linhas) e uma linha de metadados (12px, `muted-foreground`): "Coleção da editora · nº 12".
+- Por dentro: a capa e, abaixo dela, o título (14px/600), sempre com a altura de 2 linhas, cortado com reticências se passar delas: os cartões de uma fileira ficam do mesmo tamanho.
+- Os selos ficam sobre a capa: Pré-venda, Pendente e "3 capas" no canto superior esquerdo; o número na Publisher Collection ("nº 12") no direito, só quando a Publication tem número (uma edição única não tem). O nome da coleção não aparece: o título já é ele.
 - Quando a Publication casou por uma Issue na busca, uma linha a mais: "Contém Batman (2016) #45", 12px/500 em `primary`.
 - Hover e foco: a sombra cresce um pouco e o título fica `primary`.
 
@@ -133,6 +135,7 @@ Raio 8px, padding 3px × 8px, texto 11px/600.
 | Pré-venda | `presale` | `presale-foreground` |
 | Pendente | `pending` | `pending-foreground` |
 | "3 capas" (só com mais de uma) | `primary` | `primary-foreground` |
+| "nº 12" (no canto oposto aos outros) | `card` | `card-foreground` |
 
 ### Paginação
 

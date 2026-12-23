@@ -2,6 +2,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { PublicationBadges } from "@/components/catalog/publication-badges";
 import { PublicationCover } from "@/components/catalog/publication-cover";
+import { Badge } from "@/components/ui/badge";
 import type { PublicationSummary } from "@/server/schemas/catalog/publication-summary";
 
 type PublicationCardProps = {
@@ -9,12 +10,13 @@ type PublicationCardProps = {
 };
 
 /**
- * Um item da grade: a capa com os selos, o título, a Publisher Collection e,
- * quando a busca casou por uma Issue, a linha "Contém".
+ * Um item da grade: a capa com os selos (o número na Publisher Collection
+ * no canto oposto), o título, sempre com a altura de duas linhas, e, quando
+ * a busca casou por uma Issue, a linha "Contém".
  */
 export function PublicationCard({ publication }: PublicationCardProps) {
   const t = useTranslations("Catalog");
-  const collection = publication.publisherCollection;
+  const number = publication.publisherCollection?.number;
 
   return (
     <Link
@@ -33,18 +35,17 @@ export function PublicationCard({ publication }: PublicationCardProps) {
           coverCount={publication.coverCount}
           className="absolute top-2 left-2 flex-col items-start"
         />
+        {number && (
+          <Badge variant="neutral" className="absolute top-2 right-2">
+            {t("number", { number })}
+          </Badge>
+        )}
       </div>
       <div className="flex flex-col gap-0.5 px-0.5">
-        <span className="line-clamp-2 text-sm font-semibold group-hover:text-primary group-focus-visible:text-primary">
+        {/* duas linhas sempre: os cartões de uma fileira ficam do mesmo tamanho */}
+        <span className="line-clamp-2 min-h-[2lh] text-sm font-semibold group-hover:text-primary group-focus-visible:text-primary">
           {publication.title}
         </span>
-        {collection && (
-          <span className="text-xs text-muted-foreground">
-            {collection.name}
-            {collection.number &&
-              ` · ${t("number", { number: collection.number })}`}
-          </span>
-        )}
         {publication.matchedIssue && (
           <span className="text-xs font-medium text-primary">
             {t("contains", { issue: publication.matchedIssue.name })}

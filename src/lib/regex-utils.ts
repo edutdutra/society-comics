@@ -52,6 +52,25 @@ export class RegexUtils {
   /** O sufixo de capa variante no nome de um produto da Panini (` - Capa Variante 2`). */
   static readonly PANINI_VARIANT_TITLE_SUFFIX =
     /\s*[-\u2013\u2014]\s*Capa Variante.*$/i;
+  /**
+   * Numeração "do total" no título da Panini (`A Saga Do Batman Vol. 15/71`,
+   * `A Saga Da Liga Da Justiça 01/24`): `name` é o que vem antes, `number`
+   * o número depois da barra, e `rest` o que vem depois.
+   */
+  static readonly PANINI_TITLE_NUMBER_OF_TOTAL =
+    /^(?<name>.+?)\s+(?:Vol(?:\.|ume)?\s*)?\d+\/(?<number>\d+)(?<rest>.*)$/i;
+  /**
+   * Volume no título da Panini (`Sandman Apresenta Vol. 6: Garotos…`):
+   * `name` é o que vem antes, `number` o do volume, e `rest` o que vem depois.
+   */
+  static readonly PANINI_TITLE_VOLUME =
+    /^(?<name>.+?)\s+Vol(?:\.|ume)?\s*(?<number>\d+)(?<rest>.*)$/i;
+  /**
+   * Número no fim do título da Panini, talvez depois de um traço
+   * (`Absolute Batman 03`, `Batman: Silêncio 2 - 02`): `name` é o que vem antes.
+   */
+  static readonly PANINI_TITLE_TRAILING_NUMBER =
+    /^(?<name>.+?)(?:\s+[-\u2013\u2014])?\s+(?<number>\d+)$/;
   /** O host de uma connection string; o grupo 1 é o host, sem usuário e senha. */
   static readonly CONNECTION_STRING_HOST = /^[^:]+:\/\/(?:[^@/]*@)?([^/?]+)/;
 

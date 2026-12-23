@@ -45,7 +45,7 @@ Ordenação e filtros não ganham índice: com alguns milhares de documentos, a 
 
 - `search.title`: as palavras do título, normalizadas por `TextUtils.toSearchWords` (comparáveis e sem pontuação) e separadas por espaço: `Batman: Ano Um` dá `batman ano um`.
 - `search.collection` e `search.number`, para a ordem `number`: o nome da Publisher Collection normalizado como o título (sem coleção, o próprio título, para a Publication ficar entre as coleções como se fosse a única da sua) e o número dela como inteiro (`null` sem número ou se não é um).
-- `search.terms`: as palavras normalizadas, sem repetição, do título, do nome da Publisher Collection, dos autores e dos títulos das Series em `contents`, mais o ISBN.
+- `search.terms`: as palavras normalizadas, sem repetição, do título, do nome e do número da Publisher Collection, dos autores e dos títulos das Series em `contents`, mais o ISBN. O número entra porque saiu do título: `absolute batman 3` acha a nº 3.
 - **Quem calcula:** o `PublicationRepository`, a cada `create` e `update` (pelo gancho `derive` do `BaseRepository`) e quando a capa principal assume a Publication (`replaceSource`), a partir dos campos do próprio documento. Quem chama nunca os informa, e uma Correction que mude o título os recalcula sozinha. Como dependem do documento inteiro, o `update` com campos derivados só grava se o documento não mudou desde a leitura (`updatedAt`); se mudou, relê e recalcula.
 - **Series Alias** não entram em `terms`. A busca por Issue as consulta na coleção `series` (ver CatalogService).
 
@@ -118,12 +118,18 @@ ImportReport = {
 
 **Título:** numa variante, o sufixo ` - Capa Variante…` sai do título (`Absolute Batman 07 - Capa Variante 2` vira `Absolute Batman 07`). Assim, uma Publication que só tem a variante já nasce com o título certo.
 
+**Título e Publisher Collection:** o atributo `collection` da Panini traz nomes internos (`ABSOLUTE FLASH N.01`, `SUPER-EROES AS LENDAS DC`), então o nome da coleção sai do título, e o título perde a numeração, que o número na coleção já mostra.
+- **A numeração** é a primeira destas formas que casar no título: "do total" (`A Saga Do Batman Vol. 15/71`, `A Saga Da Liga Da Justiça 01/24`, com o número depois da barra), volume (`Sandman Apresenta Vol. 6: Garotos Detetives Mortos`) e número no fim, talvez depois de um traço (`Absolute Batman 03`, `Batman: Silêncio 2 - 02`).
+- **O nome da coleção** é o que vem antes da numeração; **o título** é o título sem ela, com o subtítulo (`Grandes Heróis DC: Os Novos 52 Vol. 10 - Superman: …` vira `Grandes Heróis DC: Os Novos 52 - Superman: …`).
+- **O número** é o do título. Por isso nunca falta: a Panini às vezes não manda o atributo `number`, e o título o tem.
+- **Edição única:** quando o título não tem numeração (`Batman: Lenda Imortal`, `Batman: Ano Um (DC De Bolso)`) ou o número dele não é o do atributo `number`, porque então faz parte do nome (`Superman 1978`, nº 1), a Publication fica sem número, mesmo que a Panini ponha um ("nº 1"). O título fica inteiro e é também o nome da coleção. Sem `collection_code`, não há coleção, e o título fica com a numeração.
+
 **Mapeamento:** além da tabela da spec 0001:
 
 | `ImportRecord` | Panini |
 |---|---|
 | `url` | `https://panini.com.br/` + `url_key` |
-| `publisherCollection` | `collection_code` + `collection` + `number` |
+| `publisherCollection` | `collection_code` + `number`, com o nome e o número tirados do título (ver acima) |
 
 ### `CatalogService`
 
@@ -135,9 +141,6 @@ Um service novo, que recebe os repositórios de Publication, Series e Issue. Fic
 CatalogQuery = {
   text?: string,
   publisherCollection?: string,       // código
-  year?: number,
-  binding?: string,
-  editorial?: string,
   preSale?: true,
   pending?: true,
   sort: "recent" | "title" | "number", // padrão "recent"
@@ -152,7 +155,7 @@ PublicationPage = {
 PublicationSummary = {
   id, title, coverUrl, isPreSale, pending,
   coverCount: number,                 // 1 + variants
-  publisherCollection: { name, number } | null,              // a linha "Coleção · nº" do cartão
+  publisherCollection: { name, number } | null,              // o selo "nº" do cartão
   matchedIssue: { name, searchText } | null,   // a linha "Contém": a Issue como na página da Publication
 }
 ```
@@ -172,12 +175,12 @@ PublicationSummary = {
   Dentro de cada grupo, vale a ordem escolhida.
 - **Ordens:**
   - `recent`: as pré-vendas no topo, mesmo sem data ou com a data da fonte já passada; depois, `releaseDate` decrescente, com a data vazia por último.
-  - `title`: `search.title` crescente.
+  - `title`: `search.title` crescente; o mesmo título (as Publications de uma coleção) segue `search.number`.
   - `number`: `search.collection`, o código (separa duas coleções com o mesmo nome) e `search.number` (`10` depois de `9`; sem número, antes do primeiro).
 - **Filtros:**
-  - `year`: intervalo de `releaseDate` dentro do ano.
   - `publisherCollection`: `publisherCollection.code`.
-  - `binding`, `editorial`, `isPreSale` e `pending`: igualdade.
+  - `isPreSale` e `pending`: igualdade.
+  - Sem filtro de ano: a `releaseDate` da Panini é a da última impressão, e uma reimpressão da nº 1 apareceria no ano errado. Sem filtro de encadernação, por escolha do produto, nem de linha editorial: por enquanto o Catalog é só DC.
   - Os filtros se combinam entre si e com o texto.
 - **Página além do fim:** devolve `items` vazio, com o `total` real.
 
@@ -198,14 +201,14 @@ PublicationDetail = {
 
 Um dado ausente vem `null`, e o front escreve "não informado". O ISBN e o preço não saem do service, porque não aparecem na tela. O detalhe é montado pelo schema de saída `PublicationDetailFromDocumentSchema` (`schemas/catalog/`), que guarda o transform a partir do documento; o front usa o type inferido dele.
 
-**`filterOptions() → { publisherCollections: [{ code, name }], years: number[], bindings: string[], editorials: string[] }`**
-- Só valores que existem nas Publications não apagadas, em ordem alfabética. Os anos vêm em ordem decrescente.
+**`filterOptions() → { publisherCollections: [{ code, name }] }`**
+- Só as Publisher Collections das Publications não apagadas, em ordem alfabética do nome.
 - Com nomes diferentes para o mesmo código, a coleção aparece uma vez, com o primeiro nome em ordem alfabética.
 
 ### Páginas
 
 **`/`: Publicações**
-- **Parâmetros da URL:** `busca`, `colecao` (código da Publisher Collection), `ano`, `encadernacao`, `linha`, `pre-venda=1`, `pendentes=1`, `ordem` (`recentes` \| `titulo` \| `numero`) e `pagina`.
+- **Parâmetros da URL:** `busca`, `colecao` (código da Publisher Collection), `pre-venda=1`, `pendentes=1`, `ordem` (`recentes` \| `titulo` \| `numero`) e `pagina`.
 - **Leitura dos parâmetros:** um schema Zod os traduz para a `CatalogQuery`. Um parâmetro com formato inválido é ignorado, nunca vira erro; um valor bem formado que não existe no Catalog (uma coleção que não há) só não acha nada.
 - **Estrutura:** cabeçalho com a busca, filtros, total, grade de capas e paginação. Os resultados ficam em `<Suspense>`, com um esqueleto enquanto carregam.
 - **Busca e filtros:** a busca do cabeçalho é um formulário GET e começa uma busca nova, sem filtros. Os filtros e a ordem são um formulário cliente com react-hook-form, cujos campos têm os nomes dos parâmetros: a cada mudança, ele navega para o endereço com a busca atual e só os campos preenchidos, voltando à primeira página. Os filtros dependem de JavaScript.

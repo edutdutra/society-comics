@@ -20,9 +20,10 @@ test("lista as Publicações, das mais recentes para as mais antigas, com os avi
     "Liga Estelar 01",
   );
   await expect(card(page, "Liga Estelar 01")).toContainText("Pré-venda");
-  await expect(card(page, "Liga Estelar 01")).toContainText(
-    "Liga Estelar · nº 1",
-  );
+  // o selo do número na coleção, sem o nome dela; sem número, sem selo
+  await expect(card(page, "Liga Estelar 01")).toContainText("nº 1");
+  await expect(card(page, "Liga Estelar 01")).not.toContainText("·");
+  await expect(card(page, "Sentinela Noturno 05")).not.toContainText("nº");
   await expect(card(page, "Guardiões da Aurora 12")).toContainText("Pendente");
   await expect(card(page, "Capitã Nebulosa 03")).toContainText("3 capas");
   // uma capa só não ganha selo

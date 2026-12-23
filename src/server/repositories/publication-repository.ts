@@ -66,13 +66,14 @@ export class PublicationRepository extends BaseRepository<
 
   /**
    * `title`, `collection` e `number`: para ordenar (ver o schema). `terms`:
-   * as palavras, sem repetição, do título, da Publisher Collection, dos
-   * autores e das Series reunidas, mais o ISBN.
+   * as palavras, sem repetição, do título, do nome e do número da Publisher
+   * Collection, dos autores e das Series reunidas, mais o ISBN.
    */
   private static searchOf(doc: SearchSource): PublicationSearch {
     const texts = [
       doc.title,
       doc.publisherCollection?.name ?? "",
+      doc.publisherCollection?.number ?? "",
       ...doc.authors,
       ...doc.contents.map((issue) => issue.series.title),
     ];

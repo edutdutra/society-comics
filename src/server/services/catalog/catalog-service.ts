@@ -49,13 +49,14 @@ export class CatalogService {
    * - `recent`: as pré-vendas no topo, mesmo sem data ou com a data da
    *   fonte já passada; depois, `releaseDate` decrescente, com a data vazia
    *   por último.
-   * - `title`: `search.title`, já sem acentos nem caixa.
+   * - `title`: `search.title`, já sem acentos nem caixa; o mesmo título
+   *   (as Publications de uma coleção) segue o número.
    * - `number`: `search.collection` (o código separa duas coleções com o
    *   mesmo nome) e `search.number`, o número como inteiro.
    */
   private static readonly SORTS: Record<CatalogSort, Record<string, 1 | -1>> = {
     recent: { isPreSale: -1, releaseDate: -1, _id: -1 },
-    title: { "search.title": 1, _id: 1 },
+    title: { "search.title": 1, "search.number": 1, _id: 1 },
     number: {
       "search.collection": 1,
       "publisherCollection.code": 1,
@@ -122,19 +123,10 @@ export class CatalogService {
   /** Os valores que os filtros oferecem: só os que existem nas Publications não apagadas. */
   async filterOptions(): Promise<FilterOptions> {
     const { publications } = this.deps;
-    const [publisherCollections, releaseDates, bindings, editorials] =
-      await Promise.all([
-        publications.distinct("publisherCollection"),
-        publications.distinct("releaseDate"),
-        publications.distinct("binding"),
-        publications.distinct("editorial"),
-      ]);
-    return FilterOptionsFromValuesSchema.parse({
-      publisherCollections,
-      releaseDates,
-      bindings,
-      editorials,
-    });
+    const publisherCollections = await publications.distinct(
+      "publisherCollection",
+    );
+    return FilterOptionsFromValuesSchema.parse({ publisherCollections });
   }
 
   /** A Publication para a página dela, ou `null` se o id é inválido, não existe ou foi apagada. */
@@ -181,10 +173,6 @@ export class CatalogService {
   private static chosenFilters(query: CatalogQuery): Filter<Publication> {
     const fields = {
       "publisherCollection.code": query.publisherCollection,
-      // `releaseDate` é `AAAA-MM-DD`
-      releaseDate: query.year && { $regex: `^${query.year}-` },
-      binding: query.binding,
-      editorial: query.editorial,
       isPreSale: query.preSale,
       pending: query.pending,
     };

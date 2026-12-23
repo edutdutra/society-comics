@@ -11,7 +11,7 @@ export type FilterOption = {
 type FilterSelectProps = ComponentProps<"select"> & {
   /** O nome do filtro: o que o chip mostra sem valor, e o nome para leitores de tela. */
   label: string;
-  /** A primeira opção, de valor vazio (ex.: "Todas as linhas"). */
+  /** A primeira opção, de valor vazio (ex.: "Todas as coleções"). */
   emptyOption: string;
   options: FilterOption[];
   /** O valor escolhido, para o chip mostrá-lo. */
@@ -21,13 +21,17 @@ type FilterSelectProps = ComponentProps<"select"> & {
    * destaque (a ordem), mostra só a opção escolhida.
    */
   highlight?: boolean;
+  /** A largura fixa do chip em destaque (ex.: `w-64`); o texto que não cabe ganha reticências. */
+  width?: string;
 };
 
 /**
  * Um chip de seleção: o rótulo visível com o chevron, e por cima um
  * `<select>` nativo invisível, que abre a lista do sistema e cobre o chip
  * inteiro como alvo de toque. Os demais atributos vão para o `<select>`
- * (ex.: o `register` do react-hook-form).
+ * (ex.: o `register` do react-hook-form). O tamanho não muda com a
+ * escolha: o chip em destaque tem a largura `width`, e o sem destaque, a
+ * da opção mais longa.
  */
 export function FilterSelect({
   label,
@@ -35,6 +39,7 @@ export function FilterSelect({
   options,
   chosen,
   highlight = true,
+  width,
   ...select
 }: FilterSelectProps) {
   const t = useTranslations("Filters");
@@ -45,18 +50,29 @@ export function FilterSelect({
     display = t("active", { label, value: option.label });
   }
   if (!highlight) display = option?.label ?? emptyOption;
+  // sem destaque, todas as opções ocupam a mesma célula, invisíveis: o chip fica com a largura da maior
+  let sizers: string[] = [];
+  if (!highlight) sizers = [emptyOption, ...options.map((item) => item.label)];
 
   return (
     <div
       className={cn(
         "relative inline-flex h-11 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring sm:h-9",
+        highlight && width,
         active
           ? "border-primary bg-primary text-primary-foreground"
           : "border-border bg-card",
       )}
     >
-      <span aria-hidden="true">{display}</span>
-      <ChevronDownIcon aria-hidden="true" className="size-4" />
+      <span aria-hidden="true" className="grid min-w-0 flex-1">
+        <span className="col-start-1 row-start-1 truncate">{display}</span>
+        {sizers.map((text) => (
+          <span key={text} className="invisible col-start-1 row-start-1">
+            {text}
+          </span>
+        ))}
+      </span>
+      <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0" />
       <select
         {...select}
         aria-label={label}

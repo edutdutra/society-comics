@@ -70,8 +70,8 @@ export const PublicationSearchSchema = z.object({
   /** O número na Publisher Collection como inteiro; `null` sem número ou se não é um. */
   number: z.number().int().nullable(),
   /**
-   * As palavras comparáveis, sem repetição, do título, da Publisher
-   * Collection, dos autores e das Series reunidas, mais o ISBN.
+   * As palavras comparáveis, sem repetição, do título, do nome e do número
+   * da Publisher Collection, dos autores e das Series reunidas, mais o ISBN.
    */
   terms: z.array(z.string().min(1)),
 });

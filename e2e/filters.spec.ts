@@ -29,24 +29,21 @@ test("filtro e ordem mudam a lista e ficam no endereço", async ({ page }) => {
 
   await changeUntil(
     page,
-    () => filter(page, "Linha").selectOption("Estelar").then(),
-    "/?linha=Estelar",
+    () => filter(page, "Ordenar por").selectOption("Título").then(),
+    "/?ordem=titulo",
   );
-  await expect(items(page)).toHaveText([
-    /Liga Estelar 01/,
-    /Capitã Nebulosa 03/,
-  ]);
-  await expect(page.getByText("Linha: Estelar")).toBeVisible();
+  await expect(items(page).first()).toContainText("Capitã Nebulosa 03");
 
   await changeUntil(
     page,
-    () => filter(page, "Ordenar por").selectOption("Título").then(),
-    "/?linha=Estelar&ordem=titulo",
+    () =>
+      filter(page, "Coleção da editora").selectOption("Liga Estelar").then(),
+    "/?colecao=LIGES&ordem=titulo",
   );
-  await expect(items(page)).toHaveText([
-    /Capitã Nebulosa 03/,
-    /Liga Estelar 01/,
-  ]);
+  await expect(items(page)).toHaveText([/Liga Estelar 01/]);
+  await expect(
+    page.getByText("Coleção da editora: Liga Estelar"),
+  ).toBeVisible();
 });
 
 test("filtrar mantém a busca, e uma busca nova começa sem filtros", async ({
@@ -56,13 +53,11 @@ test("filtrar mantém a busca, e uma busca nova começa sem filtros", async ({
 
   await changeUntil(
     page,
-    () => filter(page, "Linha").selectOption("Estelar").then(),
-    "/?busca=capita&linha=Estelar",
+    () =>
+      filter(page, "Coleção da editora").selectOption("Capitã Nebulosa").then(),
+    "/?busca=capita&colecao=CANEB",
   );
-  await expect(items(page)).toHaveText([
-    /Capitã Nebulosa 03/,
-    /Liga Estelar 01/,
-  ]);
+  await expect(items(page)).toHaveText([/Capitã Nebulosa 03/]);
 
   const searchbox = page.getByRole("searchbox", { name: "Buscar publicações" });
   await searchbox.fill("liga");
@@ -89,14 +84,14 @@ test("um endereço com parâmetros inválidos mostra a lista normalmente", async
   page,
 }) => {
   await page.goto(
-    "/?ano=abc&encadernacao=&ordem=xyz&pre-venda=talvez&pendentes=sim&pagina=-3",
+    "/?colecao=&ordem=xyz&pre-venda=talvez&pendentes=sim&pagina=-3",
   );
   await expect(page.getByText("30 publicações", { exact: true })).toBeVisible();
   await expect(items(page)).toHaveCount(24);
   await expect(items(page).first()).toContainText("Liga Estelar 01");
 
-  // fora dos limites da busca: um ano de cinco dígitos e um código enorme
-  await page.goto(`/?ano=12345&colecao=${"X".repeat(300)}`);
+  // fora dos limites da busca: um código enorme
+  await page.goto(`/?colecao=${"X".repeat(300)}`);
   await expect(page.getByText("30 publicações", { exact: true })).toBeVisible();
 });
 
@@ -114,19 +109,23 @@ test("no celular, busca e filtros continuam utilizáveis", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto("/");
 
-  const year = filter(page, "Ano");
-  const box = await year.boundingBox();
+  const collection = filter(page, "Coleção da editora");
+  const box = await collection.boundingBox();
   expect(box?.height).toBeGreaterThanOrEqual(44);
   expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(375);
 
-  await changeUntil(page, () => year.selectOption("2099").then(), "/?ano=2099");
+  await changeUntil(
+    page,
+    () => collection.selectOption("LIGES").then(),
+    "/?colecao=LIGES",
+  );
   await expect(items(page)).toHaveText([/Liga Estelar 01/]);
 });
 
 test("filtrar a partir de uma busca sem resultado mantém a ordem", async ({
   page,
 }) => {
-  await page.goto("/?linha=Estelar&pendentes=1&ordem=titulo");
+  await page.goto("/?pre-venda=1&pendentes=1&ordem=titulo");
   await expect(
     page.getByRole("heading", { name: "Nenhuma publicação encontrada" }),
   ).toBeVisible();
@@ -134,10 +133,7 @@ test("filtrar a partir de uma busca sem resultado mantém a ordem", async ({
   await changeUntil(
     page,
     () => page.getByRole("checkbox", { name: "Pendentes" }).uncheck(),
-    "/?linha=Estelar&ordem=titulo",
+    "/?pre-venda=1&ordem=titulo",
   );
-  await expect(items(page)).toHaveText([
-    /Capitã Nebulosa 03/,
-    /Liga Estelar 01/,
-  ]);
+  await expect(items(page)).toHaveText([/Liga Estelar 01/]);
 });
