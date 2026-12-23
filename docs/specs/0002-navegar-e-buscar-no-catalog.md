@@ -156,7 +156,7 @@ PublicationPage = {
 PublicationSummary = {
   id, title, coverUrl, isPreSale, pending,
   coverCount: number,                 // 1 + variants
-  publisherCollection: { name, number } | null,              // a linha "Coleção · nº" do cartão
+  publisherCollection: { name, number } | null,              // o selo "nº" do cartão
   matchedIssue: { name, searchText } | null,   // a linha "Contém": a Issue como na página da Publication
 }
 ```

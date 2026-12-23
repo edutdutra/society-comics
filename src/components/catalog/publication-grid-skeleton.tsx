@@ -28,7 +28,7 @@ export function PublicationGridSkeleton() {
           >
             <div className="aspect-[2/3] w-full rounded-sm bg-muted" />
             <div className="h-3.5 w-4/5 rounded-sm bg-muted" />
-            <div className="h-3 w-1/2 rounded-sm bg-muted" />
+            <div className="h-3.5 w-1/2 rounded-sm bg-muted" />
           </div>
         ))}
       </div>
