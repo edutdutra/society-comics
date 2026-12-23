@@ -8,7 +8,7 @@ Implemente a issue passada como argumento (`#N` ou número).
 
 1. **Issue.** Leia com `gh issue view N --comments`, diga o título ao usuário e leia o PRD e a spec que ela referencia. Se alguma issue listada em "Bloqueada por" ainda estiver aberta, pare e avise.
 
-2. **Branch.** A partir da `main` atualizada, crie `N-slug-curto`.
+2. **Branch.** A partir da `main` atualizada, crie `issue-N/<título-curto-em-inglês>` (ex.: `issue-29/filter-and-sort`; regra no CLAUDE.md).
 
 3. **Implementação.** Chame a skill `tdd` e trabalhe nos seams definidos na spec (ou, sem spec, nos seams descritos no CLAUDE.md). Rode o typecheck e o arquivo de teste em foco com frequência. Termina quando cada critério de aceite da issue tem um teste verde que o comprova.
 

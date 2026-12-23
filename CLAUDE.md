@@ -53,6 +53,8 @@ Cada funcionalidade segue: `/prd` → `/spec` (só quando há complexidade técn
 
 Commits seguem o Conventional Commits, em inglês, com o número da issue como escopo: `feat(issue-6): import a Panini publisher collection`. Isso vale também para os commits de ajuste num PR. Commit sem issue usa `no-issue` como escopo (ex.: `chore(no-issue): update dependencies`).
 
+Branches seguem o mesmo escopo: `issue-<número>/<título-curto>`, ou `no-issue/<título-curto>` sem issue. O título é em inglês, em kebab-case, e diz o que a branch entrega: `issue-29/filter-and-sort`, `no-issue/general-cleanup`.
+
 ## Testes
 
 - Testes existem para **regras de negócio** (ex.: interpretar o "conteúdo original" da Panini em Issues, uma Correction sobreviver à reimportação). Infraestrutura (conexão com o banco, logs, health check, ponte do Hono) não tem teste.
