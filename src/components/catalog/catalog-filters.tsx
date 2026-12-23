@@ -53,6 +53,7 @@ export function CatalogFilters({ options, children }: CatalogFiltersProps) {
     {
       name: "colecao",
       filter: "publisherCollection",
+      width: "w-80",
       options: options.publisherCollections.map(({ code, name }) => ({
         value: code,
         label: name,
@@ -61,6 +62,7 @@ export function CatalogFilters({ options, children }: CatalogFiltersProps) {
     {
       name: "linha",
       filter: "editorial",
+      width: "w-44",
       options: options.editorials.map((value) => ({ value, label: value })),
     },
   ] as const;
@@ -79,6 +81,7 @@ export function CatalogFilters({ options, children }: CatalogFiltersProps) {
               emptyOption={t(`filters.${select.filter}.all`)}
               options={select.options}
               chosen={chosen[select.name]}
+              width={select.width}
             />
           ))}
         <FilterToggle {...register("pre-venda")} label={t("filters.preSale")} />
