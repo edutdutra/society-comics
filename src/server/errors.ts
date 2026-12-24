@@ -5,23 +5,27 @@ import type { z } from "zod";
  * precisa de tradução em `Errors` no `src/i18n/messages/pt-BR.json`
  * (o typecheck falha se faltar). Novos códigos entram aqui.
  */
-export type ErrorCode =
+export const ERROR_CODES = [
   // genéricos
-  | "validation_failed"
-  | "route_not_found"
-  | "internal_error"
-  | "record_not_found"
-  | "record_conflict"
+  "validation_failed",
+  "route_not_found",
+  "internal_error",
+  "record_not_found",
+  "record_conflict",
   // Catalog
-  | "publication_not_found"
+  "publication_not_found",
   // infraestrutura
-  | "database_unavailable"
+  "database_unavailable",
   // importação
-  | "import_url_unsupported"
-  | "import_page_not_found"
-  | "import_source_collection_not_found"
-  | "import_source_unavailable"
-  | "backfill_source_unsupported";
+  "import_url_unsupported",
+  "import_page_not_found",
+  "import_source_collection_not_found",
+  "import_source_unavailable",
+  "backfill_source_unsupported",
+] as const;
+
+/** Um dos `ERROR_CODES`. */
+export type ErrorCode = (typeof ERROR_CODES)[number];
 
 export type ErrorStatus = 400 | 404 | 409 | 500 | 503;
 
