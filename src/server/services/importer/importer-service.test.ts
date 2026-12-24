@@ -18,6 +18,10 @@ class FakeImporterService extends ImporterService {
     if (this.records instanceof Error) throw this.records;
     return this.records;
   }
+
+  protected async fetchProducts() {
+    return [];
+  }
 }
 
 const URL_ = new URL("https://fake.test/lista");

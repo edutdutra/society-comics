@@ -126,6 +126,30 @@ export class PublicationRepository extends BaseRepository<
   }
 
   /**
+   * Grava a capa da Variant `sku` numa única escrita, só se a Publication
+   * existe, não foi apagada e a Variant ainda está sem capa: uma Variant
+   * acrescentada ao mesmo tempo não se perde. Devolve se gravou.
+   */
+  async setVariantCover(
+    id: ObjectId,
+    sku: string,
+    coverUrl: string,
+  ): Promise<boolean> {
+    const valid = validate(VariantSchema, { sku, coverUrl });
+    const result = await this.collection.updateOne(
+      {
+        _id: id,
+        deletedAt: null,
+        variants: { $elemMatch: { sku: valid.sku, coverUrl: null } },
+      },
+      {
+        $set: { "variants.$.coverUrl": valid.coverUrl, updatedAt: new Date() },
+      },
+    );
+    return result.modifiedCount === 1;
+  }
+
+  /**
    * Troca o produto que fornece os dados da Publication numa única escrita,
    * só se ela não foi apagada e ainda vem da variante `fromSku`: grava
    * `data`, põe a capa principal atual no começo de `variants` (sem o SKU

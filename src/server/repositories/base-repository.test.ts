@@ -18,6 +18,27 @@ class ThingRepository extends BaseRepository<Thing> {
   async ensureIndexes() {}
 }
 
+/** Entidade com um campo derivado, para exercitar a escrita protegida do `update`. */
+const LabelSchema = BaseDocumentSchema.extend({
+  name: z.string().min(1),
+  tags: z.array(z.string()),
+  /** Derivado: o nome em maiúsculas. */
+  upper: z.string(),
+});
+type Label = z.infer<typeof LabelSchema>;
+
+class LabelRepository extends BaseRepository<Label, "upper"> {
+  constructor(db: Db) {
+    super(db, "labels", LabelSchema);
+  }
+
+  async ensureIndexes() {}
+
+  protected override derive(doc: { name: string }) {
+    return { upper: doc.name.toUpperCase() };
+  }
+}
+
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 let mongo: Awaited<ReturnType<typeof startTestMongo>>;
@@ -98,5 +119,28 @@ describe("BaseRepository", () => {
     expect(first.createdAt).toBeInstanceOf(Date);
     expect(first.deletedAt).toBeNull();
     expect(second).toEqual(first);
+  });
+
+  it("update com uma função calcula as mudanças do documento atual, de novo a cada tentativa", async () => {
+    const labels = new LabelRepository(db);
+    const created = await labels.create({ name: "a", tags: [] });
+    const seen: string[][] = [];
+
+    const updated = await labels.update(created._id, async (current) => {
+      seen.push(current.tags);
+      if (seen.length === 1) {
+        // outra escrita chega entre a leitura e a gravação
+        await db
+          .collection("labels")
+          .updateOne(
+            { _id: created._id },
+            { $set: { tags: ["outra"], updatedAt: new Date() } },
+          );
+      }
+      return { tags: [...current.tags, "nova"] };
+    });
+
+    expect(seen).toEqual([[], ["outra"]]);
+    expect(updated.tags).toEqual(["outra", "nova"]);
   });
 });

@@ -829,6 +829,8 @@ describe("getPublication", () => {
         { name: "Batman (2016) #44" },
       ],
       unparsed: ["Prévia"],
+      // a Variant TSTV2 está sem capa
+      backfillable: true,
     });
   });
 

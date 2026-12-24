@@ -54,6 +54,11 @@ _Evitar_: apelido, tradução, sinônimo
 Um ajuste manual a um dado do Catalog que veio errado da fonte. Prevalece sobre o dado importado e sobrevive a atualizações a partir da fonte.
 _Evitar_: override, edição manual
 
+**Backfill**:
+Completar pela fonte os campos que faltam numa Publication (os de `missingFields`) e as capas das Variants sem capa, sem sobrescrever nada que já tenha valor. Não é uma Correction, que é manual e prevalece sobre a fonte, nem a atualização das Publications já importadas, que traz preço, pré-venda e o resto.
+_Na interface_: Completar pela loja
+_Evitar_: reimportar, atualizar, recarregar
+
 **Pending Publication**:
 Uma Publication cujo "Conteúdo original" (o texto da fonte que lista as Issues) não pôde ser interpretado por inteiro. Continua pendente até receber uma Correction.
 _Evitar_: incompleta, com erro

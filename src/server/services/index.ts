@@ -2,6 +2,7 @@ import type { Db } from "mongodb";
 import { closeDb, getDb } from "@/server/db/client";
 import { createRepositories } from "@/server/repositories";
 import { CatalogService } from "@/server/services/catalog/catalog-service";
+import { BackfillService } from "@/server/services/importer/backfill-service";
 import type {
   ImporterDeps,
   ImporterService,
@@ -13,6 +14,8 @@ export type Services = {
   importers: ImporterService[];
   /** Leitura do Catalog para as páginas. */
   catalog: CatalogService;
+  /** Completa pela fonte os campos que faltam numa Publication. */
+  backfill: BackfillService;
 };
 
 type ImporterClass = new (deps: ImporterDeps) => ImporterService;
@@ -24,9 +27,11 @@ const IMPORTERS: ImporterClass[] = [PaniniImporterService];
 export async function createServices(db: Db): Promise<Services> {
   const { series, issues, publications } = await createRepositories(db);
   const importerDeps: ImporterDeps = { series, issues, publications };
+  const importers = IMPORTERS.map((Importer) => new Importer(importerDeps));
   return {
-    importers: IMPORTERS.map((Importer) => new Importer(importerDeps)),
+    importers,
     catalog: new CatalogService({ series, issues, publications }),
+    backfill: new BackfillService({ publications, importers }),
   };
 }
 

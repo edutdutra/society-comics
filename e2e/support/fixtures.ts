@@ -183,6 +183,8 @@ export const PUBLICATIONS: NewPublication[] = [
     title: "Ecos do Silêncio 02",
     releaseDate: "2026-10-20",
     coverUrl: null,
+    // a fonte não entregou a capa: a página oferece o Backfill
+    missingFields: ["coverUrl"],
   }),
   ...FILLERS,
 ];

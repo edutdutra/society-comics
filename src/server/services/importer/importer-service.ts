@@ -138,6 +138,17 @@ export type ImportReport = {
   failures: ImportFailure[];
 };
 
+/**
+ * Um produto como a fonte o descreve hoje, interpretado como na
+ * importação. As Issues do "Conteúdo original" ainda não foram gravadas:
+ * `publication.contents` vem vazio e as Issues ficam em `contents`, para
+ * `saveContents` gravar quando forem usadas.
+ */
+export type LookedUpProduct = {
+  publication: NewPublication;
+  contents: PlannedIssue[];
+};
+
 /** O que uma execução já gravou, pela chave da Series e da Issue. */
 type SavedCatalog = {
   series: Map<string, SeriesRef>;
@@ -160,6 +171,9 @@ export abstract class ImporterService {
   /** Toda a conversa com a fonte. Um erro aqui aborta a importação. */
   protected abstract fetchRecords(url: URL): Promise<unknown[]>;
 
+  /** Os registros dos produtos com estes SKUs, como `fetchRecords` os entrega. */
+  protected abstract fetchProducts(skus: string[]): Promise<unknown[]>;
+
   /** Os filtros da URL que a fonte não sabe aplicar; por padrão, nenhum. */
   protected ignoredFilters(_url: URL): IgnoredFilter[] {
     return [];
@@ -168,20 +182,7 @@ export abstract class ImporterService {
   /** Busca na fonte e decide o que importar. Não grava nada. */
   async plan(url: URL): Promise<ImportPlan> {
     const raw = await this.fetchRecords(url);
-    const failures: ImportFailure[] = [];
-    const valid: ImportRecord[] = [];
-    for (const item of raw) {
-      try {
-        valid.push(validate(ImportRecordSchema, item));
-      } catch (error) {
-        if (!(error instanceof ValidationError)) throw error;
-        failures.push({
-          ...this.identify(item),
-          code: error.code,
-          fields: error.fields,
-        });
-      }
-    }
+    const { valid, failures } = this.validRecords(raw);
     const groups = this.groupByCode(this.uniqueBySku(valid));
     const known = await this.deps.publications.findByCodes(this.source, [
       ...groups.keys(),
@@ -313,6 +314,49 @@ export abstract class ImporterService {
     }
 
     return report;
+  }
+
+  /**
+   * Os produtos com estes SKUs como a fonte os descreve hoje, interpretados
+   * do mesmo jeito que na importação. Não grava nada; um registro inválido
+   * fica de fora.
+   */
+  async lookup(skus: string[]): Promise<LookedUpProduct[]> {
+    const { valid, failures } = this.validRecords(
+      await this.fetchProducts(skus),
+    );
+    for (const failure of failures) {
+      log.warn(`registro inválido de ${this.source}`, failure);
+    }
+    const planned = await this.interpret(
+      valid.map((record) => ({ record, variants: [], others: [] })),
+    );
+    return planned.map((product) => ({
+      publication: this.toPublication(product, []),
+      contents: product.contents,
+    }));
+  }
+
+  /** Separa os registros válidos das falhas, com o motivo de cada uma. */
+  private validRecords(raw: unknown[]): {
+    valid: ImportRecord[];
+    failures: ImportFailure[];
+  } {
+    const failures: ImportFailure[] = [];
+    const valid: ImportRecord[] = [];
+    for (const item of raw) {
+      try {
+        valid.push(validate(ImportRecordSchema, item));
+      } catch (error) {
+        if (!(error instanceof ValidationError)) throw error;
+        failures.push({
+          ...this.identify(item),
+          code: error.code,
+          fields: error.fields,
+        });
+      }
+    }
+    return { valid, failures };
   }
 
   /**
@@ -560,9 +604,9 @@ export abstract class ImporterService {
    * Publication embute, tiradas dos documentos gravados (ADR 0004).
    * `saved` guarda o que esta execução já gravou, para não repetir.
    */
-  private async saveContents(
+  async saveContents(
     contents: PlannedIssue[],
-    saved: SavedCatalog,
+    saved: SavedCatalog = { series: new Map(), issues: new Map() },
   ): Promise<IssueRef[]> {
     const refs: IssueRef[] = [];
     for (const { series: planned, number } of contents) {

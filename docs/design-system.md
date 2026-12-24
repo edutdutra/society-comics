@@ -149,6 +149,7 @@ Raio 8px, padding 3px × 8px, texto 11px/600.
 ### Página da Publicação
 
 - No computador, duas colunas: a capa principal (até 360px de largura) e os dados ao lado. No celular e no tablet em pé, uma coluna, com a capa no topo.
+- **Completar pela loja:** quando a fonte deixou de entregar algum dado, ou uma capa variante, um botão secundário com o ícone de recarregar no canto superior direito, ao lado do título (no celular, acima dele, à direita). Enquanto roda, o ícone gira e o texto vira "Completando…"; o resultado vem num toast (sucesso com o que foi completado, atenção quando a loja também não tem, ou o erro), e os dados da página se atualizam. Se o Backfill completa tudo, o botão some.
 - **Dados:** uma lista de rótulo e valor. Rótulo em 12px/600 `muted-foreground`, valor em 16px. Um dado ausente aparece como "não informado", em `muted-foreground`.
 - **Edições originais:** uma lista em texto, na ordem da Publication.
 - **Capas variantes:** uma seção depois das edições originais, só quando há variantes. Miniaturas de 96px de largura (2:3, raio 6px) numa linha que quebra; tocar numa a abre ampliada no diálogo de capa.
@@ -164,6 +165,12 @@ Raio 8px, padding 3px × 8px, texto 11px/600.
 - **Pendente** (na página da Publicação): uma caixa com fundo `pending`, texto `pending-foreground`, raio 12px, ícone de alerta, um título curto e a lista dos trechos não interpretados.
 - **Vazio** (Catalog vazio, busca sem resultado, página além do fim): um bloco centralizado com ícone de 40px em `muted-foreground`, um título (18px/600), uma frase de explicação e, quando houver ação, um botão `primary` ("Limpar busca e filtros", "Ir para a primeira página").
 - **Erro:** o mesmo bloco, com o ícone em `destructive` e o botão "Tentar de novo".
+
+### Toast
+
+- O retorno de uma ação que não muda de tela (ex.: "Completar pela loja"). Fica no canto inferior direito; no celular, embaixo, na largura da tela. Some sozinho depois de alguns segundos, e o tempo para com o ponteiro em cima.
+- Um cartão `popover` com borda `border`, raio 16px e `shadow-card`, texto em 14px. Só o ícone de 16px muda com o tipo: sucesso (`CircleCheck`, em `primary`), atenção (`TriangleAlert`, em `pending-foreground`), erro (`OctagonX`, em `destructive`) e informação (`Info`, em `muted-foreground`).
+- Componente: `Toaster` (Sonner, em `src/components/ui/sonner.tsx`), uma vez no layout; dispara com `toast.success`, `toast.warning`, `toast.error` ou `toast.info`.
 
 ### Esqueleto
 

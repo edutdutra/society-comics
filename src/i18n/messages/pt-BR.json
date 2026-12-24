@@ -1,7 +1,8 @@
 {
   "Metadata": {
     "title": "Society Comics",
-    "description": "Catálogo, coleção, lista de desejos e cronologia de quadrinhos."
+    "description": "Catálogo, coleção, lista de desejos e cronologia de quadrinhos.",
+    "notifications": "Notificações"
   },
   "Header": {
     "home": "Society Comics",
@@ -73,6 +74,25 @@
       "cover": "Capa variante {number} de {title}",
       "close": "Fechar"
     },
+    "backfill": {
+      "action": "Completar pela loja",
+      "running": "Completando…",
+      "filled": "Completado pela loja: {fields}.",
+      "nothing": "A loja também não tem os dados que faltam.",
+      "fields": {
+        "isbn": "ISBN",
+        "publisherCollection": "coleção da editora",
+        "pages": "páginas",
+        "binding": "encadernação",
+        "releaseDate": "data de lançamento",
+        "authors": "autores",
+        "editorial": "editora original",
+        "isPreSale": "pré-venda",
+        "coverUrl": "capa",
+        "originalContent": "edições originais",
+        "variantCovers": "{count, plural, one {# capa variante} other {# capas variantes}}"
+      }
+    },
     "neighbors": {
       "title": "Mais de {collection}",
       "seeAll": "Ver toda a coleção",
@@ -105,10 +125,12 @@
     "internal_error": "Algo deu errado do nosso lado.",
     "record_not_found": "O registro não foi encontrado.",
     "record_conflict": "O registro foi alterado ao mesmo tempo por outra ação. Tente de novo.",
+    "publication_not_found": "Esta publicação não existe mais.",
     "database_unavailable": "Não foi possível acessar o banco de dados agora. Tente de novo em instantes.",
     "import_url_unsupported": "O importador ainda não sabe ler esta URL.",
     "import_page_not_found": "Esta página não existe na loja da fonte.",
     "import_source_collection_not_found": "Nenhum produto da fonte é desta coleção da editora. Confira o nome da coleção na URL.",
-    "import_source_unavailable": "A fonte não respondeu como esperado. Tente de novo em instantes."
+    "import_source_unavailable": "A fonte não respondeu como esperado. Tente de novo em instantes.",
+    "backfill_source_unsupported": "Não sabemos completar publicações desta loja."
   }
 }

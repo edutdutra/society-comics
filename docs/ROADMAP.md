@@ -9,7 +9,7 @@ Ordem planejada das funcionalidades. Cada item vira um PRD (`/prd`) quando chega
 | 3 | Collection e Wishlist | a fazer | – |
 | 4 | Corrections (resolve as Pending Publications; vem antes da cronologia, que depende de Issues certas) | a fazer | – |
 | 5 | Cronologia baseada em Issues | a fazer | – |
-| 6 | Login e acesso para amigos | a fazer | – |
+| 6 | Login e acesso para amigos (o Backfill, "Completar pela loja", passa a ser só de administradores) | a fazer | – |
 | 7 | Atualizar Publications já importadas, respeitando as Corrections (datas de pré-venda, histórico de preço) | a fazer | – |
 
 Status: `a fazer` → `em PRD` → `em andamento` → `feito`.
