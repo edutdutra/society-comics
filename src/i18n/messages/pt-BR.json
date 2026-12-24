@@ -61,14 +61,17 @@
     "notInformed": "não informado",
     "coverAlt": "Capa de {title}",
     "noCover": "Capa indisponível",
-    "covers": "Capas",
-    "coverButton": "Capa {number}",
     "facts": {
       "publisher": "Editora",
       "originalPublisher": "Editora original",
       "authors": "Autores",
       "publisherCollection": "Coleção da editora",
       "collectionNumber": "Número na coleção"
+    },
+    "variants": {
+      "title": "Capas variantes",
+      "cover": "Capa variante {number} de {title}",
+      "close": "Fechar"
     },
     "issues": {
       "title": "Edições originais",

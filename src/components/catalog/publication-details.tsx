@@ -1,10 +1,12 @@
 import { io } from "next/cache";
 import { notFound } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { PendingNotice } from "@/components/catalog/pending-notice";
 import { PublicationBadges } from "@/components/catalog/publication-badges";
+import { PublicationCover } from "@/components/catalog/publication-cover";
 import { PublicationFacts } from "@/components/catalog/publication-facts";
-import { PublicationGallery } from "@/components/catalog/publication-gallery";
 import { PublicationIssues } from "@/components/catalog/publication-issues";
+import { PublicationVariants } from "@/components/catalog/publication-variants";
 import { getServices } from "@/server/services";
 
 type PublicationDetailsProps = {
@@ -12,8 +14,8 @@ type PublicationDetailsProps = {
 };
 
 /**
- * A página de uma Publication: capas, dados, aviso de pendente e edições
- * originais. Lê o banco a cada visita: fica dentro de
+ * A página de uma Publication: a capa, os dados, o aviso de pendente, as
+ * edições originais e as capas variantes. Lê o banco a cada visita: fica dentro de
  * `<Suspense>` na página. A sinopse não aparece, pelos termos da fonte.
  */
 export async function PublicationDetails({ params }: PublicationDetailsProps) {
@@ -23,15 +25,18 @@ export async function PublicationDetails({ params }: PublicationDetailsProps) {
   const { catalog } = await getServices();
   const publication = await catalog.getPublication(id);
   if (!publication) notFound();
-
-  const covers = [
-    publication.coverUrl,
-    ...publication.variants.map((variant) => variant.coverUrl),
-  ];
+  const t = await getTranslations("Publication");
 
   return (
     <article className="grid gap-8 lg:grid-cols-[360px_minmax(0,1fr)] lg:gap-10">
-      <PublicationGallery title={publication.title} covers={covers} />
+      <div className="mx-auto w-full max-w-[280px] sm:max-w-[320px] lg:mx-0 lg:max-w-none">
+        <PublicationCover
+          src={publication.coverUrl}
+          title={publication.title}
+          alt={t("coverAlt", { title: publication.title })}
+          fallbackLabel={t("noCover")}
+        />
+      </div>
       <div className="flex flex-col gap-8">
         <div className="flex flex-col gap-3">
           <PublicationBadges
@@ -48,6 +53,10 @@ export async function PublicationDetails({ params }: PublicationDetailsProps) {
           <PendingNotice unparsed={publication.unparsed} />
         )}
         <PublicationIssues issues={publication.contents} />
+        <PublicationVariants
+          title={publication.title}
+          variants={publication.variants}
+        />
       </div>
     </article>
   );

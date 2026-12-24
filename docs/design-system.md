@@ -36,6 +36,7 @@ Claro e escuro, pela preferência do sistema (`prefers-color-scheme`), sem botã
 | `pending` | selo e aviso "Pendente" | `#FEF9C3` | `#422006` |
 | `pending-foreground` | texto do "Pendente" | `#854D0E` | `#FDE047` |
 | `destructive` | erros | `#B91C1C` | `#F87171` |
+| `overlay` | fundo da tela atrás de um diálogo | `rgb(28 25 23 / 0.8)` | `rgb(12 10 9 / 0.85)` |
 | `ring` | contorno de foco | = `primary` | = `primary` |
 
 `secondary` e `accent` (nomes do shadcn/ui) usam os valores de `muted`: são o fundo de botões secundários e de itens em hover. O "destaque" do app é o `presale`, não o `accent` do shadcn.
@@ -146,10 +147,15 @@ Raio 8px, padding 3px × 8px, texto 11px/600.
 
 ### Página da Publicação
 
-- No computador, duas colunas: a capa (até 360px de largura) e os dados ao lado. No celular e no tablet em pé, uma coluna, com a capa no topo.
+- No computador, duas colunas: a capa principal (até 360px de largura) e os dados ao lado. No celular e no tablet em pé, uma coluna, com a capa no topo.
 - **Dados:** uma lista de rótulo e valor. Rótulo em 12px/600 `muted-foreground`, valor em 16px. Um dado ausente aparece como "não informado", em `muted-foreground`.
-- **Capas variantes:** miniaturas de 64px de largura (2:3, raio 6px) numa linha que quebra. A capa mostrada no momento tem contorno de 2px em `primary`.
 - **Edições originais:** uma lista em texto, na ordem da Publication.
+- **Capas variantes:** uma seção depois das edições originais, só quando há variantes. Miniaturas de 96px de largura (2:3, raio 6px) numa linha que quebra; tocar numa a abre ampliada no diálogo de capa.
+
+### Diálogo de capa
+
+- A capa sozinha, o maior possível: até 90% da largura e 85% da altura da tela, num cartão `popover` com raio 16px e padding de 8px.
+- Fundo da tela em `overlay`; fecha pelo botão secundário de 44px com o ícone X no canto superior direito, pelo Esc ou tocando fora.
 
 ### Avisos
 

@@ -65,39 +65,50 @@ test("um dado ausente aparece como não informado", async ({ page }) => {
   ).toContainText("Nenhuma edição original identificada.");
 });
 
-test("tocar numa capa variante a mostra no lugar da principal", async ({
-  page,
-}) => {
+test("tocar numa capa variante a abre ampliada", async ({ page }) => {
   await openFromList(page, "Capitã Nebulosa 03");
-  const cover = page.getByRole("img", { name: "Capa de Capitã Nebulosa 03" });
-  const covers = page.getByRole("group", { name: "Capas" });
-  await expect(cover).toHaveAttribute(
+  await expect(
+    page.getByRole("img", { name: "Capa de Capitã Nebulosa 03" }),
+  ).toHaveAttribute(
     "src",
     `http://localhost:${SUPPORT_PORT}/capas/caneb003.svg`,
   );
-  await expect(covers.getByRole("button", { name: "Capa 1" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  const variants = page.getByRole("region", { name: "Capas variantes" });
 
-  await covers.getByRole("button", { name: "Capa 2" }).click();
+  await variants
+    .getByRole("button", { name: "Capa variante 1 de Capitã Nebulosa 03" })
+    .click();
 
-  await expect(cover).toHaveAttribute(
+  const dialog = page.getByRole("dialog", {
+    name: "Capa variante 1 de Capitã Nebulosa 03",
+  });
+  await expect(dialog.getByRole("img")).toHaveAttribute(
     "src",
     `http://localhost:${SUPPORT_PORT}/capas/caneb003v.svg`,
   );
-  await expect(covers.getByRole("button", { name: "Capa 2" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await dialog.getByRole("button", { name: "Fechar" }).click();
+  await expect(dialog).toBeHidden();
 
-  // a terceira não tem imagem: a capa padrão toma o lugar
-  await covers.getByRole("button", { name: "Capa 3" }).click();
+  // a segunda não tem imagem: a capa padrão toma o lugar
+  await variants
+    .getByRole("button", { name: "Capa variante 2 de Capitã Nebulosa 03" })
+    .click();
   await expect(
     page
-      .locator("[data-slot=featured-cover]")
+      .getByRole("dialog", { name: "Capa variante 2 de Capitã Nebulosa 03" })
       .getByRole("img", { name: "Capa indisponível" }),
   ).toBeVisible();
+});
+
+test("sem capas variantes, a seção não aparece", async ({ page }) => {
+  await openFromList(page, "Ecos do Silêncio 02");
+
+  await expect(
+    page.getByRole("region", { name: "Edições originais" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Capas variantes" }),
+  ).toHaveCount(0);
 });
 
 test("uma Publication pendente mostra o aviso com os trechos não interpretados", async ({
