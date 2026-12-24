@@ -1,5 +1,4 @@
-import { useFormatter, useLocale, useTranslations } from "next-intl";
-import { DateUtils } from "@/lib/date-utils";
+import { useFormatter, useTranslations } from "next-intl";
 import type { PublicationDetail } from "@/server/schemas/catalog/publication-detail";
 
 type PublicationFactsProps = {
@@ -10,28 +9,19 @@ type PublicationFactsProps = {
 export function PublicationFacts({ publication }: PublicationFactsProps) {
   const t = useTranslations("Publication");
   const format = useFormatter();
-  const locale = useLocale();
   const { publisherCollection } = publication;
 
-  const releaseDate =
-    publication.releaseDate &&
-    DateUtils.toLongDate(publication.releaseDate, locale);
   let authors: string | null = null;
   if (publication.authors.length > 0) {
     authors = format.list<string>(publication.authors, { type: "conjunction" });
   }
 
   const facts = [
-    { key: "releaseDate", value: releaseDate },
-    {
-      key: "pages",
-      value: publication.pages && format.number(publication.pages),
-    },
-    { key: "binding", value: publication.binding },
+    { key: "publisher", value: publication.publisher },
+    { key: "originalPublisher", value: publication.originalPublisher },
     { key: "authors", value: authors },
     { key: "publisherCollection", value: publisherCollection?.name ?? null },
     { key: "collectionNumber", value: publisherCollection?.number ?? null },
-    { key: "editorial", value: publication.editorial },
   ] as const;
 
   return (

@@ -36,6 +36,7 @@
   --pending: #fef9c3;
   --pending-foreground: #854d0e;
   --card-shadow: 0 1px 2px rgb(28 25 23 / 0.08);
+  --overlay: rgb(28 25 23 / 0.8);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -68,6 +69,7 @@
     --pending: #422006;
     --pending-foreground: #fde047;
     --card-shadow: none;
+    --overlay: rgb(12 10 9 / 0.85);
   }
 }
 
@@ -108,6 +110,7 @@
   --color-pending: var(--pending);
   --color-pending-foreground: var(--pending-foreground);
   --shadow-card: var(--card-shadow);
+  --color-overlay: var(--overlay);
 }
 
 @layer base {
@@ -124,5 +127,10 @@
   h2,
   h3 {
     @apply font-heading;
+  }
+  /* o Tailwind 4 deixa o botão com o cursor padrão; aqui ele indica o clique */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
   }
 }

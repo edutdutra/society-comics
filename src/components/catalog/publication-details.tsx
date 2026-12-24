@@ -1,13 +1,14 @@
-import { ExternalLinkIcon } from "lucide-react";
 import { io } from "next/cache";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { Suspense } from "react";
+import { CollectionNeighbors } from "@/components/catalog/collection-neighbors";
 import { PendingNotice } from "@/components/catalog/pending-notice";
 import { PublicationBadges } from "@/components/catalog/publication-badges";
+import { PublicationCover } from "@/components/catalog/publication-cover";
 import { PublicationFacts } from "@/components/catalog/publication-facts";
-import { PublicationGallery } from "@/components/catalog/publication-gallery";
 import { PublicationIssues } from "@/components/catalog/publication-issues";
-import { buttonVariants } from "@/components/ui/button";
+import { PublicationVariants } from "@/components/catalog/publication-variants";
 import { getServices } from "@/server/services";
 
 type PublicationDetailsProps = {
@@ -15,8 +16,9 @@ type PublicationDetailsProps = {
 };
 
 /**
- * A página de uma Publication: capas, dados, link para a loja, aviso de
- * pendente e edições originais. Lê o banco a cada visita: fica dentro de
+ * A página de uma Publication: a capa, os dados, o aviso de pendente, as
+ * edições originais, as capas variantes e, abaixo, outras da mesma
+ * Publisher Collection. Lê o banco a cada visita: fica dentro de
  * `<Suspense>` na página. A sinopse não aparece, pelos termos da fonte.
  */
 export async function PublicationDetails({ params }: PublicationDetailsProps) {
@@ -28,43 +30,47 @@ export async function PublicationDetails({ params }: PublicationDetailsProps) {
   if (!publication) notFound();
   const t = await getTranslations("Publication");
 
-  const covers = [
-    publication.coverUrl,
-    ...publication.variants.map((variant) => variant.coverUrl),
-  ];
-
   return (
-    <article className="grid gap-8 lg:grid-cols-[360px_minmax(0,1fr)] lg:gap-10">
-      <PublicationGallery title={publication.title} covers={covers} />
-      <div className="flex flex-col gap-8">
-        <div className="flex flex-col gap-3">
-          <PublicationBadges
-            isPreSale={publication.isPreSale}
-            pending={publication.pending}
-            className="flex-wrap"
+    <div className="flex flex-col gap-12">
+      <article className="grid gap-8 lg:grid-cols-[360px_minmax(0,1fr)] lg:gap-10">
+        <div className="mx-auto w-full max-w-[280px] sm:max-w-[320px] lg:mx-0 lg:max-w-none">
+          <PublicationCover
+            src={publication.coverUrl}
+            title={publication.title}
+            alt={t("coverAlt", { title: publication.title })}
+            fallbackLabel={t("noCover")}
           />
-          <h1 className="text-2xl font-bold sm:text-[28px]">
-            {publication.title}
-          </h1>
         </div>
-        <PublicationFacts publication={publication} />
-        <a
-          href={publication.sourceUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={buttonVariants({
-            variant: "secondary",
-            className: "self-start",
-          })}
-        >
-          <ExternalLinkIcon aria-hidden="true" />
-          {t("store")}
-        </a>
-        {publication.pending && (
-          <PendingNotice unparsed={publication.unparsed} />
-        )}
-        <PublicationIssues issues={publication.contents} />
-      </div>
-    </article>
+        <div className="flex flex-col gap-8">
+          <div className="flex flex-col gap-3">
+            <PublicationBadges
+              isPreSale={publication.isPreSale}
+              pending={publication.pending}
+              className="flex-wrap"
+            />
+            <h1 className="text-2xl font-bold sm:text-[28px]">
+              {publication.title}
+            </h1>
+          </div>
+          <PublicationFacts publication={publication} />
+          {publication.pending && (
+            <PendingNotice unparsed={publication.unparsed} />
+          )}
+          <PublicationIssues issues={publication.contents} />
+          <PublicationVariants
+            title={publication.title}
+            variants={publication.variants}
+          />
+        </div>
+      </article>
+      {publication.publisherCollection && (
+        <Suspense fallback={null}>
+          <CollectionNeighbors
+            publicationId={publication.id}
+            collection={publication.publisherCollection}
+          />
+        </Suspense>
+      )}
+    </div>
   );
 }

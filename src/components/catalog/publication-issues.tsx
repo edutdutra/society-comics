@@ -1,6 +1,4 @@
-import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { UrlUtils } from "@/lib/url-utils";
 import type { PublicationIssue } from "@/server/schemas/catalog/publication-issue";
 
 type PublicationIssuesProps = {
@@ -8,7 +6,7 @@ type PublicationIssuesProps = {
   issues: PublicationIssue[];
 };
 
-/** As edições originais que a Publication reúne, cada uma levando à busca por ela. */
+/** As edições originais que a Publication reúne, em texto, na ordem dela. */
 export function PublicationIssues({ issues }: PublicationIssuesProps) {
   const t = useTranslations("Publication.issues");
   return (
@@ -25,14 +23,7 @@ export function PublicationIssues({ issues }: PublicationIssuesProps) {
       {issues.length > 0 && (
         <ol className="flex flex-col gap-2">
           {issues.map((issue) => (
-            <li key={issue.name}>
-              <Link
-                href={UrlUtils.href("/", { busca: issue.searchText })}
-                className="text-primary underline-offset-4 hover:underline focus-visible:underline"
-              >
-                {issue.name}
-              </Link>
-            </li>
+            <li key={issue.name}>{issue.name}</li>
           ))}
         </ol>
       )}

@@ -61,18 +61,23 @@
     "notInformed": "não informado",
     "coverAlt": "Capa de {title}",
     "noCover": "Capa indisponível",
-    "covers": "Capas",
-    "coverButton": "Capa {number}",
     "facts": {
-      "releaseDate": "Lançamento",
-      "pages": "Páginas",
-      "binding": "Encadernação",
+      "publisher": "Editora",
+      "originalPublisher": "Editora original",
       "authors": "Autores",
       "publisherCollection": "Coleção da editora",
-      "collectionNumber": "Número na coleção",
-      "editorial": "Linha editorial"
+      "collectionNumber": "Número na coleção"
     },
-    "store": "Ver na loja",
+    "variants": {
+      "title": "Capas variantes",
+      "cover": "Capa variante {number} de {title}",
+      "close": "Fechar"
+    },
+    "neighbors": {
+      "title": "Mais de {collection}",
+      "seeAll": "Ver toda a coleção",
+      "listLabel": "Outras publicações da coleção"
+    },
     "issues": {
       "title": "Edições originais",
       "empty": "Nenhuma edição original identificada."

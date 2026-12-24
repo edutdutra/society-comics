@@ -134,6 +134,14 @@ export const PUBLICATIONS: NewPublication[] = [
   // a Publication com todos os dados, para a página dela
   publication("CANEB003", {
     title: "Capitã Nebulosa 03",
+    // a fonte da Panini dá a editora
+    source: {
+      name: "panini",
+      code: "CANEB003",
+      sku: "CANEB003",
+      kind: "regular",
+      url: "https://loja.e2e.test/caneb003",
+    },
     releaseDate: "2026-11-15",
     pages: 196,
     binding: "Capa dura",

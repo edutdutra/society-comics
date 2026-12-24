@@ -3,7 +3,10 @@ import { SUPPORT_PORT } from "./support/fixtures";
 
 /** O valor do dado com este rótulo, na lista de dados da Publication. */
 const fact = (page: Page, label: string) =>
-  page.locator("dl > div").filter({ hasText: label }).locator("dd");
+  page
+    .locator("dl > div")
+    .filter({ has: page.locator("dt").getByText(label, { exact: true }) })
+    .locator("dd");
 
 /** Abre a Publication pelo cartão dela na lista. */
 async function openFromList(page: Page, title: string) {
@@ -23,65 +26,37 @@ test("abrir uma Publication da lista mostra os dados dela, sem preço", async ({
   await openFromList(page, "Capitã Nebulosa 03");
 
   await expect(page).toHaveURL(/\/publicacoes\/[\da-f]{24}$/);
-  await expect(fact(page, "Lançamento")).toHaveText("15 de novembro de 2026");
-  await expect(fact(page, "Páginas")).toHaveText("196");
-  await expect(fact(page, "Encadernação")).toHaveText("Capa dura");
+  await expect(fact(page, "Editora")).toHaveText("Panini");
+  await expect(fact(page, "Editora original")).toHaveText("Estelar");
   await expect(fact(page, "Autores")).toHaveText("Ana Lima e Bruno Reis");
   await expect(fact(page, "Coleção da editora")).toHaveText("Capitã Nebulosa");
   await expect(fact(page, "Número na coleção")).toHaveText("3");
-  await expect(fact(page, "Linha editorial")).toHaveText("Estelar");
   await expect(page.getByText("R$")).toHaveCount(0);
 });
 
-test("as edições originais aparecem na ordem da Publication, com link para a busca", async ({
+test("as edições originais aparecem em texto, na ordem da Publication", async ({
   page,
 }) => {
   await openFromList(page, "Capitã Nebulosa 03");
 
-  const issues = page
-    .getByRole("region", { name: "Edições originais" })
-    .getByRole("link");
-  await expect(issues).toHaveText([
+  const issues = page.getByRole("region", { name: "Edições originais" });
+  await expect(issues.getByRole("listitem")).toHaveText([
     "Capitã Nebulosa (2024) #5",
     "Nebulosa Especial",
     "Capitã Nebulosa (2024) #4",
   ]);
-  await expect(issues.first()).toHaveAttribute(
-    "href",
-    "/?busca=Capit%C3%A3+Nebulosa+%282024%29+5",
-  );
-  await expect(issues.nth(1)).toHaveAttribute(
-    "href",
-    "/?busca=Nebulosa+Especial",
-  );
-});
-
-test("clicar numa edição original leva à busca por ela", async ({ page }) => {
-  await openFromList(page, "Capitã Nebulosa 03");
-
-  await page
-    .getByRole("region", { name: "Edições originais" })
-    .getByRole("link", { name: "Capitã Nebulosa (2024) #5" })
-    .click();
-
-  await expect(page).toHaveURL("/?busca=Capit%C3%A3+Nebulosa+%282024%29+5");
-  const items = page
-    .getByRole("list", { name: "Publicações encontradas" })
-    .getByRole("listitem");
-  await expect(items).toHaveText([/Liga Estelar 01/, /Capitã Nebulosa 03/]);
-  await expect(items.first()).toContainText("Contém Capitã Nebulosa (2024) #5");
+  await expect(issues.getByRole("link")).toHaveCount(0);
 });
 
 test("um dado ausente aparece como não informado", async ({ page }) => {
   await openFromList(page, "Ecos do Silêncio 02");
 
   for (const label of [
-    "Páginas",
-    "Encadernação",
     "Autores",
     "Coleção da editora",
     "Número na coleção",
-    "Linha editorial",
+    "Editora",
+    "Editora original",
   ]) {
     await expect(fact(page, label)).toHaveText("não informado");
   }
@@ -90,49 +65,81 @@ test("um dado ausente aparece como não informado", async ({ page }) => {
   ).toContainText("Nenhuma edição original identificada.");
 });
 
-test("tocar numa capa variante a mostra no lugar da principal", async ({
-  page,
-}) => {
+test("tocar numa capa variante a abre ampliada", async ({ page }) => {
   await openFromList(page, "Capitã Nebulosa 03");
-  const cover = page.getByRole("img", { name: "Capa de Capitã Nebulosa 03" });
-  const covers = page.getByRole("group", { name: "Capas" });
-  await expect(cover).toHaveAttribute(
+  await expect(
+    page.getByRole("img", { name: "Capa de Capitã Nebulosa 03" }),
+  ).toHaveAttribute(
     "src",
     `http://localhost:${SUPPORT_PORT}/capas/caneb003.svg`,
   );
-  await expect(covers.getByRole("button", { name: "Capa 1" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  const variants = page.getByRole("region", { name: "Capas variantes" });
 
-  await covers.getByRole("button", { name: "Capa 2" }).click();
+  await variants
+    .getByRole("button", { name: "Capa variante 1 de Capitã Nebulosa 03" })
+    .click();
 
-  await expect(cover).toHaveAttribute(
+  const dialog = page.getByRole("dialog", {
+    name: "Capa variante 1 de Capitã Nebulosa 03",
+  });
+  await expect(dialog.getByRole("img")).toHaveAttribute(
     "src",
     `http://localhost:${SUPPORT_PORT}/capas/caneb003v.svg`,
   );
-  await expect(covers.getByRole("button", { name: "Capa 2" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await dialog.getByRole("button", { name: "Fechar" }).click();
+  await expect(dialog).toBeHidden();
 
-  // a terceira não tem imagem: a capa padrão toma o lugar
-  await covers.getByRole("button", { name: "Capa 3" }).click();
+  // a segunda não tem imagem: a capa padrão toma o lugar
+  await variants
+    .getByRole("button", { name: "Capa variante 2 de Capitã Nebulosa 03" })
+    .click();
   await expect(
     page
-      .locator("[data-slot=featured-cover]")
+      .getByRole("dialog", { name: "Capa variante 2 de Capitã Nebulosa 03" })
       .getByRole("img", { name: "Capa indisponível" }),
   ).toBeVisible();
 });
 
-test("há um link para o produto na loja, que abre em outra aba", async ({
+test("sem capas variantes, a seção não aparece", async ({ page }) => {
+  await openFromList(page, "Ecos do Silêncio 02");
+
+  await expect(
+    page.getByRole("region", { name: "Edições originais" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Capas variantes" }),
+  ).toHaveCount(0);
+});
+
+test("outras da mesma coleção aparecem em cartões: a primeira, a anterior, a seguinte e a última", async ({
+  page,
+}) => {
+  await openFromList(page, "Crônicas de Vidro 10");
+
+  const section = page.getByRole("region", {
+    name: "Mais de Crônicas de Vidro",
+  });
+  await expect(
+    section
+      .getByRole("list", { name: "Outras publicações da coleção" })
+      .getByRole("listitem"),
+  ).toHaveText([
+    /Crônicas de Vidro 01/,
+    /Crônicas de Vidro 09/,
+    /Crônicas de Vidro 11/,
+    /Crônicas de Vidro 25/,
+  ]);
+  await expect(
+    section.getByRole("link", { name: "Ver toda a coleção" }),
+  ).toHaveAttribute("href", "/?colecao=CRVID&ordem=numero");
+});
+
+test("sozinha na coleção, não há a seção de outras da coleção", async ({
   page,
 }) => {
   await openFromList(page, "Capitã Nebulosa 03");
 
-  const store = page.getByRole("link", { name: "Ver na loja" });
-  await expect(store).toHaveAttribute("href", "https://loja.e2e.test/caneb003");
-  await expect(store).toHaveAttribute("target", "_blank");
+  await expect(page.getByRole("region", { name: /^Mais de/ })).toHaveCount(0);
 });
 
 test("uma Publication pendente mostra o aviso com os trechos não interpretados", async ({

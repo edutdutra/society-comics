@@ -26,6 +26,16 @@ Um agrupamento de Publications definido pela editora, como "A Saga do Batman", e
 _Na interface_: Coleção da editora (nunca só "coleção")
 _Evitar_: coleção, linha, série
 
+**Publisher**:
+A editora que lança a Publication no Brasil, como a Panini. Hoje vem da fonte: a loja de uma editora só vende o que ela lança.
+_Na interface_: Editora
+_Evitar_: loja, fonte
+
+**Original Publisher**:
+A editora da obra original, como DC Comics. No banco fica em `editorial`, o nome do atributo na fonte.
+_Na interface_: Editora original
+_Evitar_: linha editorial, selo
+
 **Issue**:
 Uma edição original estrangeira, geralmente americana, como `Batman (2016) #45`. É a unidade de conteúdo; a mesma Issue pode aparecer em várias Publications, inteira ou em partes. Uma obra sem numeração (graphic novel, one-shot) é uma Issue sem número; um encadernado estrangeiro (TPB, HC) não é uma Issue, e sim um conjunto delas.
 _Na interface_: Edição original (nunca só "edição")

@@ -56,6 +56,8 @@ export class PublicationRepository extends BaseRepository<
       { key: { "search.terms": 1 } },
       // a busca por Issue: as Publications que reúnem as Issues achadas
       { key: { "contents.issueId": 1 } },
+      // as vizinhas na Publisher Collection, na página da Publication
+      { key: { "publisherCollection.code": 1, "search.number": 1 } },
     ]);
   }
 
