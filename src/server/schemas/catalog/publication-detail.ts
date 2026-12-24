@@ -33,7 +33,11 @@ export const PublicationDetailSchema = z.object({
   /** Original Publisher: a editora da obra original (ver GLOSSARY.md). */
   originalPublisher: z.string().nullable(),
   publisherCollection: z
-    .object({ name: z.string(), number: z.string().nullable() })
+    .object({
+      code: z.string(),
+      name: z.string(),
+      number: z.string().nullable(),
+    })
     .nullable(),
   variants: z.array(
     z.object({ sku: z.string(), coverUrl: z.string().nullable() }),
@@ -75,6 +79,7 @@ export const PublicationDetailFromDocumentSchema = PublicationSchema.pick({
     publisher: PUBLISHER_BY_SOURCE[doc.source.name] ?? null,
     originalPublisher: doc.editorial,
     publisherCollection: doc.publisherCollection && {
+      code: doc.publisherCollection.code,
       name: doc.publisherCollection.name,
       number: doc.publisherCollection.number,
     },

@@ -151,6 +151,7 @@ Raio 8px, padding 3px × 8px, texto 11px/600.
 - **Dados:** uma lista de rótulo e valor. Rótulo em 12px/600 `muted-foreground`, valor em 16px. Um dado ausente aparece como "não informado", em `muted-foreground`.
 - **Edições originais:** uma lista em texto, na ordem da Publication.
 - **Capas variantes:** uma seção depois das edições originais, só quando há variantes. Miniaturas de 96px de largura (2:3, raio 6px) numa linha que quebra; tocar numa a abre ampliada no diálogo de capa.
+- **Mais da coleção:** abaixo de tudo, na largura da página, "Mais de {coleção}" com até quatro cartões da mesma Publisher Collection (a primeira, a anterior, a seguinte e a última), na grade de capas, e o link "Ver toda a coleção" à direita do título. Sem nenhuma outra, a seção não aparece.
 
 ### Diálogo de capa
 

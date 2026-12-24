@@ -1,4 +1,4 @@
-import { type Document, type Filter, ObjectId } from "mongodb";
+import { type Document, type Filter, ObjectId, type Sort } from "mongodb";
 import { RegexUtils } from "@/lib/regex-utils";
 import { TextUtils } from "@/lib/text-utils";
 import { validate } from "@/server/errors";
@@ -22,6 +22,10 @@ import {
   type PublicationPage,
   PublicationPageFromResultSchema,
 } from "@/server/schemas/catalog/publication-page";
+import {
+  type PublicationSummary,
+  PublicationSummaryFromDocumentSchema,
+} from "@/server/schemas/catalog/publication-summary";
 import type { Publication } from "@/server/schemas/models/publication";
 import type { Series } from "@/server/schemas/models/series";
 import {
@@ -136,6 +140,52 @@ export class CatalogService {
     if (!doc) return null;
 
     return PublicationDetailFromDocumentSchema.parse(doc);
+  }
+
+  /**
+   * Outras Publications da Publisher Collection desta, para a página dela:
+   * a primeira, a anterior, a seguinte e a última, sem repetição e na ordem
+   * do número. Só contam as com número inteiro; se esta não tem um, só a
+   * primeira e a última. Sem Publisher Collection, ou com o id inválido,
+   * inexistente ou apagado, nenhuma.
+   */
+  async collectionNeighbors(id: string): Promise<PublicationSummary[]> {
+    if (!RegexUtils.OBJECT_ID_HEX.test(id)) return [];
+    const doc = await this.deps.publications.findById(new ObjectId(id));
+    const code = doc?.publisherCollection?.code;
+    if (!doc || !code) return [];
+
+    const ascending: Sort = { "search.number": 1, _id: 1 };
+    const descending: Sort = { "search.number": -1, _id: -1 };
+    const pick = (number: Filter<Publication>, sort: Sort) =>
+      this.deps.publications.find(
+        {
+          "publisherCollection.code": code,
+          _id: { $ne: doc._id },
+          "search.number": { $ne: null },
+          ...number,
+        },
+        { sort, limit: 1 },
+      );
+    const current = doc.search.number;
+    const picks = [pick({}, ascending), pick({}, descending)];
+    if (current !== null) {
+      picks.push(
+        pick({ "search.number": { $lt: current } }, descending),
+        pick({ "search.number": { $gt: current } }, ascending),
+      );
+    }
+
+    const found = (await Promise.all(picks)).flat();
+    const unique = [
+      ...new Map(found.map((pub) => [pub._id.toHexString(), pub])).values(),
+    ];
+    unique.sort(
+      (a, b) =>
+        (a.search.number ?? 0) - (b.search.number ?? 0) ||
+        a._id.toHexString().localeCompare(b._id.toHexString()),
+    );
+    return unique.map((pub) => PublicationSummaryFromDocumentSchema.parse(pub));
   }
 
   /**

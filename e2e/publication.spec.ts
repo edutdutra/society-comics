@@ -111,6 +111,37 @@ test("sem capas variantes, a seção não aparece", async ({ page }) => {
   ).toHaveCount(0);
 });
 
+test("outras da mesma coleção aparecem em cartões: a primeira, a anterior, a seguinte e a última", async ({
+  page,
+}) => {
+  await openFromList(page, "Crônicas de Vidro 10");
+
+  const section = page.getByRole("region", {
+    name: "Mais de Crônicas de Vidro",
+  });
+  await expect(
+    section
+      .getByRole("list", { name: "Outras publicações da coleção" })
+      .getByRole("listitem"),
+  ).toHaveText([
+    /Crônicas de Vidro 01/,
+    /Crônicas de Vidro 09/,
+    /Crônicas de Vidro 11/,
+    /Crônicas de Vidro 25/,
+  ]);
+  await expect(
+    section.getByRole("link", { name: "Ver toda a coleção" }),
+  ).toHaveAttribute("href", "/?colecao=CRVID&ordem=numero");
+});
+
+test("sozinha na coleção, não há a seção de outras da coleção", async ({
+  page,
+}) => {
+  await openFromList(page, "Capitã Nebulosa 03");
+
+  await expect(page.getByRole("region", { name: /^Mais de/ })).toHaveCount(0);
+});
+
 test("uma Publication pendente mostra o aviso com os trechos não interpretados", async ({
   page,
 }) => {

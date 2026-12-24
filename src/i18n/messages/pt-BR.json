@@ -73,6 +73,11 @@
       "cover": "Capa variante {number} de {title}",
       "close": "Fechar"
     },
+    "neighbors": {
+      "title": "Mais de {collection}",
+      "seeAll": "Ver toda a coleção",
+      "listLabel": "Outras publicações da coleção"
+    },
     "issues": {
       "title": "Edições originais",
       "empty": "Nenhuma edição original identificada."

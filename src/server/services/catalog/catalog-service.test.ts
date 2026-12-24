@@ -814,7 +814,11 @@ describe("getPublication", () => {
       authors: ["Tom King", "Mikel Janín"],
       publisher: null,
       originalPublisher: "DC",
-      publisherCollection: { name: "A Saga do Batman", number: "12" },
+      publisherCollection: {
+        code: "ASBAT",
+        name: "A Saga do Batman",
+        number: "12",
+      },
       variants: [
         { sku: "TSTV", coverUrl: "https://cdn.fake.test/v1.webp" },
         { sku: "TSTV2", coverUrl: null },
@@ -872,5 +876,86 @@ describe("getPublication", () => {
     ]) {
       expect(await catalog.getPublication(id)).toBeNull();
     }
+  });
+});
+
+describe("collectionNeighbors", () => {
+  /** Uma Publication da Publisher Collection `code`, com o número dado. */
+  const inCollection = (
+    code: string,
+    number: string | null,
+    overrides: Partial<NewPublication> = {},
+  ) =>
+    publication({
+      title: `${code} ${number ?? "especial"}`,
+      publisherCollection: { code, name: `Coleção ${code}`, number },
+      ...overrides,
+    });
+
+  async function neighborsOf(title: string) {
+    const doc = await repos.publications.findOne({ title });
+    if (!doc) throw new Error(`${title} not seeded`);
+    return titles({
+      items: await catalog.collectionNeighbors(doc._id.toHexString()),
+    });
+  }
+
+  it("traz a primeira, a anterior, a seguinte e a última, na ordem do número", async () => {
+    await seed(
+      ...["10", "1", "5", "6", "7", "2"].map((n) => inCollection("ABC", n)),
+      inCollection("XYZ", "4"),
+    );
+
+    expect(await neighborsOf("ABC 6")).toEqual([
+      "ABC 1",
+      "ABC 5",
+      "ABC 7",
+      "ABC 10",
+    ]);
+  });
+
+  it("não repete uma Publication que é, ao mesmo tempo, a primeira e a anterior", async () => {
+    await seed(...["1", "2", "3"].map((n) => inCollection("ABC", n)));
+
+    expect(await neighborsOf("ABC 2")).toEqual(["ABC 1", "ABC 3"]);
+    expect(await neighborsOf("ABC 1")).toEqual(["ABC 2", "ABC 3"]);
+  });
+
+  it("ordena pelo número como inteiro, não como texto", async () => {
+    await seed(...["9", "10", "11", "100"].map((n) => inCollection("ABC", n)));
+
+    expect(await neighborsOf("ABC 10")).toEqual(["ABC 9", "ABC 11", "ABC 100"]);
+  });
+
+  it("ignora as sem número inteiro e, para uma sem número, traz só a primeira e a última", async () => {
+    await seed(
+      ...["1", "2", "3", "4"].map((n) => inCollection("ABC", n)),
+      inCollection("ABC", null),
+      inCollection("ABC", "2A"),
+    );
+
+    expect(await neighborsOf("ABC especial")).toEqual(["ABC 1", "ABC 4"]);
+    expect(await neighborsOf("ABC 3")).toEqual(["ABC 1", "ABC 2", "ABC 4"]);
+  });
+
+  it("deixa de fora as apagadas", async () => {
+    const [, , last] = await seed(
+      ...["1", "2", "3"].map((n) => inCollection("ABC", n)),
+    );
+    if (!last) throw new Error("seed failed");
+    await repos.publications.softDelete(last._id);
+
+    expect(await neighborsOf("ABC 1")).toEqual(["ABC 2"]);
+  });
+
+  it("não traz nenhuma sem Publisher Collection, sozinha nela ou com id inválido", async () => {
+    await seed(publication({ title: "Avulsa" }), inCollection("ABC", "1"));
+
+    expect(await neighborsOf("Avulsa")).toEqual([]);
+    expect(await neighborsOf("ABC 1")).toEqual([]);
+    expect(await catalog.collectionNeighbors("nao-existe")).toEqual([]);
+    expect(
+      await catalog.collectionNeighbors("000000000000000000000000"),
+    ).toEqual([]);
   });
 });
