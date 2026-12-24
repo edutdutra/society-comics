@@ -641,6 +641,13 @@ export class PaniniImporterService extends ImporterService {
     return this.toRecords(products);
   }
 
+  protected async fetchProducts(skus: string[]): Promise<unknown[]> {
+    const products = (
+      await this.fetchPage({ filter: { sku: { in: skus } } }, 1)
+    ).filter((product) => skus.includes(product.sku));
+    return this.toRecords(products);
+  }
+
   /**
    * Uma listagem (busca ou categoria, mais os filtros da URL). O filtro de
    * coleção vira o código da coleção antes.

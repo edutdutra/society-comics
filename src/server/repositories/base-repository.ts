@@ -32,6 +32,14 @@ export type DocumentChanges<
   D extends keyof T = never,
 > = Partial<NewDocument<T, D>>;
 
+/**
+ * As mudanças de um `update`: fixas, ou calculadas a partir do documento
+ * atual, de novo a cada tentativa.
+ */
+export type ChangesOf<T extends BaseDocument, D extends keyof T = never> =
+  | DocumentChanges<T, D>
+  | ((current: T) => DocumentChanges<T, D> | Promise<DocumentChanges<T, D>>);
+
 export type ReadOptions = {
   /** Inclui os documentos apagados. Por padrão as leituras os ignoram. */
   withDeleted?: boolean;
@@ -154,8 +162,11 @@ export abstract class BaseRepository<
    * entre a leitura e a gravação, eles sairiam do passo. Por isso, quando há
    * derivados, só grava se `updatedAt` ainda é o lido; senão relê e tenta de
    * novo, até `MAX_UPDATE_ATTEMPTS` vezes, e então lança `ConflictError`.
+   * Quando as mudanças dependem do documento (só completar o que ainda
+   * falta, por exemplo), passe uma função: ela recebe o documento relido a
+   * cada tentativa.
    */
-  async update(id: ObjectId, changes: DocumentChanges<T, D>): Promise<T> {
+  async update(id: ObjectId, changes: ChangesOf<T, D>): Promise<T> {
     for (let attempt = 1; attempt <= MAX_UPDATE_ATTEMPTS; attempt++) {
       const result = await this.tryUpdate(id, changes);
       if (result) return result;
@@ -170,10 +181,12 @@ export abstract class BaseRepository<
   /** Uma tentativa de `update`: `null` se outra escrita chegou antes. */
   private async tryUpdate(
     id: ObjectId,
-    changes: DocumentChanges<T, D>,
+    changesOf: ChangesOf<T, D>,
   ): Promise<T | null> {
     const current = await this.findById(id);
     if (!current) throw this.notFound(id);
+    let changes = changesOf as DocumentChanges<T, D>;
+    if (typeof changesOf === "function") changes = await changesOf(current);
 
     const merged = { ...current, ...changes };
     const derived = this.derive(merged);

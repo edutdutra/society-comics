@@ -2,6 +2,7 @@ import { io } from "next/cache";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
+import { BackfillButton } from "@/components/catalog/backfill-button";
 import { CollectionNeighbors } from "@/components/catalog/collection-neighbors";
 import { PendingNotice } from "@/components/catalog/pending-notice";
 import { PublicationBadges } from "@/components/catalog/publication-badges";
@@ -16,7 +17,8 @@ type PublicationDetailsProps = {
 };
 
 /**
- * A página de uma Publication: a capa, os dados, o aviso de pendente, as
+ * A página de uma Publication: a capa, os dados (com o Backfill quando
+ * falta algum), o aviso de pendente, as
  * edições originais, as capas variantes e, abaixo, outras da mesma
  * Publisher Collection. Lê o banco a cada visita: fica dentro de
  * `<Suspense>` na página. A sinopse não aparece, pelos termos da fonte.
@@ -42,15 +44,21 @@ export async function PublicationDetails({ params }: PublicationDetailsProps) {
           />
         </div>
         <div className="flex flex-col gap-8">
-          <div className="flex flex-col gap-3">
-            <PublicationBadges
-              isPreSale={publication.isPreSale}
-              pending={publication.pending}
-              className="flex-wrap"
+          <div className="flex flex-col-reverse gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex flex-col gap-3">
+              <PublicationBadges
+                isPreSale={publication.isPreSale}
+                pending={publication.pending}
+                className="flex-wrap"
+              />
+              <h1 className="text-2xl font-bold sm:text-[28px]">
+                {publication.title}
+              </h1>
+            </div>
+            <BackfillButton
+              publicationId={publication.id}
+              backfillable={publication.backfillable}
             />
-            <h1 className="text-2xl font-bold sm:text-[28px]">
-              {publication.title}
-            </h1>
           </div>
           <PublicationFacts publication={publication} />
           {publication.pending && (

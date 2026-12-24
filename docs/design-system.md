@@ -149,6 +149,7 @@ Raio 8px, padding 3px × 8px, texto 11px/600.
 ### Página da Publicação
 
 - No computador, duas colunas: a capa principal (até 360px de largura) e os dados ao lado. No celular e no tablet em pé, uma coluna, com a capa no topo.
+- **Completar pela loja:** quando a fonte deixou de entregar algum dado, ou uma capa variante, um botão secundário com o ícone de recarregar no canto superior direito, ao lado do título (no celular, acima dele, à direita). Enquanto roda, o ícone gira e o texto vira "Completando…"; o resultado aparece embaixo, em 14px `muted-foreground`. Se o Backfill completa tudo, o botão some e o resultado continua à vista.
 - **Dados:** uma lista de rótulo e valor. Rótulo em 12px/600 `muted-foreground`, valor em 16px. Um dado ausente aparece como "não informado", em `muted-foreground`.
 - **Edições originais:** uma lista em texto, na ordem da Publication.
 - **Capas variantes:** uma seção depois das edições originais, só quando há variantes. Miniaturas de 96px de largura (2:3, raio 6px) numa linha que quebra; tocar numa a abre ampliada no diálogo de capa.

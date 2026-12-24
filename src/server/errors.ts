@@ -12,13 +12,16 @@ export type ErrorCode =
   | "internal_error"
   | "record_not_found"
   | "record_conflict"
+  // Catalog
+  | "publication_not_found"
   // infraestrutura
   | "database_unavailable"
   // importação
   | "import_url_unsupported"
   | "import_page_not_found"
   | "import_source_collection_not_found"
-  | "import_source_unavailable";
+  | "import_source_unavailable"
+  | "backfill_source_unsupported";
 
 export type ErrorStatus = 400 | 404 | 409 | 500 | 503;
 

@@ -13,6 +13,10 @@ import type {
 } from "@/server/repositories/publication-repository";
 import type { SeriesRepository } from "@/server/repositories/series-repository";
 import {
+  type BackfillResult,
+  BackfillResultSchema,
+} from "@/server/schemas/importer/backfill";
+import {
   type ImportRecord,
   type ImportRecordKind,
   ImportRecordSchema,
@@ -51,6 +55,19 @@ const KEPT_FIELDS = [
   "isPreSale",
 ] as const satisfies readonly (keyof Publication)[];
 type KeptField = (typeof KEPT_FIELDS)[number];
+
+/**
+ * Campos que o Backfill completa direto do registro, quando faltam. O
+ * "Conteúdo original" também é completado, mas à parte: ele traz as Issues
+ * e o pendente junto.
+ */
+const BACKFILL_FIELDS = [
+  ...KEPT_FIELDS,
+  "isbn",
+  "coverUrl",
+] as const satisfies readonly (keyof Publication)[];
+type BackfillField = (typeof BACKFILL_FIELDS)[number];
+const ORIGINAL_CONTENT_FIELD = "originalContent";
 
 export type ImporterDeps = {
   series: SeriesRepository;
@@ -159,6 +176,9 @@ export abstract class ImporterService {
 
   /** Toda a conversa com a fonte. Um erro aqui aborta a importação. */
   protected abstract fetchRecords(url: URL): Promise<unknown[]>;
+
+  /** Os registros dos produtos com estes SKUs, como `fetchRecords` os entrega. */
+  protected abstract fetchProducts(skus: string[]): Promise<unknown[]>;
 
   /** Os filtros da URL que a fonte não sabe aplicar; por padrão, nenhum. */
   protected ignoredFilters(_url: URL): IgnoredFilter[] {
@@ -313,6 +333,120 @@ export abstract class ImporterService {
     }
 
     return report;
+  }
+
+  /**
+   * Backfill (ver GLOSSARY.md): busca de novo na fonte o produto da
+   * Publication e as Variants sem capa, e completa só o que falta. Um campo
+   * que já tem valor nunca é sobrescrito; um que a fonte também não
+   * entrega continua em `missingFields`.
+   */
+  async backfill(publication: Publication): Promise<BackfillResult> {
+    const coverless = publication.variants
+      .filter((variant) => variant.coverUrl === null)
+      .map((variant) => variant.sku);
+    const skus = [...coverless];
+    if (publication.missingFields.length > 0) {
+      skus.unshift(publication.source.sku);
+    }
+
+    let filled: string[] = [];
+    let missingFields = publication.missingFields;
+    let variantCovers = 0;
+    if (skus.length > 0) {
+      const records = this.validRecords(await this.fetchProducts(skus));
+      const bySku = new Map(records.map((record) => [record.sku, record]));
+      ({ filled, missingFields } = await this.fillMissing(
+        publication,
+        bySku.get(publication.source.sku),
+      ));
+      for (const sku of coverless) {
+        const coverUrl = bySku.get(sku)?.coverUrl;
+        if (!coverUrl) continue;
+        const set = await this.deps.publications.setVariantCover(
+          publication._id,
+          sku,
+          coverUrl,
+        );
+        if (set) variantCovers++;
+      }
+    }
+    return BackfillResultSchema.parse({ filled, variantCovers, missingFields });
+  }
+
+  /**
+   * Grava na Publication os campos de `missingFields` que o registro traz,
+   * e devolve quais foram e o que continua faltando. O que completar é
+   * decidido no documento relido na hora da escrita: um campo que outra
+   * escrita preencheu nesse meio-tempo não é sobrescrito. O "Conteúdo
+   * original" passa pelo mesmo caminho da importação: as Series e as Issues
+   * são gravadas, e o pendente é recalculado.
+   */
+  private async fillMissing(
+    publication: Publication,
+    record: ImportRecord | undefined,
+  ): Promise<Pick<BackfillResult, "filled" | "missingFields">> {
+    const unchanged = { filled: [], missingFields: publication.missingFields };
+    if (!record) return unchanged;
+    const [planned] = await this.interpret([
+      { record, variants: [], others: [] },
+    ]);
+    if (!planned) return unchanged;
+    const next = this.toPublication(planned, []);
+
+    // o que o registro traz para cada campo que falta
+    const found = new Map<string, Partial<NewPublication>>();
+    for (const field of publication.missingFields) {
+      if (record.missingFields.includes(field)) continue;
+      if (field === ORIGINAL_CONTENT_FIELD) {
+        if (!planned.originalContent.text) continue;
+        found.set(field, {
+          contents: await this.saveContents(planned.contents, {
+            series: new Map(),
+            issues: new Map(),
+          }),
+          originalContent: planned.originalContent,
+          pending: planned.pending,
+        });
+      } else if (this.isBackfillField(field) && this.hasValue(next[field])) {
+        found.set(field, { [field]: next[field] });
+      }
+    }
+    if (found.size === 0) return unchanged;
+
+    let filled: string[] = [];
+    const saved = await this.deps.publications.update(
+      publication._id,
+      (current) => {
+        filled = current.missingFields.filter((field) => found.has(field));
+        return Object.assign(
+          {
+            missingFields: current.missingFields.filter(
+              (field) => !found.has(field),
+            ),
+          },
+          ...filled.map((field) => found.get(field)),
+        );
+      },
+    );
+    return { filled, missingFields: saved.missingFields };
+  }
+
+  private isBackfillField(field: string): field is BackfillField {
+    return (BACKFILL_FIELDS as readonly string[]).includes(field);
+  }
+
+  /** Os registros válidos; um inválido fica de fora, como numa falha da importação. */
+  private validRecords(raw: unknown[]): ImportRecord[] {
+    return raw.flatMap((item) => {
+      try {
+        return [validate(ImportRecordSchema, item)];
+      } catch (error) {
+        if (!(error instanceof ValidationError)) throw error;
+        log.warn(`registro inválido de ${this.source}`, error.fields);
+        return [];
+      }
+    });
   }
 
   /**

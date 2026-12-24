@@ -142,6 +142,45 @@ test("sozinha na coleção, não há a seção de outras da coleção", async ({
   await expect(page.getByRole("region", { name: /^Mais de/ })).toHaveCount(0);
 });
 
+test("com um campo faltando, a página oferece completar pela loja", async ({
+  page,
+}) => {
+  await openFromList(page, "Ecos do Silêncio 02");
+  const backfill = page.getByRole("button", { name: "Completar pela loja" });
+
+  await backfill.click();
+
+  // a fonte das Publications de teste não tem importador: a API responde o código, a página o traduz
+  await expect(page.getByRole("status")).toHaveText(
+    "Não sabemos completar publicações desta loja.",
+  );
+  await expect(backfill).toBeEnabled();
+});
+
+test("com uma capa variante faltando, a página também oferece completar pela loja", async ({
+  page,
+}) => {
+  // a Capitã Nebulosa 03 não tem campo faltando, mas a segunda variante está sem capa
+  await openFromList(page, "Capitã Nebulosa 03");
+
+  await expect(
+    page.getByRole("button", { name: "Completar pela loja" }),
+  ).toBeVisible();
+});
+
+test("uma Publication completa não oferece completar pela loja", async ({
+  page,
+}) => {
+  await openFromList(page, "Liga Estelar 01");
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Liga Estelar 01" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Completar pela loja" }),
+  ).toHaveCount(0);
+});
+
 test("uma Publication pendente mostra o aviso com os trechos não interpretados", async ({
   page,
 }) => {

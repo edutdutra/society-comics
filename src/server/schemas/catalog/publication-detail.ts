@@ -46,6 +46,11 @@ export const PublicationDetailSchema = z.object({
   contents: z.array(PublicationIssueSchema),
   /** Trechos do "Conteúdo original" não interpretados, para o aviso de pendente. */
   unparsed: z.array(z.string()),
+  /**
+   * Se o Backfill tem o que completar: algum campo que a fonte deixou de
+   * entregar, ou uma Variant sem capa. A página o oferece.
+   */
+  backfillable: z.boolean(),
 });
 
 /**
@@ -66,6 +71,8 @@ export const PublicationDetailFromDocumentSchema = PublicationSchema.pick({
   contents: true,
 })
   .extend({
+    // um documento gravado antes do campo existir não o tem
+    missingFields: PublicationSchema.shape.missingFields.default([]),
     source: PublicationSourceSchema.pick({ name: true }),
     originalContent: OriginalContentSchema.pick({ unparsed: true }),
   })
@@ -88,6 +95,9 @@ export const PublicationDetailFromDocumentSchema = PublicationSchema.pick({
       PublicationIssueFromRefSchema.parse(ref),
     ),
     unparsed: doc.originalContent.unparsed,
+    backfillable:
+      doc.missingFields.length > 0 ||
+      doc.variants.some((variant) => variant.coverUrl === null),
   }))
   .pipe(PublicationDetailSchema);
 
