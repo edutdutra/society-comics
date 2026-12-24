@@ -150,10 +150,10 @@ test("com um campo faltando, a página oferece completar pela loja", async ({
 
   await backfill.click();
 
-  // a fonte das Publications de teste não tem importador: a API responde o código, a página o traduz
-  await expect(page.getByRole("status")).toHaveText(
-    "Não sabemos completar publicações desta loja.",
-  );
+  // a fonte das Publications de teste não tem importador: a API responde o código, o toast o traduz
+  await expect(
+    page.getByRole("region", { name: /Notificações/ }),
+  ).toContainText("Não sabemos completar publicações desta loja.");
   await expect(backfill).toBeEnabled();
 });
 

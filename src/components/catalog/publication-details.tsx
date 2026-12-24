@@ -55,10 +55,9 @@ export async function PublicationDetails({ params }: PublicationDetailsProps) {
                 {publication.title}
               </h1>
             </div>
-            <BackfillButton
-              publicationId={publication.id}
-              backfillable={publication.backfillable}
-            />
+            {publication.backfillable && (
+              <BackfillButton publicationId={publication.id} />
+            )}
           </div>
           <PublicationFacts publication={publication} />
           {publication.pending && (

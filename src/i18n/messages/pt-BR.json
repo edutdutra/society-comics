@@ -1,7 +1,8 @@
 {
   "Metadata": {
     "title": "Society Comics",
-    "description": "Catálogo, coleção, lista de desejos e cronologia de quadrinhos."
+    "description": "Catálogo, coleção, lista de desejos e cronologia de quadrinhos.",
+    "notifications": "Notificações"
   },
   "Header": {
     "home": "Society Comics",
