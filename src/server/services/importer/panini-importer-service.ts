@@ -1,4 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import { decodeHTML } from "entities";
+import { HtmlUtils } from "@/lib/html-utils";
 import { RegexUtils } from "@/lib/regex-utils";
 import { TextUtils } from "@/lib/text-utils";
 import {
@@ -27,6 +29,7 @@ import {
   type GraphqlError,
   PaniniGraphqlClient,
 } from "@/server/services/importer/panini-graphql-client";
+import { PaniniPageClient } from "@/server/services/importer/panini-page-client";
 
 /** Os filtros de uma listagem da Panini, já lidos da URL. */
 export type PaniniFilters = {
@@ -109,6 +112,24 @@ const FIELD_ATTRIBUTES = {
   originalContent: ["product_contains"],
 } as const satisfies Record<string, readonly string[]>;
 
+/**
+ * Os campos que a página do produto também mostra, com o rótulo de cada um
+ * na tabela de detalhes (a capa vem do JSON-LD). São lidos dela só quando
+ * a API não os entregou (ver `fillFromPage`).
+ */
+const PAGE_LABELS = {
+  authors: "Autores",
+  originalContent: "Conteúdo original",
+} as const;
+const PAGE_FIELDS = ["authors", "originalContent", "coverUrl"] as const;
+
+/** O que a página do produto trouxe dos `PAGE_FIELDS`. */
+type ProductPage = {
+  authors?: string[];
+  originalContentHtml?: string;
+  coverUrl?: string;
+};
+
 /** Atributos recuperados em partes, quando `custom_attributesV2` falhou. */
 export type RecoveredAttributes = {
   items: PaniniAttribute[];
@@ -166,39 +187,96 @@ const PRODUCTS_QUERY = `query ($search: String, $filter: ProductAttributeFilterI
 }`;
 
 /**
+ * As flags do `AttributeFilterInput` da Panini, na ordem em que dividem
+ * uma parte que falhou (ver `splitFailedParts`): primeiro as que não
+ * definem as partes iniciais.
+ */
+const ATTRIBUTE_FLAGS = [
+  "is_filterable",
+  "is_wysiwyg_enabled",
+  "is_visible_in_advanced_search",
+  "is_used_for_price_rules",
+  "is_filterable_in_search",
+  "is_comparable",
+  "is_html_allowed_on_front",
+  "is_used_for_promo_rules",
+  "used_in_product_listing",
+  "is_searchable",
+  "is_visible_on_front",
+] as const;
+
+/** Um filtro de `custom_attributesV2`: as flags que o atributo precisa ter. */
+type AttributeFilter = Partial<
+  Record<(typeof ATTRIBUTE_FLAGS)[number], boolean>
+>;
+
+/**
  * Os atributos de um produto divididos em partes pelas flags do
  * `AttributeFilterInput`. A Panini falha ao montar `custom_attributesV2`
  * de cerca de 11% dos produtos por causa de um ou outro atributo; pedido
  * em partes, só a parte com o atributo problemático falha e as outras
  * voltam. As partes cobrem todos os atributos, menos a que tem a sinopse
- * (`description`), que nunca é pedida. No máximo 10 partes por consulta.
+ * (`description`), que nunca é pedida.
  */
-const ATTRIBUTE_PARTS = [
-  "used_in_product_listing: true, is_searchable: true",
-  "used_in_product_listing: true, is_searchable: false, is_visible_on_front: true",
-  "used_in_product_listing: true, is_searchable: false, is_visible_on_front: false, is_html_allowed_on_front: true",
-  "used_in_product_listing: true, is_searchable: false, is_visible_on_front: false, is_html_allowed_on_front: false, is_comparable: true",
-  "used_in_product_listing: true, is_searchable: false, is_visible_on_front: false, is_html_allowed_on_front: false, is_comparable: false, is_used_for_promo_rules: true",
-  "used_in_product_listing: true, is_searchable: false, is_visible_on_front: false, is_html_allowed_on_front: false, is_comparable: false, is_used_for_promo_rules: false",
-  "used_in_product_listing: false, is_visible_on_front: true",
-  "used_in_product_listing: false, is_visible_on_front: false, is_searchable: true, is_used_for_promo_rules: true",
-  "used_in_product_listing: false, is_visible_on_front: false, is_searchable: false",
+const ATTRIBUTE_PARTS: AttributeFilter[] = [
+  { used_in_product_listing: true, is_searchable: true },
+  {
+    used_in_product_listing: true,
+    is_searchable: false,
+    is_visible_on_front: true,
+  },
+  {
+    used_in_product_listing: true,
+    is_searchable: false,
+    is_visible_on_front: false,
+    is_html_allowed_on_front: true,
+  },
+  {
+    used_in_product_listing: true,
+    is_searchable: false,
+    is_visible_on_front: false,
+    is_html_allowed_on_front: false,
+    is_comparable: true,
+  },
+  {
+    used_in_product_listing: true,
+    is_searchable: false,
+    is_visible_on_front: false,
+    is_html_allowed_on_front: false,
+    is_comparable: false,
+    is_used_for_promo_rules: true,
+  },
+  {
+    used_in_product_listing: true,
+    is_searchable: false,
+    is_visible_on_front: false,
+    is_html_allowed_on_front: false,
+    is_comparable: false,
+    is_used_for_promo_rules: false,
+  },
+  { used_in_product_listing: false, is_visible_on_front: true },
+  {
+    used_in_product_listing: false,
+    is_visible_on_front: false,
+    is_searchable: true,
+    is_used_for_promo_rules: true,
+  },
+  {
+    used_in_product_listing: false,
+    is_visible_on_front: false,
+    is_searchable: false,
+  },
 ];
 /** Prefixo do alias de cada parte na consulta: `part0`, `part1`… */
 const PART_ALIAS = "part";
-
-/** Os atributos dos produtos pelos SKUs, em partes (ver `ATTRIBUTE_PARTS`). */
-const ATTRIBUTE_PARTS_QUERY = `query ($skus: [String]) {
-  products(filter: { sku: { in: $skus } }, pageSize: ${PAGE_SIZE}) {
-    items {
-      sku
-      ${ATTRIBUTE_PARTS.map(
-        (filters, i) =>
-          `${PART_ALIAS}${i}: custom_attributesV2(filters: { ${filters} }) { ${ATTRIBUTE_ITEMS} }`,
-      ).join("\n      ")}
-    }
-  }
-}`;
+/** A Panini recusa mais de 10 aliases por consulta. */
+const MAX_PARTS_PER_QUERY = 10;
+/**
+ * Teto de consultas para subdividir as partes que falharam de um produto:
+ * com o atributo quebrado em vários grupos, a divisão poderia seguir por
+ * muitas rodadas.
+ */
+const MAX_SPLIT_QUERIES = 20;
 
 /** Filtro de um atributo na API: um valor vira `eq`, vários viram `in`, e o preço vira `{ from, to }`. */
 type GraphqlFilter =
@@ -226,12 +304,22 @@ type ResolvedRoute =
   | { type: "PRODUCT"; sku: string }
   | { type: "CATEGORY"; id: number };
 
+/** Quem responde às consultas GraphQL: a Panini, ou uma falsa nos testes. */
+type GraphqlClient = Pick<PaniniGraphqlClient, "query">;
+
+/** Quem busca o HTML das páginas de produto: a loja, ou uma falsa nos testes. */
+type PageClient = Pick<PaniniPageClient, "fetch">;
+
+/** As partes de atributos de um produto, como a consulta em partes as devolve. */
+type AttributeParts = Record<string, { items: PaniniAttribute[] } | null>;
+
 export class PaniniImporterService extends ImporterService {
   readonly source = "panini";
 
   constructor(
     deps: ImporterDeps,
-    private readonly client = new PaniniGraphqlClient(),
+    private readonly client: GraphqlClient = new PaniniGraphqlClient(),
+    private readonly pages: PageClient = new PaniniPageClient(),
   ) {
     super(deps);
   }
@@ -663,7 +751,8 @@ export class PaniniImporterService extends ImporterService {
   /**
    * Converte os produtos em registros. Os que vieram sem
    * `custom_attributesV2` são consultados de novo, com os atributos em
-   * partes, e chegam com o que der para recuperar.
+   * partes, e o que ainda faltar da página do produto vem dela; chegam com
+   * o que der para recuperar.
    */
   private async toRecords(
     fetched: PaniniProduct[],
@@ -677,44 +766,221 @@ export class PaniniImporterService extends ImporterService {
       .map((product) => product.sku);
     const recovered =
       failed.length > 0 ? await this.recoverAttributes(failed) : new Map();
-    return products.map((product) =>
-      PaniniImporterService.toRecord(product, recovered.get(product.sku)),
+    const records: ImportRecordInput[] = [];
+    for (const product of products) {
+      const record = PaniniImporterService.toRecord(
+        product,
+        recovered.get(product.sku),
+      );
+      records.push(await this.fillFromPage(record));
+    }
+    return records;
+  }
+
+  /**
+   * Último recurso para os campos que a API não entregou: lê da página do
+   * produto os `PAGE_FIELDS` que faltam, e o que vier sai de
+   * `missingFields`. Sem nenhum deles faltando, a página não é pedida; se
+   * ela falhar, o registro segue como estava.
+   */
+  private async fillFromPage(
+    record: ImportRecordInput,
+  ): Promise<ImportRecordInput> {
+    const missing = record.missingFields ?? [];
+    const wanted = PAGE_FIELDS.filter((field) => missing.includes(field));
+    if (wanted.length === 0 || !record.url) return record;
+
+    let html: string;
+    try {
+      await sleep(PAGE_DELAY_MS);
+      html = await this.pages.fetch(record.url);
+    } catch (error) {
+      log.warn(`página de ${record.sku} não lida`, error);
+      return record;
+    }
+    const page = PaniniImporterService.readProductPage(html);
+    const values = {
+      authors: page.authors,
+      originalContent: page.originalContentHtml,
+      coverUrl: page.coverUrl,
+    };
+    const recovered = new Set<string>(
+      wanted.filter((field) => values[field] !== undefined),
     );
+    const filled = { ...record };
+    if (recovered.has("authors")) filled.authors = page.authors;
+    if (recovered.has("originalContent")) {
+      filled.originalContentHtml = page.originalContentHtml;
+    }
+    if (recovered.has("coverUrl")) filled.coverUrl = page.coverUrl;
+    filled.missingFields = missing.filter((field) => !recovered.has(field));
+    return filled;
+  }
+
+  /**
+   * Os `PAGE_FIELDS` na página de um produto: os autores e o "Conteúdo
+   * original" na tabela de detalhes, pelo rótulo, e a capa na primeira
+   * imagem do JSON-LD do produto (`@type: Product`), a mesma URL que a API
+   * dá. A sinopse não é lida. Um
+   * campo que a página não tem, ou que mudou de lugar, fica de fora.
+   */
+  static readProductPage(html: string): ProductPage {
+    const cells = new Map<string, string>();
+    for (const [, label = "", content = ""] of html.matchAll(
+      RegexUtils.LABELED_TABLE_CELL,
+    )) {
+      cells.set(decodeHTML(label).trim(), content);
+    }
+    const page: ProductPage = {};
+
+    const authors = HtmlUtils.toText(cells.get(PAGE_LABELS.authors) ?? "")
+      .split(RegexUtils.LIST_SEPARATOR)
+      .filter((author) => author.length > 0);
+    if (authors.length > 0) page.authors = authors;
+
+    const contents = cells.get(PAGE_LABELS.originalContent)?.trim() ?? "";
+    if (HtmlUtils.toText(contents)) page.originalContentHtml = contents;
+
+    const product = [...html.matchAll(RegexUtils.JSON_LD_SCRIPT)]
+      .map(([, block = ""]) => block)
+      .find((block) => RegexUtils.JSON_LD_PRODUCT_TYPE.test(block));
+    const coverUrl = PaniniImporterService.readJsonString(
+      product?.match(RegexUtils.JSON_LD_FIRST_IMAGE)?.[1],
+    );
+    if (coverUrl && RegexUtils.ABSOLUTE_URL.test(coverUrl)) {
+      page.coverUrl = coverUrl;
+    }
+    return page;
+  }
+
+  /** O texto de uma string JSON ainda com os escapes (`\/`); `undefined` se não se lê. */
+  private static readJsonString(raw: string | undefined): string | undefined {
+    if (raw === undefined) return;
+    try {
+      return JSON.parse(`"${raw}"`) as string;
+    } catch {
+      return;
+    }
   }
 
   /**
    * Os atributos que voltaram de cada SKU, juntando as partes que não
-   * falharam. É um esforço a mais: se a própria consulta falhar, os
-   * produtos seguem sem os atributos, como seguiriam sem ela.
+   * falharam; as que falharam são subdivididas (ver `splitFailedParts`).
+   * É um esforço a mais: se a própria consulta falhar, os produtos seguem
+   * sem os atributos, como seguiriam sem ela.
    */
   private async recoverAttributes(
     skus: string[],
   ): Promise<Map<string, RecoveredAttributes>> {
+    let products: ({ sku: string } & AttributeParts)[];
     try {
-      await sleep(PAGE_DELAY_MS);
-      const { data, errors } = await this.client.query(
-        ATTRIBUTE_PARTS_QUERY,
-        { skus },
-        PaniniAttributePartsResponseSchema,
-      );
-      // a parte que falha vem `null`, com um erro no caminho dela
-      this.throwOnErrorsExcept(errors, (field) => field.startsWith(PART_ALIAS));
-      return new Map(
-        data.products.items.map(({ sku, ...parts }) => {
-          const values = Object.values(parts);
-          return [
-            sku,
-            {
-              items: values.flatMap((part) => part?.items ?? []),
-              complete: values.every((part) => part !== null),
-            },
-          ];
-        }),
-      );
+      products = await this.queryParts(ATTRIBUTE_PARTS, skus);
     } catch (error) {
       log.warn(`atributos não recuperados: ${skus.join(", ")}`, error);
       return new Map();
     }
+    const recovered = new Map<string, RecoveredAttributes>();
+    for (const { sku, ...parts } of products) {
+      const items: PaniniAttribute[] = [];
+      const failed: AttributeFilter[] = [];
+      ATTRIBUTE_PARTS.forEach((filter, i) => {
+        const part = parts[`${PART_ALIAS}${i}`];
+        if (part) items.push(...part.items);
+        else failed.push(filter);
+      });
+      const split = await this.splitFailedParts(sku, failed);
+      recovered.set(sku, {
+        items: [...items, ...split.items],
+        complete: split.complete,
+      });
+    }
+    return recovered;
+  }
+
+  /**
+   * Divide cada parte que falhou em duas, pela próxima flag que ela ainda
+   * não fixa, e pede as metades; a metade que falha de novo é dividida
+   * outra vez. Assim, só o grupo do atributo quebrado fica de fora. Fica
+   * incompleta se sobrar um grupo que nenhuma flag divide, se bater no teto
+   * de consultas ou se uma consulta falhar.
+   */
+  private async splitFailedParts(
+    sku: string,
+    failed: AttributeFilter[],
+  ): Promise<RecoveredAttributes> {
+    const items: PaniniAttribute[] = [];
+    let complete = true;
+    const queue: AttributeFilter[] = [];
+    const enqueueHalves = (filter: AttributeFilter) => {
+      const halves = PaniniImporterService.halves(filter);
+      if (halves) queue.push(...halves);
+      else complete = false;
+    };
+    failed.forEach(enqueueHalves);
+
+    try {
+      for (let queries = 0; queue.length > 0; queries++) {
+        if (queries === MAX_SPLIT_QUERIES) return { items, complete: false };
+        const batch = queue.splice(0, MAX_PARTS_PER_QUERY);
+        const [parts]: AttributeParts[] = await this.queryParts(batch, [sku]);
+        // sem o produto na resposta, as metades não falharam: não há o que dividir
+        if (!parts) return { items, complete: false };
+        batch.forEach((filter, i) => {
+          const part = parts[`${PART_ALIAS}${i}`];
+          if (part) items.push(...part.items);
+          else enqueueHalves(filter);
+        });
+      }
+    } catch (error) {
+      log.warn(`atributos de ${sku} não subdivididos`, error);
+      return { items, complete: false };
+    }
+    return { items, complete };
+  }
+
+  /** As duas metades do filtro pela próxima flag que ele não fixa; nenhuma se já fixa todas. */
+  private static halves(
+    filter: AttributeFilter,
+  ): [AttributeFilter, AttributeFilter] | undefined {
+    const flag = ATTRIBUTE_FLAGS.find((name) => !(name in filter));
+    if (!flag) return;
+    return [
+      { ...filter, [flag]: true },
+      { ...filter, [flag]: false },
+    ];
+  }
+
+  /**
+   * Os atributos dos SKUs em partes, uma por filtro, cada uma no alias
+   * `part0`, `part1`… A parte que falha vem `null`, com um erro no caminho
+   * dela, que é tolerado.
+   */
+  private async queryParts(
+    filters: AttributeFilter[],
+    skus: string[],
+  ): Promise<({ sku: string } & AttributeParts)[]> {
+    const parts = filters.map((filter, i) => {
+      const flags = Object.entries(filter)
+        .map(([name, value]) => `${name}: ${value}`)
+        .join(", ");
+      return `${PART_ALIAS}${i}: custom_attributesV2(filters: { ${flags} }) { ${ATTRIBUTE_ITEMS} }`;
+    });
+    const query = `query ($skus: [String]) {
+  products(filter: { sku: { in: $skus } }, pageSize: ${PAGE_SIZE}) {
+    items {
+      sku
+      ${parts.join("\n      ")}
+    }
+  }
+}`;
+    await sleep(PAGE_DELAY_MS);
+    const { data, errors } = await this.client.query(
+      query,
+      { skus },
+      PaniniAttributePartsResponseSchema,
+    );
+    this.throwOnErrorsExcept(errors, (field) => field.startsWith(PART_ALIAS));
+    return data.products.items as ({ sku: string } & AttributeParts)[];
   }
 
   /** Os filtros da URL no formato da API: `{ eq }`, `{ in }` e `{ from, to }`. */
