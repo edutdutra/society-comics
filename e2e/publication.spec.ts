@@ -34,43 +34,18 @@ test("abrir uma Publication da lista mostra os dados dela, sem preço", async ({
   await expect(page.getByText("R$")).toHaveCount(0);
 });
 
-test("as edições originais aparecem na ordem da Publication, com link para a busca", async ({
+test("as edições originais aparecem em texto, na ordem da Publication", async ({
   page,
 }) => {
   await openFromList(page, "Capitã Nebulosa 03");
 
-  const issues = page
-    .getByRole("region", { name: "Edições originais" })
-    .getByRole("link");
-  await expect(issues).toHaveText([
+  const issues = page.getByRole("region", { name: "Edições originais" });
+  await expect(issues.getByRole("listitem")).toHaveText([
     "Capitã Nebulosa (2024) #5",
     "Nebulosa Especial",
     "Capitã Nebulosa (2024) #4",
   ]);
-  await expect(issues.first()).toHaveAttribute(
-    "href",
-    "/?busca=Capit%C3%A3+Nebulosa+%282024%29+5",
-  );
-  await expect(issues.nth(1)).toHaveAttribute(
-    "href",
-    "/?busca=Nebulosa+Especial",
-  );
-});
-
-test("clicar numa edição original leva à busca por ela", async ({ page }) => {
-  await openFromList(page, "Capitã Nebulosa 03");
-
-  await page
-    .getByRole("region", { name: "Edições originais" })
-    .getByRole("link", { name: "Capitã Nebulosa (2024) #5" })
-    .click();
-
-  await expect(page).toHaveURL("/?busca=Capit%C3%A3+Nebulosa+%282024%29+5");
-  const items = page
-    .getByRole("list", { name: "Publicações encontradas" })
-    .getByRole("listitem");
-  await expect(items).toHaveText([/Liga Estelar 01/, /Capitã Nebulosa 03/]);
-  await expect(items.first()).toContainText("Contém Capitã Nebulosa (2024) #5");
+  await expect(issues.getByRole("link")).toHaveCount(0);
 });
 
 test("um dado ausente aparece como não informado", async ({ page }) => {

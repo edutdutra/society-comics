@@ -149,7 +149,7 @@ Raio 8px, padding 3px × 8px, texto 11px/600.
 - No computador, duas colunas: a capa (até 360px de largura) e os dados ao lado. No celular e no tablet em pé, uma coluna, com a capa no topo.
 - **Dados:** uma lista de rótulo e valor. Rótulo em 12px/600 `muted-foreground`, valor em 16px. Um dado ausente aparece como "não informado", em `muted-foreground`.
 - **Capas variantes:** miniaturas de 64px de largura (2:3, raio 6px) numa linha que quebra. A capa mostrada no momento tem contorno de 2px em `primary`.
-- **Edições originais:** uma lista de links em `primary`, na ordem da Publication.
+- **Edições originais:** uma lista em texto, na ordem da Publication.
 
 ### Avisos
 

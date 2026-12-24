@@ -570,10 +570,7 @@ describe("busca por Issue", () => {
     const page = await search("Batman (2016) 45");
 
     expect(page.items.map((item) => [item.title, item.matchedIssue])).toEqual([
-      [
-        "A Saga do Batman 3",
-        { name: "Batman (2016) #45", searchText: "Batman (2016) 45" },
-      ],
+      ["A Saga do Batman 3", { name: "Batman (2016) #45" }],
     ]);
   });
 
@@ -608,7 +605,6 @@ describe("busca por Issue", () => {
         "Superman: Retorno",
         {
           name: "Adventures of Superman (1987) #500",
-          searchText: "Adventures of Superman (1987) 500",
         },
       ],
     ]);
@@ -824,9 +820,9 @@ describe("getPublication", () => {
         { sku: "TSTV2", coverUrl: null },
       ],
       contents: [
-        { name: "Batman (2016) #45", searchText: "Batman (2016) 45" },
-        { name: "Superman Especial", searchText: "Superman Especial" },
-        { name: "Batman (2016) #44", searchText: "Batman (2016) 44" },
+        { name: "Batman (2016) #45" },
+        { name: "Superman Especial" },
+        { name: "Batman (2016) #44" },
       ],
       unparsed: ["Prévia"],
     });
