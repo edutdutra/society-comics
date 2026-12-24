@@ -10,8 +10,16 @@ import {
 } from "@/server/schemas/models/publication";
 
 /**
+ * O Publisher de cada fonte: a loja de uma editora só vende o que ela
+ * lança. Uma fonte que venda várias editoras pede o Publisher gravado na
+ * Publication.
+ */
+const PUBLISHER_BY_SOURCE: Record<string, string> = { panini: "Panini" };
+
+/**
  * Tudo o que a página da Publication mostra. Um dado ausente vem `null`.
- * Preço e ISBN não saem: não aparecem na tela.
+ * Preço, ISBN, lançamento, páginas, encadernação e o endereço na loja não
+ * saem: não aparecem na tela.
  */
 export const PublicationDetailSchema = z.object({
   id: z.string(),
@@ -19,17 +27,14 @@ export const PublicationDetailSchema = z.object({
   coverUrl: z.string().nullable(),
   isPreSale: z.boolean(),
   pending: z.boolean(),
-  /** Data sem hora: `2026-10-05`. */
-  releaseDate: z.string().nullable(),
-  pages: z.number().nullable(),
-  binding: z.string().nullable(),
   authors: z.array(z.string()),
-  editorial: z.string().nullable(),
+  /** Publisher: a editora que lançou a Publication no Brasil (ver GLOSSARY.md). */
+  publisher: z.string().nullable(),
+  /** Original Publisher: a editora da obra original (ver GLOSSARY.md). */
+  originalPublisher: z.string().nullable(),
   publisherCollection: z
     .object({ name: z.string(), number: z.string().nullable() })
     .nullable(),
-  /** O produto na loja da fonte. */
-  sourceUrl: z.string(),
   variants: z.array(
     z.object({ sku: z.string(), coverUrl: z.string().nullable() }),
   ),
@@ -50,9 +55,6 @@ export const PublicationDetailFromDocumentSchema = PublicationSchema.pick({
   coverUrl: true,
   isPreSale: true,
   pending: true,
-  releaseDate: true,
-  pages: true,
-  binding: true,
   authors: true,
   editorial: true,
   publisherCollection: true,
@@ -60,7 +62,7 @@ export const PublicationDetailFromDocumentSchema = PublicationSchema.pick({
   contents: true,
 })
   .extend({
-    source: PublicationSourceSchema.pick({ url: true }),
+    source: PublicationSourceSchema.pick({ name: true }),
     originalContent: OriginalContentSchema.pick({ unparsed: true }),
   })
   .transform((doc) => ({
@@ -69,16 +71,13 @@ export const PublicationDetailFromDocumentSchema = PublicationSchema.pick({
     coverUrl: doc.coverUrl,
     isPreSale: doc.isPreSale,
     pending: doc.pending,
-    releaseDate: doc.releaseDate,
-    pages: doc.pages,
-    binding: doc.binding,
     authors: doc.authors,
-    editorial: doc.editorial,
+    publisher: PUBLISHER_BY_SOURCE[doc.source.name] ?? null,
+    originalPublisher: doc.editorial,
     publisherCollection: doc.publisherCollection && {
       name: doc.publisherCollection.name,
       number: doc.publisherCollection.number,
     },
-    sourceUrl: doc.source.url,
     variants: doc.variants.map(({ sku, coverUrl }) => ({ sku, coverUrl })),
     contents: doc.contents.map((ref) =>
       PublicationIssueFromRefSchema.parse(ref),

@@ -1,13 +1,10 @@
-import { ExternalLinkIcon } from "lucide-react";
 import { io } from "next/cache";
 import { notFound } from "next/navigation";
-import { getTranslations } from "next-intl/server";
 import { PendingNotice } from "@/components/catalog/pending-notice";
 import { PublicationBadges } from "@/components/catalog/publication-badges";
 import { PublicationFacts } from "@/components/catalog/publication-facts";
 import { PublicationGallery } from "@/components/catalog/publication-gallery";
 import { PublicationIssues } from "@/components/catalog/publication-issues";
-import { buttonVariants } from "@/components/ui/button";
 import { getServices } from "@/server/services";
 
 type PublicationDetailsProps = {
@@ -15,8 +12,8 @@ type PublicationDetailsProps = {
 };
 
 /**
- * A página de uma Publication: capas, dados, link para a loja, aviso de
- * pendente e edições originais. Lê o banco a cada visita: fica dentro de
+ * A página de uma Publication: capas, dados, aviso de pendente e edições
+ * originais. Lê o banco a cada visita: fica dentro de
  * `<Suspense>` na página. A sinopse não aparece, pelos termos da fonte.
  */
 export async function PublicationDetails({ params }: PublicationDetailsProps) {
@@ -26,7 +23,6 @@ export async function PublicationDetails({ params }: PublicationDetailsProps) {
   const { catalog } = await getServices();
   const publication = await catalog.getPublication(id);
   if (!publication) notFound();
-  const t = await getTranslations("Publication");
 
   const covers = [
     publication.coverUrl,
@@ -48,18 +44,6 @@ export async function PublicationDetails({ params }: PublicationDetailsProps) {
           </h1>
         </div>
         <PublicationFacts publication={publication} />
-        <a
-          href={publication.sourceUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={buttonVariants({
-            variant: "secondary",
-            className: "self-start",
-          })}
-        >
-          <ExternalLinkIcon aria-hidden="true" />
-          {t("store")}
-        </a>
         {publication.pending && (
           <PendingNotice unparsed={publication.unparsed} />
         )}

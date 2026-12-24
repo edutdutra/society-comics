@@ -64,15 +64,12 @@
     "covers": "Capas",
     "coverButton": "Capa {number}",
     "facts": {
-      "releaseDate": "Lançamento",
-      "pages": "Páginas",
-      "binding": "Encadernação",
+      "publisher": "Editora",
+      "originalPublisher": "Editora original",
       "authors": "Autores",
       "publisherCollection": "Coleção da editora",
-      "collectionNumber": "Número na coleção",
-      "editorial": "Linha editorial"
+      "collectionNumber": "Número na coleção"
     },
-    "store": "Ver na loja",
     "issues": {
       "title": "Edições originais",
       "empty": "Nenhuma edição original identificada."

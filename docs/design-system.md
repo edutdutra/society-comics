@@ -150,7 +150,6 @@ Raio 8px, padding 3px × 8px, texto 11px/600.
 - **Dados:** uma lista de rótulo e valor. Rótulo em 12px/600 `muted-foreground`, valor em 16px. Um dado ausente aparece como "não informado", em `muted-foreground`.
 - **Capas variantes:** miniaturas de 64px de largura (2:3, raio 6px) numa linha que quebra. A capa mostrada no momento tem contorno de 2px em `primary`.
 - **Edições originais:** uma lista de links em `primary`, na ordem da Publication.
-- **Link para a loja:** botão secundário com o ícone de link externo.
 
 ### Avisos
 

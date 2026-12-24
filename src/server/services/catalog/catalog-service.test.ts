@@ -751,7 +751,7 @@ describe("filterOptions", () => {
 });
 
 describe("getPublication", () => {
-  it("devolve o detalhe, com as variantes e as Issues na ordem, sem preço nem ISBN", async () => {
+  it("devolve o detalhe, com as variantes e as Issues na ordem, sem preço, ISBN, lançamento, páginas, encadernação nem loja", async () => {
     const batman = new ObjectId();
     const superman = new ObjectId();
     const saved = await repos.publications.create(
@@ -815,13 +815,10 @@ describe("getPublication", () => {
       coverUrl: "https://cdn.fake.test/capa.webp",
       isPreSale: false,
       pending: true,
-      releaseDate: "2026-10-05",
-      pages: 196,
-      binding: "Capa dura",
       authors: ["Tom King", "Mikel Janín"],
-      editorial: "DC",
+      publisher: null,
+      originalPublisher: "DC",
       publisherCollection: { name: "A Saga do Batman", number: "12" },
-      sourceUrl: saved.source.url,
       variants: [
         { sku: "TSTV", coverUrl: "https://cdn.fake.test/v1.webp" },
         { sku: "TSTV2", coverUrl: null },
@@ -843,16 +840,26 @@ describe("getPublication", () => {
     const detail = await catalog.getPublication(saved._id.toHexString());
 
     expect(detail).toMatchObject({
-      releaseDate: null,
-      pages: null,
-      binding: null,
-      editorial: null,
+      publisher: null,
+      originalPublisher: null,
       publisherCollection: null,
       authors: [],
       variants: [],
       contents: [],
       unparsed: [],
     });
+  });
+
+  it("dá a Panini como editora de uma Publication da loja da Panini", async () => {
+    const base = publication();
+    const saved = await repos.publications.create({
+      ...base,
+      source: { ...base.source, name: "panini" },
+    });
+
+    const detail = await catalog.getPublication(saved._id.toHexString());
+
+    expect(detail?.publisher).toBe("Panini");
   });
 
   it("dá null para um id inválido, inexistente ou apagado", async () => {
