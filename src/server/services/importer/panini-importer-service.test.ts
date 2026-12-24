@@ -1,7 +1,22 @@
-import { describe, expect, it } from "vitest";
+import type { Db } from "mongodb";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { z } from "zod";
+import { startTestMongo } from "@/server/db/test-db";
 import { BadRequestError } from "@/server/errors";
+import { createRepositories, type Repositories } from "@/server/repositories";
 import { ImportRecordSchema } from "@/server/schemas/importer/import-record";
 import { PaniniImporterService } from "@/server/services/importer/panini-importer-service";
+
+// as pausas de cortesia com a Panini não valem para o cliente falso
+vi.mock("node:timers/promises", () => ({ setTimeout: async () => {} }));
 
 const parse = (url: string) => PaniniImporterService.parseUrl(new URL(url));
 
@@ -659,5 +674,331 @@ describe("PaniniImporterService.isPublication", () => {
     ],
   ])("%s → %s", (_, item, expected) => {
     expect(PaniniImporterService.isPublication(item)).toBe(expected);
+  });
+});
+
+/**
+ * Um atributo na Panini falsa: as flags dizem em quais partes de
+ * `custom_attributesV2` ele cai (a que falta conta como `false`), e um
+ * atributo `broken` derruba toda parte que o inclui, como na Panini.
+ */
+type FakeAttribute = Attribute & {
+  flags: Record<string, boolean>;
+  broken?: boolean;
+};
+
+/** Flags de cada grupo de atributos, como nas partes da Panini. */
+const LISTED = { used_in_product_listing: true, is_searchable: true };
+const LISTED_HTML = {
+  used_in_product_listing: true,
+  is_html_allowed_on_front: true,
+};
+const ON_FRONT = { is_visible_on_front: true };
+const HIDDEN = {};
+
+/**
+ * A API GraphQL da Panini, de mentira, com um só produto: responde ao
+ * `route`, à listagem e às consultas de atributos em partes (cada alias
+ * `custom_attributesV2(filters: {…})`), aplicando as flags e os atributos
+ * quebrados.
+ */
+class FakePanini {
+  /** As páginas de produto pedidas, na ordem. */
+  readonly pagesFetched: string[] = [];
+
+  constructor(
+    private readonly attributes: FakeAttribute[],
+    private readonly page: string | Error = "",
+  ) {}
+
+  readonly product = {
+    sku: "ABCDE006",
+    name: "Herói Exemplo 06",
+    url_key: "heroi-exemplo-06",
+  };
+
+  readonly url = new URL("https://panini.com.br/heroi-exemplo-06");
+
+  readonly client = {
+    query: async <T>(
+      query: string,
+      variables: Record<string, unknown>,
+      schema: z.ZodType<T>,
+    ) => {
+      const { data, errors } = this.answer(query, variables);
+      return { data: schema.parse(data), errors };
+    },
+  };
+
+  readonly pages = {
+    fetch: async (url: string) => {
+      this.pagesFetched.push(url);
+      if (this.page instanceof Error) throw this.page;
+      return this.page;
+    },
+  };
+
+  private answer(query: string, variables: Record<string, unknown>) {
+    if (query.includes("route(")) {
+      return {
+        data: {
+          route: {
+            type: "PRODUCT",
+            relative_url: variables.url,
+            redirect_code: 0,
+            sku: this.product.sku,
+          },
+        },
+        errors: [],
+      };
+    }
+    const parts = [
+      ...query.matchAll(
+        /(\w+): custom_attributesV2\(filters: \{ ([^}]*) \}\)/g,
+      ),
+    ];
+    if (parts.length === 0) {
+      // a listagem: os atributos inteiros, que falham se algum está quebrado
+      const items = this.select({});
+      return {
+        data: {
+          products: {
+            items: [
+              { ...this.product, custom_attributesV2: items && { items } },
+            ],
+          },
+        },
+        errors: items ? [] : [this.error("custom_attributesV2")],
+      };
+    }
+    const item: Record<string, unknown> = { sku: this.product.sku };
+    const errors = [];
+    for (const [, alias = "", filters = ""] of parts) {
+      const items = this.select(FakePanini.parseFilters(filters));
+      item[alias] = items && { items };
+      if (!items) errors.push(this.error(alias));
+    }
+    return { data: { products: { items: [item] } }, errors };
+  }
+
+  /** Os atributos que casam com as flags; `null` se algum deles está quebrado. */
+  private select(filters: Record<string, boolean>) {
+    const matching = this.attributes.filter((attribute) =>
+      Object.entries(filters).every(
+        ([flag, value]) => (attribute.flags[flag] ?? false) === value,
+      ),
+    );
+    if (matching.some((attribute) => attribute.broken)) return null;
+    return matching.map(({ code, value, selected_options }) => ({
+      code,
+      value,
+      selected_options,
+    }));
+  }
+
+  private error(field: string) {
+    return {
+      message: "Internal server error",
+      path: ["products", "items", 0, field],
+    };
+  }
+
+  private static parseFilters(text: string): Record<string, boolean> {
+    return Object.fromEntries(
+      text.split(", ").map((pair) => {
+        const [flag = "", value] = pair.split(": ");
+        return [flag, value === "true"];
+      }),
+    );
+  }
+}
+
+/** Os atributos de um produto completo, cada um no grupo de flags em que a Panini o põe. */
+const FAKE_ATTRIBUTES: FakeAttribute[] = [
+  { code: "collection_code", value: "ABCDE", flags: LISTED },
+  {
+    code: "binding_description",
+    selected_options: [{ label: "Canoa" }],
+    flags: LISTED,
+  },
+  {
+    code: "editorial",
+    selected_options: [{ label: "DC Comics" }],
+    flags: LISTED,
+  },
+  { code: "isbn", value: "9780000000006", flags: LISTED },
+  { code: "pages", value: "48", flags: LISTED },
+  { code: "number", value: "6", flags: LISTED },
+  { code: "is_pre_sale", value: "0", flags: LISTED },
+  { code: "erp_product_type", value: "simple", flags: LISTED },
+  { code: "release_date", value: "2026-07-10 00:00:00", flags: LISTED_HTML },
+  {
+    code: "author",
+    selected_options: [{ label: "Fulana de Tal" }, { label: "Beltrano" }],
+    flags: ON_FRONT,
+  },
+  {
+    code: "product_contains",
+    value: "<p>Exemplo (2024) 11-12</p>",
+    flags: ON_FRONT,
+  },
+  {
+    code: "cloudimage_base_image_full",
+    value: "https://cdn.example.test/capa-S897-f.webp",
+    flags: HIDDEN,
+  },
+];
+
+/** Um atributo quebrado com as flags dadas, mais as extras que o separam (ou não) dos vizinhos. */
+const broken = (flags: Record<string, boolean>): FakeAttribute => ({
+  code: "atributo_quebrado",
+  value: "?",
+  flags,
+  broken: true,
+});
+
+/**
+ * Uma página de produto mínima, escrita à mão com a estrutura da loja: a
+ * tabela de detalhes (rótulos com entidades HTML, como lá) e os blocos
+ * JSON-LD: o de outro tipo, com outra imagem, e o do produto, que traz a
+ * capa grande e a sinopse.
+ */
+const PRODUCT_PAGE = `<!doctype html>
+<html><head>
+<meta property="og:image" content="https://cdn.example.test/capa-S265-FWEBP" />
+<script type="application/ld+json">{"@type": "Organization", "image": ["https://cdn.example.test/logo.png"]}</script>
+<script type="application/ld+json">{
+    "@type": "Product",
+    "name": "Herói Exemplo 06",
+    "description": "sinopse que não entra",
+    "image": [
+        "https://cdn.example.test/capa-S897-f.webp"
+    ]
+}</script>
+</head><body>
+<table class="data table additional-attributes" id="product-attribute-specs-table"><tbody>
+<tr><td class="col data" data-th="Refer&#xEA;ncia">ABCDE006</td></tr>
+<tr><td class="col data" data-th="Autores">Fulana de Tal, Beltrano</td></tr>
+<tr><td class="col data" data-th="Conte&#xFA;do&#x20;original"><p><span style="color:rgb(0,0,0);"><i>Exemplo (2024) 11-12</i></span></p></td></tr>
+</tbody></table>
+</body></html>`;
+
+describe("PaniniImporterService: atributos que a Panini não entrega", () => {
+  let mongo: Awaited<ReturnType<typeof startTestMongo>>;
+  let db: Db;
+  let repos: Repositories;
+
+  beforeAll(async () => {
+    mongo = await startTestMongo();
+    db = mongo.db;
+  });
+
+  afterAll(async () => {
+    await mongo.stop();
+  });
+
+  beforeEach(async () => {
+    await db.dropDatabase();
+    repos = await createRepositories(db);
+  });
+
+  /** O registro que o plano da importação traz para o produto da Panini falsa. */
+  async function planned(panini: FakePanini) {
+    const importer = new PaniniImporterService(
+      { ...repos, now: () => new Date("2026-12-24T12:00:00Z") },
+      panini.client,
+      panini.pages,
+    );
+    const plan = await importer.plan(panini.url);
+    expect(plan.failures).toEqual([]);
+    const [publication] = plan.toImport;
+    if (!publication) throw new Error("nothing planned");
+    return publication;
+  }
+
+  it("subdivide uma parte que falhou e usa os atributos das subpartes que voltam", async () => {
+    // quebrado no grupo da data, mas separável dela por outra flag
+    const panini = new FakePanini([
+      ...FAKE_ATTRIBUTES,
+      broken({ ...LISTED_HTML, is_filterable: true }),
+    ]);
+
+    const { record } = await planned(panini);
+
+    expect(record.releaseDate).toBe("2026-07-10");
+    expect(record.authors).toEqual(["Fulana de Tal", "Beltrano"]);
+    expect(record.missingFields).toEqual([]);
+  });
+
+  it("lê da página do produto os autores, o conteúdo original e a capa que nenhuma subparte devolve", async () => {
+    // quebrados com as mesmas flags dos autores e da capa: nada os separa
+    const panini = new FakePanini(
+      [...FAKE_ATTRIBUTES, broken(ON_FRONT), broken(HIDDEN)],
+      PRODUCT_PAGE,
+    );
+
+    const publication = await planned(panini);
+
+    expect(panini.pagesFetched).toEqual([panini.url.href]);
+    expect(publication.record).toMatchObject({
+      authors: ["Fulana de Tal", "Beltrano"],
+      coverUrl: "https://cdn.example.test/capa-S897-f.webp",
+      releaseDate: "2026-07-10",
+      missingFields: [],
+    });
+    expect(publication.originalContent.text).toBe("Exemplo (2024) 11-12");
+    expect(publication.contents.map((issue) => issue.number)).toEqual([
+      "11",
+      "12",
+    ]);
+    expect(publication.pending).toBe(false);
+  });
+
+  it.each([
+    [
+      "mudou de layout",
+      "<html><body><dl><dt>Autores</dt><dd>Fulana</dd></dl></body></html>",
+    ],
+    ["falha", new Error("HTTP 503")],
+  ])("se a página do produto %s, os campos seguem faltando e o produto é importado", async (_, page) => {
+    const panini = new FakePanini(
+      [...FAKE_ATTRIBUTES, broken(ON_FRONT), broken(HIDDEN)],
+      page,
+    );
+
+    const { record } = await planned(panini);
+
+    expect(panini.pagesFetched).toHaveLength(1);
+    expect(record.authors).toEqual([]);
+    expect(record.coverUrl).toBeUndefined();
+    expect(record.originalContentHtml).toBeUndefined();
+    expect(record.missingFields).toEqual([
+      "authors",
+      "coverUrl",
+      "originalContent",
+    ]);
+  });
+
+  it("não lê a página quando a API entrega tudo, nem quando o que falta não está nela", async () => {
+    const complete = new FakePanini(FAKE_ATTRIBUTES, PRODUCT_PAGE);
+    // só a data e o ISBN faltam: nenhum dos dois vem da página
+    const withoutDate = new FakePanini(
+      [
+        ...FAKE_ATTRIBUTES.map((attribute) => {
+          if (attribute.code !== "isbn") return attribute;
+          return { ...attribute, flags: LISTED_HTML };
+        }),
+        broken(LISTED_HTML),
+      ],
+      PRODUCT_PAGE,
+    );
+
+    const completeRecord = (await planned(complete)).record;
+    const withoutDateRecord = (await planned(withoutDate)).record;
+
+    expect(complete.pagesFetched).toEqual([]);
+    expect(completeRecord.missingFields).toEqual([]);
+    expect(withoutDate.pagesFetched).toEqual([]);
+    expect(withoutDateRecord.missingFields).toEqual(["isbn", "releaseDate"]);
   });
 });

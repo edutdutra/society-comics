@@ -24,7 +24,7 @@ Status: `a fazer` → `em PRD` → `em andamento` → `feito`.
 
 Levantado em 2026-12-13 contra a API GraphQL pública da Panini (`https://panini.com.br/graphql`, Magento 2, sem login):
 
-- **Atributos:** os atributos próprios da Panini só vêm por `custom_attributesV2`: `isbn`, `product_contains` ("Conteúdo original", em HTML), `collection`/`collection_code`, `number`, `author`, `pages`, `binding_description`, `release_date`, `is_pre_sale`, `cloudimage_base_image_full` (capa). Esse campo dá erro do servidor em cerca de 11% dos produtos. Dividir a consulta em partes com `filters:` recupera a maioria dos valores.
+- **Atributos:** os atributos próprios da Panini só vêm por `custom_attributesV2`: `isbn`, `product_contains` ("Conteúdo original", em HTML), `collection`/`collection_code`, `number`, `author`, `pages`, `binding_description`, `release_date`, `is_pre_sale`, `cloudimage_base_image_full` (capa). Esse campo dá erro do servidor em cerca de 11% dos produtos. Dividir a consulta em partes com `filters:` recupera a maioria dos valores. O que nem a divisão recupera vem da página do produto (ver a spec 0001).
 - **Identidade:** o ISBN é único e válido em quase todos os produtos, e as capas variantes têm ISBN próprio. O SKU também é único, no padrão `[A-Z]{5}\d{3}`, com sufixo `V…` para variante e `R…` para reimpressão.
 - **URLs de produto:** `panini.com.br/<url_key>`. O `route(url:)` da API resolve produto, categoria e redirecionamentos 301.
 - **URLs de listagem:**

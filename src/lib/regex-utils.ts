@@ -12,11 +12,32 @@ export class RegexUtils {
   static readonly LINE_BREAK_TAG = /<br\s*\/?>|<\/(?:p|div|li|h[1-6]|tr)\s*>/gi;
   /** Qualquer tag HTML. */
   static readonly HTML_TAG = /<[^>]*>/g;
+  /**
+   * Uma célula de tabela com rótulo em `data-th`, como na tabela de
+   * detalhes de um produto: o grupo 1 é o rótulo (com entidades HTML) e o
+   * 2, o conteúdo da célula.
+   */
+  static readonly LABELED_TABLE_CELL =
+    /<td\b[^>]*\bdata-th="([^"]*)"[^>]*>([\s\S]*?)<\/td>/gi;
+  /** Um bloco JSON-LD (`<script type="application/ld+json">`): o grupo 1 é o conteúdo. */
+  static readonly JSON_LD_SCRIPT =
+    /<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi;
+  /** Um JSON-LD de produto: `"@type": "Product"`. */
+  static readonly JSON_LD_PRODUCT_TYPE = /"@type"\s*:\s*"Product"/;
+  /**
+   * A primeira imagem de um JSON-LD (`"image": ["…"]`), sem interpretar o
+   * resto do bloco, que traz a sinopse: o grupo 1 é a URL, ainda com os
+   * escapes do JSON.
+   */
+  static readonly JSON_LD_FIRST_IMAGE =
+    /"image"\s*:\s*\[\s*"((?:[^"\\]|\\.)*)"/;
 
   // Texto
 
   /** Espaços em branco dentro de uma linha (tudo menos a quebra de linha). */
   static readonly INLINE_WHITESPACE = /[^\S\n]+/g;
+  /** Uma vírgula ou quebra de linha, com os espaços em volta: separa os itens de uma lista escrita. */
+  static readonly LIST_SEPARATOR = /\s*[,\n]\s*/;
   /** Fim de linha, Unix ou Windows. */
   static readonly LINE_END = /\r?\n/;
   /** Um inteiro positivo escrito só com dígitos, sem zero à esquerda (`1`, `24`). */
