@@ -65,6 +65,7 @@ As duas fontes vêm do Google Fonts por `next/font`, com o subconjunto `latin` (
 - **Raio:** 12px em campos, botões e chips (`--radius`, `rounded-lg`); 16px em cartões (`rounded-xl`); 8px nas capas e nos selos (`rounded-sm`); 10px no selo "SC" do logotipo.
 - **Sombra:** só nos cartões do tema claro, `0 1px 2px rgb(28 25 23 / 0.08)`. No escuro, sem sombra.
 - **Toque:** todo alvo de toque tem pelo menos 44×44px.
+- **Cursor:** todo botão habilitado mostra o cursor de mão (regra base no `globals.css`).
 
 ## Ícones
 

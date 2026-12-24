@@ -128,4 +128,9 @@
   h3 {
     @apply font-heading;
   }
+  /* o Tailwind 4 deixa o botão com o cursor padrão; aqui ele indica o clique */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
 }
