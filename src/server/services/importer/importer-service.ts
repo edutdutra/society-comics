@@ -13,10 +13,6 @@ import type {
 } from "@/server/repositories/publication-repository";
 import type { SeriesRepository } from "@/server/repositories/series-repository";
 import {
-  type BackfillResult,
-  BackfillResultSchema,
-} from "@/server/schemas/importer/backfill";
-import {
   type ImportRecord,
   type ImportRecordKind,
   ImportRecordSchema,
@@ -55,19 +51,6 @@ const KEPT_FIELDS = [
   "isPreSale",
 ] as const satisfies readonly (keyof Publication)[];
 type KeptField = (typeof KEPT_FIELDS)[number];
-
-/**
- * Campos que o Backfill completa direto do registro, quando faltam. O
- * "Conteúdo original" também é completado, mas à parte: ele traz as Issues
- * e o pendente junto.
- */
-const BACKFILL_FIELDS = [
-  ...KEPT_FIELDS,
-  "isbn",
-  "coverUrl",
-] as const satisfies readonly (keyof Publication)[];
-type BackfillField = (typeof BACKFILL_FIELDS)[number];
-const ORIGINAL_CONTENT_FIELD = "originalContent";
 
 export type ImporterDeps = {
   series: SeriesRepository;
@@ -155,6 +138,17 @@ export type ImportReport = {
   failures: ImportFailure[];
 };
 
+/**
+ * Um produto como a fonte o descreve hoje, interpretado como na
+ * importação. As Issues do "Conteúdo original" ainda não foram gravadas:
+ * `publication.contents` vem vazio e as Issues ficam em `contents`, para
+ * `saveContents` gravar quando forem usadas.
+ */
+export type LookedUpProduct = {
+  publication: NewPublication;
+  contents: PlannedIssue[];
+};
+
 /** O que uma execução já gravou, pela chave da Series e da Issue. */
 type SavedCatalog = {
   series: Map<string, SeriesRef>;
@@ -188,20 +182,7 @@ export abstract class ImporterService {
   /** Busca na fonte e decide o que importar. Não grava nada. */
   async plan(url: URL): Promise<ImportPlan> {
     const raw = await this.fetchRecords(url);
-    const failures: ImportFailure[] = [];
-    const valid: ImportRecord[] = [];
-    for (const item of raw) {
-      try {
-        valid.push(validate(ImportRecordSchema, item));
-      } catch (error) {
-        if (!(error instanceof ValidationError)) throw error;
-        failures.push({
-          ...this.identify(item),
-          code: error.code,
-          fields: error.fields,
-        });
-      }
-    }
+    const { valid, failures } = this.validRecords(raw);
     const groups = this.groupByCode(this.uniqueBySku(valid));
     const known = await this.deps.publications.findByCodes(this.source, [
       ...groups.keys(),
@@ -336,117 +317,46 @@ export abstract class ImporterService {
   }
 
   /**
-   * Backfill (ver GLOSSARY.md): busca de novo na fonte o produto da
-   * Publication e as Variants sem capa, e completa só o que falta. Um campo
-   * que já tem valor nunca é sobrescrito; um que a fonte também não
-   * entrega continua em `missingFields`.
+   * Os produtos com estes SKUs como a fonte os descreve hoje, interpretados
+   * do mesmo jeito que na importação. Não grava nada; um registro inválido
+   * fica de fora.
    */
-  async backfill(publication: Publication): Promise<BackfillResult> {
-    const coverless = publication.variants
-      .filter((variant) => variant.coverUrl === null)
-      .map((variant) => variant.sku);
-    const skus = [...coverless];
-    if (publication.missingFields.length > 0) {
-      skus.unshift(publication.source.sku);
-    }
-
-    let filled: string[] = [];
-    let missingFields = publication.missingFields;
-    let variantCovers = 0;
-    if (skus.length > 0) {
-      const records = this.validRecords(await this.fetchProducts(skus));
-      const bySku = new Map(records.map((record) => [record.sku, record]));
-      ({ filled, missingFields } = await this.fillMissing(
-        publication,
-        bySku.get(publication.source.sku),
-      ));
-      for (const sku of coverless) {
-        const coverUrl = bySku.get(sku)?.coverUrl;
-        if (!coverUrl) continue;
-        const set = await this.deps.publications.setVariantCover(
-          publication._id,
-          sku,
-          coverUrl,
-        );
-        if (set) variantCovers++;
-      }
-    }
-    return BackfillResultSchema.parse({ filled, variantCovers, missingFields });
-  }
-
-  /**
-   * Grava na Publication os campos de `missingFields` que o registro traz,
-   * e devolve quais foram e o que continua faltando. O que completar é
-   * decidido no documento relido na hora da escrita: um campo que outra
-   * escrita preencheu nesse meio-tempo não é sobrescrito. O "Conteúdo
-   * original" passa pelo mesmo caminho da importação: as Series e as Issues
-   * são gravadas, e o pendente é recalculado.
-   */
-  private async fillMissing(
-    publication: Publication,
-    record: ImportRecord | undefined,
-  ): Promise<Pick<BackfillResult, "filled" | "missingFields">> {
-    const unchanged = { filled: [], missingFields: publication.missingFields };
-    if (!record) return unchanged;
-    const [planned] = await this.interpret([
-      { record, variants: [], others: [] },
-    ]);
-    if (!planned) return unchanged;
-    const next = this.toPublication(planned, []);
-
-    // o que o registro traz para cada campo que falta
-    const found = new Map<string, Partial<NewPublication>>();
-    for (const field of publication.missingFields) {
-      if (record.missingFields.includes(field)) continue;
-      if (field === ORIGINAL_CONTENT_FIELD) {
-        if (!planned.originalContent.text) continue;
-        found.set(field, {
-          contents: await this.saveContents(planned.contents, {
-            series: new Map(),
-            issues: new Map(),
-          }),
-          originalContent: planned.originalContent,
-          pending: planned.pending,
-        });
-      } else if (this.isBackfillField(field) && this.hasValue(next[field])) {
-        found.set(field, { [field]: next[field] });
-      }
-    }
-    if (found.size === 0) return unchanged;
-
-    let filled: string[] = [];
-    const saved = await this.deps.publications.update(
-      publication._id,
-      (current) => {
-        filled = current.missingFields.filter((field) => found.has(field));
-        return Object.assign(
-          {
-            missingFields: current.missingFields.filter(
-              (field) => !found.has(field),
-            ),
-          },
-          ...filled.map((field) => found.get(field)),
-        );
-      },
+  async lookup(skus: string[]): Promise<LookedUpProduct[]> {
+    const { valid, failures } = this.validRecords(
+      await this.fetchProducts(skus),
     );
-    return { filled, missingFields: saved.missingFields };
+    for (const failure of failures) {
+      log.warn(`registro inválido de ${this.source}`, failure);
+    }
+    const planned = await this.interpret(
+      valid.map((record) => ({ record, variants: [], others: [] })),
+    );
+    return planned.map((product) => ({
+      publication: this.toPublication(product, []),
+      contents: product.contents,
+    }));
   }
 
-  private isBackfillField(field: string): field is BackfillField {
-    return (BACKFILL_FIELDS as readonly string[]).includes(field);
-  }
-
-  /** Os registros válidos; um inválido fica de fora, como numa falha da importação. */
-  private validRecords(raw: unknown[]): ImportRecord[] {
-    return raw.flatMap((item) => {
+  /** Separa os registros válidos das falhas, com o motivo de cada uma. */
+  private validRecords(raw: unknown[]): {
+    valid: ImportRecord[];
+    failures: ImportFailure[];
+  } {
+    const failures: ImportFailure[] = [];
+    const valid: ImportRecord[] = [];
+    for (const item of raw) {
       try {
-        return [validate(ImportRecordSchema, item)];
+        valid.push(validate(ImportRecordSchema, item));
       } catch (error) {
         if (!(error instanceof ValidationError)) throw error;
-        log.warn(`registro inválido de ${this.source}`, error.fields);
-        return [];
+        failures.push({
+          ...this.identify(item),
+          code: error.code,
+          fields: error.fields,
+        });
       }
-    });
+    }
+    return { valid, failures };
   }
 
   /**
@@ -694,9 +604,9 @@ export abstract class ImporterService {
    * Publication embute, tiradas dos documentos gravados (ADR 0004).
    * `saved` guarda o que esta execução já gravou, para não repetir.
    */
-  private async saveContents(
+  async saveContents(
     contents: PlannedIssue[],
-    saved: SavedCatalog,
+    saved: SavedCatalog = { series: new Map(), issues: new Map() },
   ): Promise<IssueRef[]> {
     const refs: IssueRef[] = [];
     for (const { series: planned, number } of contents) {
