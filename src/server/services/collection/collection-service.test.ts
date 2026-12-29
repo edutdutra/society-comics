@@ -148,6 +148,25 @@ describe("remove", () => {
     expect(await ownedCovers(owner, pub._id)).toEqual([]);
   });
 
+  it("com capa tira só aquela", async () => {
+    const pub = await repos.publications.create(publication());
+    const variant = pub.variants[0]?.sku ?? "";
+    await services.collection.add(owner, pub._id.toHexString());
+    await repos.collectionItems.mark(
+      { userId: owner, publicationId: pub._id, coverSku: variant },
+      new Date(),
+    );
+
+    const change = await services.collection.remove(
+      owner,
+      pub._id.toHexString(),
+      variant,
+    );
+
+    expect(change.removed).toHaveLength(1);
+    expect(await ownedCovers(owner, pub._id)).toEqual([pub.source.sku]);
+  });
+
   it("tirar o que não existe devolve a mudança vazia", async () => {
     const pub = await repos.publications.create(publication());
 

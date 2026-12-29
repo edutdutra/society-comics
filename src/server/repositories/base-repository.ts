@@ -121,12 +121,12 @@ export abstract class BaseRepository<
       .toArray()) as T[];
   }
 
-  /** Os valores distintos do campo nos documentos não apagados, em ordem nenhuma. */
+  /** Os valores distintos do campo nos documentos não apagados que passam no filtro, em ordem nenhuma. */
   async distinct(
     field: string,
+    filter: Filter<T> = {},
     { withDeleted = false }: ReadOptions = {},
   ): Promise<unknown[]> {
-    const filter = {} as Filter<T>;
     return this.collection.distinct(
       field,
       withDeleted ? filter : this.notDeleted(filter),

@@ -10,17 +10,24 @@ type OwnButtonProps = {
   publicationId: string;
   /** Se quem usa tem alguma capa da Publication. */
   owned: boolean;
+  /** A capa do item, num cartão de "Minha coleção": tirar leva só ela. */
+  coverSku?: string | null;
   className?: string;
 };
 
 /**
  * "Tenho", sobre a capa do cartão: um botão de alternância, preenchido
  * quando a Publication está na Collection. Marca a capa principal; tirar
- * leva todas as capas.
+ * leva a capa do cartão em "Minha coleção" e, em "Publicações", todas.
  */
-export function OwnButton({ publicationId, owned, className }: OwnButtonProps) {
+export function OwnButton({
+  publicationId,
+  owned,
+  coverSku = null,
+  className,
+}: OwnButtonProps) {
   const t = useTranslations("Collection");
-  const toggle = useToggleOwned(publicationId, owned);
+  const toggle = useToggleOwned(publicationId, owned, coverSku);
 
   return (
     <Button

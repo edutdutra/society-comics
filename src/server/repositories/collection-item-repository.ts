@@ -10,8 +10,11 @@ import {
 type CoverRef = { userId: ObjectId; publicationId: ObjectId; coverSku: string };
 
 export class CollectionItemRepository extends BaseRepository<CollectionItem> {
+  /** O nome da coleção no Mongo: as listas pessoais a leem por `$lookup` (ADR 0006). */
+  static readonly COLLECTION = "collection_items";
+
   constructor(db: Db) {
-    super(db, "collection_items", CollectionItemSchema);
+    super(db, CollectionItemRepository.COLLECTION, CollectionItemSchema);
   }
 
   async ensureIndexes() {
@@ -73,6 +76,11 @@ export class CollectionItemRepository extends BaseRepository<CollectionItem> {
     const filter: Partial<CoverRef> = { userId, publicationId };
     if (coverSku !== undefined) filter.coverSku = coverSku;
     return this.find(filter);
+  }
+
+  /** As Publications das quais o usuário tem alguma capa. */
+  async publicationIdsOf(userId: ObjectId): Promise<ObjectId[]> {
+    return (await this.distinct("publicationId", { userId })) as ObjectId[];
   }
 
   /** Das Publications dadas, os ids (hex) das que o usuário tem alguma capa. */

@@ -2,13 +2,15 @@ import { type Document, type Filter, ObjectId, type Sort } from "mongodb";
 import { RegexUtils } from "@/lib/regex-utils";
 import { TextUtils } from "@/lib/text-utils";
 import { validate } from "@/server/errors";
-import type { CollectionItemRepository } from "@/server/repositories/collection-item-repository";
+import { CollectionItemRepository } from "@/server/repositories/collection-item-repository";
 import type { IssueRepository } from "@/server/repositories/issue-repository";
 import type { PublicationRepository } from "@/server/repositories/publication-repository";
 import type { SeriesRepository } from "@/server/repositories/series-repository";
 import {
   type CatalogQuery,
+  type CatalogQueryInput,
   CatalogQuerySchema,
+  type CatalogScope,
   type CatalogSort,
 } from "@/server/schemas/catalog/catalog-query";
 import {
@@ -65,6 +67,8 @@ export class CatalogService {
    *   (as Publications de uma coleção) segue o número.
    * - `number`: `search.collection` (o código separa duas coleções com o
    *   mesmo nome) e `search.number`, o número como inteiro.
+   * - `added`: só nas listas pessoais, pelo `addedAt` do item, do último
+   *   adicionado para o primeiro.
    */
   private static readonly SORTS: Record<CatalogSort, Record<string, 1 | -1>> = {
     recent: { isPreSale: -1, releaseDate: -1, _id: -1 },
@@ -75,6 +79,21 @@ export class CatalogService {
       "search.number": 1,
       _id: 1,
     },
+    added: { "listItem.addedAt": -1, _id: -1 },
+  };
+
+  /**
+   * O campo com o item da lista pessoal, um por linha; o resumo o lê com
+   * esse nome (`PublicationSummaryFromDocumentSchema`).
+   */
+  private static readonly LIST_ITEM = "listItem";
+
+  /** A coleção do Mongo de cada lista pessoal. */
+  private static readonly LIST_COLLECTIONS: Record<
+    Exclude<CatalogScope, "catalog">,
+    string
+  > = {
+    collection: CollectionItemRepository.COLLECTION,
   };
 
   /** Palavras da busca que contam; as seguintes são ignoradas. */
@@ -94,9 +113,13 @@ export class CatalogService {
    * se lê como Issue, entram as Publications que a reúnem, mesmo sem casar
    * as palavras (ver `matchingIssueIds`). A relevância vem antes da ordem
    * escolhida (ver `rankByRelevance`).
+   *
+   * Numa lista pessoal, a busca é a mesma, e cada Publication vira uma
+   * linha por item ativo de quem vê (ver `listItems`): a ordem, as páginas
+   * e o total valem sobre os itens.
    */
   async searchPublications(
-    input: CatalogQuery,
+    input: CatalogQueryInput,
     userId: ObjectId,
   ): Promise<PublicationPage> {
     const query = validate(CatalogQuerySchema, input);
@@ -113,19 +136,20 @@ export class CatalogService {
       ],
     };
     const ranking = CatalogService.rankByRelevance(words, issueIds);
-    let order = CatalogService.SORTS[query.sort];
-    if (ranking.length > 0) order = { [CatalogService.RANK]: 1, ...order };
+    const listItems = CatalogService.listItems(query.scope, userId);
+    const order = CatalogService.orderOf(query, ranking.length > 0);
 
     const [docs, total] = await Promise.all([
       this.deps.publications.aggregate<Identified>([
         { $match: filter },
         ...ranking,
+        ...listItems,
         { $sort: order },
         { $skip: (query.page - 1) * CatalogService.PAGE_SIZE },
         { $limit: CatalogService.PAGE_SIZE },
         ...CatalogService.addMatchedIssue(issueIds),
       ]),
-      this.deps.publications.count(filter),
+      this.countRows(filter, listItems),
     ]);
     const items = await this.withOwned(docs, userId);
     return PublicationPageFromResultSchema.parse({
@@ -136,11 +160,23 @@ export class CatalogService {
     });
   }
 
-  /** Os valores que os filtros oferecem: só os que existem nas Publications não apagadas. */
-  async filterOptions(): Promise<FilterOptions> {
-    const { publications } = this.deps;
+  /**
+   * Os valores que os filtros oferecem: só os que existem nas Publications
+   * não apagadas e, numa lista pessoal, só nas da lista de quem vê.
+   */
+  async filterOptions(
+    scope: CatalogScope,
+    userId: ObjectId,
+  ): Promise<FilterOptions> {
+    const { publications, collectionItems } = this.deps;
+    let filter: Filter<Publication> = {};
+    if (scope === "collection") {
+      const ids = await collectionItems.publicationIdsOf(userId);
+      filter = { _id: { $in: ids } };
+    }
     const publisherCollections = await publications.distinct(
       "publisherCollection",
+      filter,
     );
     return FilterOptionsFromValuesSchema.parse({ publisherCollections });
   }
@@ -223,6 +259,57 @@ export class CatalogService {
       ...pub,
       owned: owned.has(pub._id.toHexString()),
     }));
+  }
+
+  /**
+   * A ordem escolhida, depois da relevância quando há texto. Numa lista
+   * pessoal, o item desempata: duas capas da mesma Publication ficam
+   * sempre na mesma ordem entre as páginas.
+   */
+  private static orderOf(query: CatalogQuery, ranked: boolean): Sort {
+    let order: Record<string, 1 | -1> = CatalogService.SORTS[query.sort];
+    if (ranked) order = { [CatalogService.RANK]: 1, ...order };
+    if (query.scope !== "catalog") {
+      order = { ...order, [`${CatalogService.LIST_ITEM}._id`]: -1 };
+    }
+    return order;
+  }
+
+  /**
+   * Numa lista pessoal, junta a cada Publication os itens ativos de quem vê
+   * e faz uma linha por item: as sem item saem, e duas capas da mesma
+   * Publication são duas linhas (ADR 0006). O `$lookup` usa o prefixo
+   * `(userId, publicationId)` do índice único da lista. No Catalog, nada.
+   */
+  private static listItems(scope: CatalogScope, userId: ObjectId): Document[] {
+    if (scope === "catalog") return [];
+    return [
+      {
+        $lookup: {
+          from: CatalogService.LIST_COLLECTIONS[scope],
+          localField: "_id",
+          foreignField: "publicationId",
+          pipeline: [{ $match: { userId, deletedAt: null } }],
+          as: CatalogService.LIST_ITEM,
+        },
+      },
+      { $unwind: `$${CatalogService.LIST_ITEM}` },
+    ];
+  }
+
+  /** Quantas linhas a busca tem: Publications no Catalog, itens numa lista pessoal. */
+  private async countRows(
+    filter: Filter<Publication>,
+    listItems: Document[],
+  ): Promise<number> {
+    const { publications } = this.deps;
+    if (listItems.length === 0) return publications.count(filter);
+    const [result] = await publications.aggregate<{ total: number }>([
+      { $match: filter },
+      ...listItems,
+      { $count: "total" },
+    ]);
+    return result?.total ?? 0;
   }
 
   /**

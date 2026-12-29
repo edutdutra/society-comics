@@ -6,20 +6,30 @@ import { type ReactNode, useEffect, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { FilterSelect } from "@/components/filters/filter-select";
 import { FilterToggle } from "@/components/filters/filter-toggle";
+import { LIST_PARAMS } from "@/config/list-params";
+import {
+  LIST_SCOPES,
+  SORT_OPTIONS,
+  type SortParam,
+} from "@/config/list-scopes";
+import { UrlParamSchemas } from "@/lib/url-param-schemas";
 import { UrlUtils } from "@/lib/url-utils";
+import type { CatalogScope } from "@/server/schemas/catalog/catalog-query";
 import type { FilterOptions } from "@/server/schemas/catalog/filter-options";
 
 /** Os campos do formulário, com os nomes dos parâmetros do endereço. */
 type FilterFields = {
-  colecao: string;
-  "pre-venda": boolean;
-  pendentes: boolean;
-  ordem: string;
+  [LIST_PARAMS.publisherCollection]: string;
+  [LIST_PARAMS.preSale]: boolean;
+  [LIST_PARAMS.pending]: boolean;
+  [LIST_PARAMS.sort]: string;
 };
 
 type CatalogFiltersProps = {
-  /** Os valores que existem no Catalog. */
+  /** Os valores que existem na lista. */
   options: FilterOptions;
+  /** A lista: dá o endereço e as ordens. */
+  scope: CatalogScope;
   /** O que fica à esquerda da ordem (o total). */
   children?: ReactNode;
 };
@@ -27,10 +37,22 @@ type CatalogFiltersProps = {
 /**
  * Os filtros e a ordem da lista. Partem do endereço e, a cada mudança,
  * navegam para ele com só os campos preenchidos, mantendo a busca e
- * voltando à primeira página. Um filtro sem valores no Catalog não aparece.
+ * voltando à primeira página. Um filtro sem valores na lista não aparece.
  */
-export function CatalogFilters({ options, children }: CatalogFiltersProps) {
+export function CatalogFilters({
+  options,
+  scope,
+  children,
+}: CatalogFiltersProps) {
   const t = useTranslations("Catalog");
+  const tSort = useTranslations("Catalog.sort");
+  const { path, sorts } = LIST_SCOPES[scope];
+  // a primeira ordem é o padrão: fica sem valor no endereço
+  const [defaultSort, ...otherSorts] = sorts;
+  const sortOption = (sort: SortParam) => ({
+    value: sort,
+    label: tSort(SORT_OPTIONS[sort].label),
+  });
   const router = useRouter();
   const searchParams = useSearchParams();
   // `values` acompanha o endereço, inclusive ao voltar no navegador
@@ -42,11 +64,14 @@ export function CatalogFilters({ options, children }: CatalogFiltersProps) {
   useEffect(() => {
     const subscription = watch((fields, { type }) => {
       if (type !== "change") return;
-      const params = { busca: searchParams.get("busca"), ...filled(fields) };
-      router.push(UrlUtils.href("/", params), { scroll: false });
+      const params = {
+        [LIST_PARAMS.text]: searchParams.get(LIST_PARAMS.text),
+        ...filled(fields),
+      };
+      router.push(UrlUtils.href(path, params), { scroll: false });
     });
     return () => subscription.unsubscribe();
-  }, [watch, searchParams, router]);
+  }, [watch, searchParams, router, path]);
 
   const collections = options.publisherCollections.map(({ code, name }) => ({
     value: code,
@@ -59,28 +84,31 @@ export function CatalogFilters({ options, children }: CatalogFiltersProps) {
         <legend className="sr-only">{t("filters.legend")}</legend>
         {collections.length > 0 && (
           <FilterSelect
-            {...register("colecao")}
+            {...register(LIST_PARAMS.publisherCollection)}
             label={t("filters.publisherCollection.label")}
             emptyOption={t("filters.publisherCollection.all")}
             options={collections}
-            chosen={chosen.colecao}
+            chosen={chosen[LIST_PARAMS.publisherCollection]}
             width="w-80"
           />
         )}
-        <FilterToggle {...register("pre-venda")} label={t("filters.preSale")} />
-        <FilterToggle {...register("pendentes")} label={t("filters.pending")} />
+        <FilterToggle
+          {...register(LIST_PARAMS.preSale)}
+          label={t("filters.preSale")}
+        />
+        <FilterToggle
+          {...register(LIST_PARAMS.pending)}
+          label={t("filters.pending")}
+        />
       </fieldset>
       <div className="flex flex-wrap items-center justify-between gap-3">
         {children}
         <FilterSelect
-          {...register("ordem")}
+          {...register(LIST_PARAMS.sort)}
           label={t("sort.label")}
-          emptyOption={t("sort.recent")}
-          options={[
-            { value: "titulo", label: t("sort.title") },
-            { value: "numero", label: t("sort.number") },
-          ]}
-          chosen={chosen.ordem}
+          emptyOption={sortOption(defaultSort).label}
+          options={otherSorts.map(sortOption)}
+          chosen={chosen[LIST_PARAMS.sort]}
           highlight={false}
         />
       </div>
@@ -91,18 +119,23 @@ export function CatalogFilters({ options, children }: CatalogFiltersProps) {
 /** Os campos como estão no endereço. */
 function fieldsFrom(params: URLSearchParams): FilterFields {
   const text = (name: keyof FilterFields) => params.get(name) ?? "";
+  const checked = (name: keyof FilterFields) =>
+    params.get(name) === UrlParamSchemas.CHECKED_VALUE;
   return {
-    colecao: text("colecao"),
-    "pre-venda": params.get("pre-venda") === "1",
-    pendentes: params.get("pendentes") === "1",
-    ordem: text("ordem"),
+    [LIST_PARAMS.publisherCollection]: text(LIST_PARAMS.publisherCollection),
+    [LIST_PARAMS.preSale]: checked(LIST_PARAMS.preSale),
+    [LIST_PARAMS.pending]: checked(LIST_PARAMS.pending),
+    [LIST_PARAMS.sort]: text(LIST_PARAMS.sort),
   };
 }
 
-/** Só os campos preenchidos, como parâmetros do endereço; uma caixa marcada vai como `1`. */
+/** Só os campos preenchidos, como parâmetros do endereço; uma caixa marcada vai como `CHECKED_VALUE`. */
 function filled(fields: Partial<FilterFields>): Record<string, string> {
   const entries = Object.entries(fields)
     .filter(([, value]) => value !== "" && value !== false)
-    .map(([name, value]) => [name, value === true ? "1" : value]);
+    .map(([name, value]) => {
+      if (value === true) return [name, UrlParamSchemas.CHECKED_VALUE];
+      return [name, value];
+    });
   return Object.fromEntries(entries);
 }

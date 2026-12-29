@@ -68,9 +68,10 @@
                       "next-intl/**",
                       "@/app/**",
                       "@/components/**",
+                      "@/config/**",
                       "@/i18n/**"
                     ],
-                    "message": "O back (src/server) não depende de front: nada de React, next-intl, app/, components/ ou i18n/. A API devolve códigos, o front traduz."
+                    "message": "O back (src/server) não depende de front: nada de React, next-intl, app/, components/, config/ ou i18n/. A API devolve códigos, o front traduz."
                   },
                   {
                     "group": ["@/cli", "@/cli/**"],
@@ -84,7 +85,12 @@
       }
     },
     {
-      "includes": ["src/app/**", "src/components/**", "!src/app/api/**"],
+      "includes": [
+        "src/app/**",
+        "src/components/**",
+        "src/config/**",
+        "!src/app/api/**"
+      ],
       "linter": {
         "rules": {
           "style": {

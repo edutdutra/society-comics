@@ -11,14 +11,19 @@ import {
 
 /**
  * Marca ou tira a Publication da Collection de quem usa, pela API: marcar
- * vale para a capa principal, e tirar leva todas as capas.
+ * vale para a capa principal; tirar leva a capa dada (`coverSku`, o item de
+ * um cartão de "Minha coleção") ou, sem ela, todas as capas.
  *
  * O estado muda na hora (otimista): enquanto a escrita corre e a página
  * atualizada (`router.refresh`, numa transição) não chega, mostra o valor
  * pedido, que é o `variables` da mutation. Se a API falhar, volta ao
  * anterior e um toast mostra o erro.
  */
-export function useToggleOwned(publicationId: string, owned: boolean) {
+export function useToggleOwned(
+  publicationId: string,
+  owned: boolean,
+  coverSku: string | null = null,
+) {
   const tErrors = useTranslations("Errors");
   const router = useRouter();
   const [isRefreshing, startTransition] = useTransition();
@@ -30,10 +35,9 @@ export function useToggleOwned(publicationId: string, owned: boolean) {
           publicationId,
         });
       }
-      return ApiClient.delete(
-        `/collection/${publicationId}`,
-        CollectionChangeSchema,
-      );
+      let path = `/collection/${publicationId}`;
+      if (coverSku !== null) path += `/${encodeURIComponent(coverSku)}`;
+      return ApiClient.delete(path, CollectionChangeSchema);
     },
     onSuccess: () => {
       startTransition(() => router.refresh());

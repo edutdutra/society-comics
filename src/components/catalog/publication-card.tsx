@@ -44,7 +44,11 @@ export function PublicationCard({ publication }: PublicationCardProps) {
           </Badge>
         )}
         <div className="absolute right-2 bottom-2 z-10 flex gap-2">
-          <OwnButton publicationId={publication.id} owned={publication.owned} />
+          <OwnButton
+            publicationId={publication.id}
+            owned={publication.owned}
+            coverSku={publication.coverSku}
+          />
         </div>
       </div>
       <div className="flex flex-col gap-0.5 px-0.5">

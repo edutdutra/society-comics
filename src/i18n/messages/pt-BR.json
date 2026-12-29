@@ -7,7 +7,12 @@
   "Header": {
     "home": "Society Comics",
     "searchLabel": "Buscar publicações",
-    "searchPlaceholder": "Título, autor ou edição original"
+    "searchPlaceholder": "Título, autor ou edição original",
+    "nav": {
+      "label": "Principal",
+      "catalog": "Publicações",
+      "collection": "Minha coleção"
+    }
   },
   "Catalog": {
     "title": "Publicações",
@@ -32,7 +37,8 @@
       "label": "Ordenar por",
       "recent": "Mais recentes",
       "title": "Título",
-      "number": "Número"
+      "number": "Número",
+      "added": "Adicionadas por último"
     },
     "empty": {
       "title": "O catálogo está vazio",
@@ -110,6 +116,16 @@
   },
   "Collection": {
     "own": "Tenho"
+  },
+  "MyCollection": {
+    "title": "Minha coleção",
+    "total": "<strong>{count, number}</strong> {count, plural, one {item} other {itens}}",
+    "listLabel": "Itens da sua coleção",
+    "empty": {
+      "title": "Sua coleção está vazia",
+      "description": "Toque em “Tenho” no cartão de uma publicação para trazê-la para cá.",
+      "action": "Ver publicações"
+    }
   },
   "ErrorPage": {
     "title": "Algo deu errado",
