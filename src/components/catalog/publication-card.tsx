@@ -30,6 +30,7 @@ export function PublicationCard({ publication }: PublicationCardProps) {
           src={publication.coverUrl}
           title={publication.title}
           fallbackLabel={t("noCover")}
+          withActions
         />
         <PublicationBadges
           isPreSale={publication.isPreSale}

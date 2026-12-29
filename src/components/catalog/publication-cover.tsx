@@ -13,6 +13,8 @@ type PublicationCoverProps = {
   alt?: string;
   /** Miniatura: a capa padrão fica só com a cor, sem texto. */
   compact?: boolean;
+  /** Há botões sobre o pé da capa (o cartão): o texto da capa padrão sobe para não ficar sob eles. */
+  withActions?: boolean;
   className?: string;
 };
 
@@ -27,6 +29,7 @@ export function PublicationCover({
   fallbackLabel,
   alt = "",
   compact = false,
+  withActions = false,
   className,
 }: PublicationCoverProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -53,7 +56,10 @@ export function PublicationCover({
         <div
           role="img"
           aria-label={fallbackLabel}
-          className="flex size-full flex-col justify-end gap-1 bg-brand-soft p-3.5 text-brand-soft-foreground"
+          className={cn(
+            "flex size-full flex-col justify-end gap-1 bg-brand-soft p-3.5 text-brand-soft-foreground",
+            withActions && "pb-16",
+          )}
         >
           {!compact && (
             <>
