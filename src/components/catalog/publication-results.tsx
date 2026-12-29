@@ -4,11 +4,11 @@ import { BeyondEndNotice } from "@/components/catalog/beyond-end-notice";
 import { CatalogFilters } from "@/components/catalog/catalog-filters";
 import { EmptyCatalogNotice } from "@/components/catalog/empty-catalog-notice";
 import { EmptyCollectionNotice } from "@/components/catalog/empty-collection-notice";
-import { LIST_SCOPES, SORT_OPTIONS } from "@/components/catalog/list-scopes";
 import { NoResultsNotice } from "@/components/catalog/no-results-notice";
 import { PublicationGrid } from "@/components/catalog/publication-grid";
 import { PublicationTotal } from "@/components/catalog/publication-total";
 import { Pagination } from "@/components/pagination/pagination";
+import { LIST_SCOPES, SORT_OPTIONS } from "@/config/list-scopes";
 import { RegexUtils } from "@/lib/regex-utils";
 import { type UrlParams, UrlUtils } from "@/lib/url-utils";
 import {

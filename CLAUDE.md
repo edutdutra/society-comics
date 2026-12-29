@@ -12,6 +12,7 @@ App pessoal (que vai abrir para amigos e talvez para o público) para organizar 
 
 - `src/app/`: rotas do Next (páginas, layout). `app/api/[[...route]]/route.ts` é só a ponte que repassa `/api/*` ao Hono.
 - `src/components/`: componentes React compartilhados entre páginas.
+- `src/config/`: constantes do front que várias telas e componentes leem, sem React (ex.: `LIST_SCOPES`, com o endereço e as ordens de cada lista). Segue as fronteiras do front.
 - `src/i18n/`: configuração do `next-intl` e `messages/pt-BR.json`. Todo texto da interface web vem daqui (o CLI só usa as traduções de `Errors`).
 - `src/lib/`: utilitários genéricos sem regra de negócio, em classes com métodos estáticos (ex.: `HtmlUtils.toText`). Toda regex fica em `RegexUtils` (`src/lib/regex-utils.ts`), como propriedade estática com nome e descrição (ex.: `RegexUtils.HTML_TAG`); nada de regex literal no meio do código.
 - `src/server/`: todo o back. `api/` é o app Hono, criado por `createApi(deps)` para injetar dependências nos testes; `db/` é a conexão com o Mongo (e o Mongo em memória para testes, `test-db.ts`); `env.ts` valida variáveis de ambiente.

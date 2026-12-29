@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { LIST_SCOPES } from "@/components/catalog/list-scopes";
+import { LIST_SCOPES } from "@/config/list-scopes";
 
 type HeaderNavLinksProps = {
   /** O endereço atual, para marcar o link dele; `null` enquanto não se sabe. */

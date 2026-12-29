@@ -3,7 +3,7 @@
 import Form from "next/form";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { LIST_SCOPES } from "@/components/catalog/list-scopes";
+import { LIST_SCOPES } from "@/config/list-scopes";
 
 type SearchFormProps = {
   children: ReactNode;

@@ -4,13 +4,13 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useMemo } from "react";
 import { useForm } from "react-hook-form";
+import { FilterSelect } from "@/components/filters/filter-select";
+import { FilterToggle } from "@/components/filters/filter-toggle";
 import {
   LIST_SCOPES,
   SORT_OPTIONS,
   type SortParam,
-} from "@/components/catalog/list-scopes";
-import { FilterSelect } from "@/components/filters/filter-select";
-import { FilterToggle } from "@/components/filters/filter-toggle";
+} from "@/config/list-scopes";
 import { UrlUtils } from "@/lib/url-utils";
 import type { CatalogScope } from "@/server/schemas/catalog/catalog-query";
 import type { FilterOptions } from "@/server/schemas/catalog/filter-options";
