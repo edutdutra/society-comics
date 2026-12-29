@@ -107,9 +107,10 @@ Só os que as páginas de Publicações e da Publicação usam.
 
 ### Cartão da publicação
 
-- Um link para a página da Publicação, com fundo `card`, padding de 10px, raio 16px e a sombra do tema claro.
+- O cartão inteiro leva à página da Publicação, com fundo `card`, padding de 10px, raio 16px e a sombra do tema claro. O link é o título, esticado sobre o cartão, para os botões sobre a capa ficarem fora dele.
 - Por dentro: a capa e, abaixo dela, o título (14px/600), sempre com a altura de 2 linhas, cortado com reticências se passar delas: os cartões de uma fileira ficam do mesmo tamanho.
 - Os selos ficam sobre a capa: Pré-venda, Pendente e "3 capas" no canto superior esquerdo; o número na Publisher Collection ("nº 12") no direito, só quando a Publication tem número (uma edição única não tem). O nome da coleção não aparece: o título já é ele.
+- **Tenho:** um botão redondo de 44px no canto inferior direito da capa, a 8px das bordas, com o ícone `BookCheck` de 20px, sempre visível (no celular não há hover). Sem a Publication na Collection, fundo `card` a 90% com borda `border`; com ela, preenchido em `primary` com o ícone em `primary-foreground`. É um botão de alternância (`aria-pressed`) e muda na hora do toque. Na capa padrão do cartão, o título e "Capa indisponível" sobem para não ficar sob o botão.
 - Quando a Publication casou por uma Issue na busca, uma linha a mais: "Contém Batman (2016) #45", 12px/500 em `primary`.
 - Hover e foco: a sombra cresce um pouco e o título fica `primary`.
 

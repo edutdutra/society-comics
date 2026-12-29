@@ -4,6 +4,7 @@ import {
   type Document,
   type Filter,
   type FindOptions,
+  MongoServerError,
   ObjectId,
   type OptionalUnlessRequiredId,
 } from "mongodb";
@@ -13,6 +14,9 @@ import type { BaseDocument } from "@/server/schemas/models/base-document";
 
 /** Campos que o repositório preenche sozinho. */
 type ManagedField = keyof BaseDocument;
+
+/** Código do Mongo para violação de índice único. */
+const DUPLICATE_KEY = 11000;
 
 /** Quantas vezes o `update` relê e tenta de novo antes de desistir. */
 const MAX_UPDATE_ATTEMPTS = 5;
@@ -142,14 +146,14 @@ export abstract class BaseRepository<
    * Roda o pipeline de agregação sobre os documentos não apagados (salvo
    * com `withDeleted`). O resultado tem a forma que o pipeline der.
    */
-  async aggregate(
+  async aggregate<R extends Document = Document>(
     pipeline: Document[],
     { withDeleted = false }: ReadOptions = {},
-  ): Promise<Document[]> {
+  ): Promise<R[]> {
     const stages = withDeleted
       ? pipeline
       : [{ $match: { deletedAt: null } }, ...pipeline];
-    return this.collection.aggregate(stages).toArray();
+    return this.collection.aggregate<R>(stages).toArray();
   }
 
   /**
@@ -248,6 +252,40 @@ export abstract class BaseRepository<
     );
     if (!result) throw this.notFound(id);
     return result as T;
+  }
+
+  /**
+   * Desfaz o soft delete, aplicando `changes` junto. Lança `NotFoundError`
+   * se o documento não existe ou não está apagado.
+   */
+  async restore(id: ObjectId, changes: DocumentChanges<T, D> = {}): Promise<T> {
+    const current = await this.findById(id, { withDeleted: true });
+    if (!current || current.deletedAt === null) throw this.notFound(id);
+    const now = new Date();
+    const merged = { ...current, ...changes };
+    const derived = this.derive(merged);
+    const next = validate(this.schema, {
+      ...merged,
+      ...derived,
+      deletedAt: null,
+      updatedAt: now,
+    });
+    const changedKeys = [...Object.keys(changes), ...Object.keys(derived)];
+    const changed = Object.fromEntries(
+      changedKeys.map((key) => [key, next[key as keyof T]]),
+    );
+    const result = await this.collection.findOneAndUpdate(
+      { _id: id, deletedAt: { $ne: null } } as Filter<T>,
+      { $set: { ...changed, deletedAt: null, updatedAt: now } as Partial<T> },
+      { returnDocument: "after" },
+    );
+    if (!result) throw this.notFound(id);
+    return result as T;
+  }
+
+  /** Se o erro é a violação de um índice único. */
+  protected static isDuplicateKey(error: unknown): boolean {
+    return error instanceof MongoServerError && error.code === DUPLICATE_KEY;
   }
 
   private notDeleted(filter: Filter<T>): Filter<T> {

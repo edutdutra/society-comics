@@ -2,6 +2,7 @@ import { type Document, type Filter, ObjectId, type Sort } from "mongodb";
 import { RegexUtils } from "@/lib/regex-utils";
 import { TextUtils } from "@/lib/text-utils";
 import { validate } from "@/server/errors";
+import type { CollectionItemRepository } from "@/server/repositories/collection-item-repository";
 import type { IssueRepository } from "@/server/repositories/issue-repository";
 import type { PublicationRepository } from "@/server/repositories/publication-repository";
 import type { SeriesRepository } from "@/server/repositories/series-repository";
@@ -33,10 +34,17 @@ import {
   OriginalContentParser,
 } from "@/server/services/importer/original-content-parser";
 
+/** Um documento lido do banco: o mínimo que `withOwned` precisa. */
+type Identified = { _id: ObjectId };
+
+/** O documento com `owned`: se o usuário tem alguma capa da Publication. */
+type WithOwned<P extends Identified> = P & { owned: boolean };
+
 export type CatalogDeps = {
   series: SeriesRepository;
   issues: IssueRepository;
   publications: PublicationRepository;
+  collectionItems: CollectionItemRepository;
 };
 
 /**
@@ -87,7 +95,10 @@ export class CatalogService {
    * as palavras (ver `matchingIssueIds`). A relevância vem antes da ordem
    * escolhida (ver `rankByRelevance`).
    */
-  async searchPublications(input: CatalogQuery): Promise<PublicationPage> {
+  async searchPublications(
+    input: CatalogQuery,
+    userId: ObjectId,
+  ): Promise<PublicationPage> {
     const query = validate(CatalogQuerySchema, input);
     // cada palavra vira uma regex no banco: as repetidas e as excedentes saem
     const words = [...new Set(TextUtils.toSearchWords(query.text ?? ""))].slice(
@@ -106,7 +117,7 @@ export class CatalogService {
     if (ranking.length > 0) order = { [CatalogService.RANK]: 1, ...order };
 
     const [docs, total] = await Promise.all([
-      this.deps.publications.aggregate([
+      this.deps.publications.aggregate<Identified>([
         { $match: filter },
         ...ranking,
         { $sort: order },
@@ -116,8 +127,9 @@ export class CatalogService {
       ]),
       this.deps.publications.count(filter),
     ]);
+    const items = await this.withOwned(docs, userId);
     return PublicationPageFromResultSchema.parse({
-      items: docs,
+      items,
       total,
       page: query.page,
       pageSize: CatalogService.PAGE_SIZE,
@@ -149,7 +161,10 @@ export class CatalogService {
    * primeira e a última. Sem Publisher Collection, ou com o id inválido,
    * inexistente ou apagado, nenhuma.
    */
-  async collectionNeighbors(id: string): Promise<PublicationSummary[]> {
+  async collectionNeighbors(
+    id: string,
+    userId: ObjectId,
+  ): Promise<PublicationSummary[]> {
     if (!RegexUtils.OBJECT_ID_HEX.test(id)) return [];
     const doc = await this.deps.publications.findById(new ObjectId(id));
     const code = doc?.publisherCollection?.code;
@@ -185,7 +200,29 @@ export class CatalogService {
         (a.search.number ?? 0) - (b.search.number ?? 0) ||
         a._id.toHexString().localeCompare(b._id.toHexString()),
     );
-    return unique.map((pub) => PublicationSummaryFromDocumentSchema.parse(pub));
+    const neighbors = await this.withOwned(unique, userId);
+    return neighbors.map((pub) =>
+      PublicationSummaryFromDocumentSchema.parse(pub),
+    );
+  }
+
+  /**
+   * As Publications com `owned`: se o usuário tem alguma capa delas. Uma
+   * consulta só para a página inteira (no máximo `PAGE_SIZE` ids), pelo
+   * índice único de `collection_items`; o resto é em memória.
+   */
+  private async withOwned<P extends Identified>(
+    publications: P[],
+    userId: ObjectId,
+  ): Promise<WithOwned<P>[]> {
+    const owned = await this.deps.collectionItems.ownedPublicationIds(
+      userId,
+      publications.map((pub) => pub._id),
+    );
+    return publications.map((pub) => ({
+      ...pub,
+      owned: owned.has(pub._id.toHexString()),
+    }));
   }
 
   /**

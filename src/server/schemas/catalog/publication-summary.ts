@@ -19,13 +19,16 @@ export const PublicationSummarySchema = z.object({
     .nullable(),
   /** A Issue pela qual a Publication casou com a busca: a linha "Contém". */
   matchedIssue: PublicationIssueSchema.nullable(),
+  /** Se quem vê tem alguma capa da Publication na Collection. */
+  owned: z.boolean(),
 });
 
 /**
  * Da Publication gravada para o item da lista: o transform fica aqui, fora
  * do service. Lê só os campos que usa, para um campo que a lista não mostra
- * não derrubar a página. `matchedIssue` não é do documento: a busca o
- * calcula quando o texto nomeia uma Issue.
+ * não derrubar a página. `matchedIssue` e `owned` não são do documento: a
+ * busca calcula o primeiro quando o texto nomeia uma Issue, e o service
+ * acrescenta o segundo a partir da Collection de quem vê.
  */
 export const PublicationSummaryFromDocumentSchema = PublicationSchema.pick({
   _id: true,
@@ -36,7 +39,10 @@ export const PublicationSummaryFromDocumentSchema = PublicationSchema.pick({
   variants: true,
   publisherCollection: true,
 })
-  .extend({ matchedIssue: PublicationIssueFromRefSchema.optional() })
+  .extend({
+    matchedIssue: PublicationIssueFromRefSchema.optional(),
+    owned: z.boolean(),
+  })
   .transform((doc) => ({
     id: doc._id.toHexString(),
     title: doc.title,
@@ -49,6 +55,7 @@ export const PublicationSummaryFromDocumentSchema = PublicationSchema.pick({
       number: doc.publisherCollection.number,
     },
     matchedIssue: doc.matchedIssue ?? null,
+    owned: doc.owned,
   }))
   .pipe(PublicationSummarySchema);
 

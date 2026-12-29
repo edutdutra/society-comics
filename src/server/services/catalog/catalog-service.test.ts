@@ -11,7 +11,18 @@ import { OriginalContentParser } from "@/server/services/importer/original-conte
 let mongo: Awaited<ReturnType<typeof startTestMongo>>;
 let db: Db;
 let repos: Repositories;
-let catalog: Services["catalog"];
+let services: Services;
+let viewer: ObjectId;
+
+/** A `CatalogService` vista pelo dono do app: as leituras pessoais usam o id dele. */
+const catalog = {
+  searchPublications: (query: CatalogQuery) =>
+    services.catalog.searchPublications(query, viewer),
+  collectionNeighbors: (id: string) =>
+    services.catalog.collectionNeighbors(id, viewer),
+  getPublication: (id: string) => services.catalog.getPublication(id),
+  filterOptions: () => services.catalog.filterOptions(),
+};
 
 beforeAll(async () => {
   mongo = await startTestMongo();
@@ -25,7 +36,8 @@ afterAll(async () => {
 beforeEach(async () => {
   await db.dropDatabase();
   repos = await createRepositories(db);
-  ({ catalog } = await createServices(db));
+  services = await createServices(db);
+  viewer = await services.users.ownerId();
 });
 
 let nextCode = 1;
@@ -248,6 +260,7 @@ describe("searchPublications", () => {
         coverCount: 3,
         publisherCollection: { name: "Absolute Batman", number: "7" },
         matchedIssue: null,
+        owned: false,
       },
       expect.objectContaining({
         title: "Só a principal",
@@ -959,5 +972,79 @@ describe("collectionNeighbors", () => {
     expect(
       await catalog.collectionNeighbors("000000000000000000000000"),
     ).toEqual([]);
+  });
+});
+
+describe("owned: se quem vê tem alguma capa", () => {
+  /** O id de uma Publication semeada, em hex. */
+  const hex = (doc: { _id: ObjectId } | undefined) => {
+    if (!doc) throw new Error("Publication not seeded");
+    return doc._id.toHexString();
+  };
+
+  it("vem nos resumos da lista", async () => {
+    const [mine] = await seed(
+      publication({ title: "Minha", releaseDate: "2026-02-01" }),
+      publication({ title: "Outra", releaseDate: "2026-01-01" }),
+    );
+    await services.collection.add(viewer, hex(mine));
+
+    const { items } = await catalog.searchPublications({
+      sort: "recent",
+      page: 1,
+    });
+
+    expect(items.map(({ title, owned }) => [title, owned])).toEqual([
+      ["Minha", true],
+      ["Outra", false],
+    ]);
+  });
+
+  it("vem nos resumos de collectionNeighbors", async () => {
+    const pubs = await seed(
+      ...["1", "2", "3"].map((number) =>
+        publication({
+          title: `ABC ${number}`,
+          publisherCollection: { code: "ABC", name: "ABC", number },
+        }),
+      ),
+    );
+    const [first, middle] = pubs;
+    await services.collection.add(viewer, hex(first));
+
+    const neighbors = await catalog.collectionNeighbors(hex(middle));
+
+    expect(neighbors.map(({ title, owned }) => [title, owned])).toEqual([
+      ["ABC 1", true],
+      ["ABC 3", false],
+    ]);
+  });
+
+  it("os itens de outro usuário não contam", async () => {
+    const [pub] = await seed(publication({ title: "Dela" }));
+    const other = (await repos.users.create({ isOwner: false, name: "Outra" }))
+      ._id;
+    await services.collection.add(other, hex(pub));
+
+    const { items } = await catalog.searchPublications({
+      sort: "recent",
+      page: 1,
+    });
+
+    expect(items.map(({ owned }) => owned)).toEqual([false]);
+  });
+
+  it("uma capa tirada não conta", async () => {
+    const [pub] = await seed(publication({ title: "Tirada" }));
+    const id = hex(pub);
+    await services.collection.add(viewer, id);
+    await services.collection.remove(viewer, id);
+
+    const { items } = await catalog.searchPublications({
+      sort: "recent",
+      page: 1,
+    });
+
+    expect(items.map(({ owned }) => owned)).toEqual([false]);
   });
 });

@@ -1,13 +1,16 @@
 import { Hono } from "hono";
 import { type RequestIdVariables, requestId } from "hono/request-id";
-import type { Db } from "mongodb";
+import type { Db, ObjectId } from "mongodb";
 import { handleError, handleNotFound } from "@/server/api/error-handler";
-import { ServiceUnavailableError } from "@/server/errors";
+import { ServiceUnavailableError, validate } from "@/server/errors";
+import { AddToCollectionSchema } from "@/server/schemas/collection/add-to-collection";
 import type { Services } from "@/server/services";
 
 export type ApiDeps = {
   getDb: () => Promise<Db>;
   getServices: () => Promise<Services>;
+  /** Quem está usando o app (até o login, o dono). */
+  getCurrentUserId: () => Promise<ObjectId>;
 };
 
 /**
@@ -39,6 +42,26 @@ export function createApi(deps: ApiDeps) {
       .post("/publications/:id/backfill", async (c) => {
         const { backfill } = await deps.getServices();
         return c.json(await backfill.backfill(c.req.param("id")));
+      })
+      // Collection: marca a capa principal da Publication como de quem usa
+      .post("/collection", async (c) => {
+        const body = await c.req.json().catch(() => null);
+        const { publicationId } = validate(AddToCollectionSchema, body);
+        const [{ collection }, userId] = await Promise.all([
+          deps.getServices(),
+          deps.getCurrentUserId(),
+        ]);
+        return c.json(await collection.add(userId, publicationId));
+      })
+      // Collection: tira todas as capas da Publication
+      .delete("/collection/:publicationId", async (c) => {
+        const [{ collection }, userId] = await Promise.all([
+          deps.getServices(),
+          deps.getCurrentUserId(),
+        ]);
+        return c.json(
+          await collection.remove(userId, c.req.param("publicationId")),
+        );
       })
   );
 }

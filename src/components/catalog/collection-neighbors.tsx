@@ -4,7 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { PublicationCard } from "@/components/catalog/publication-card";
 import { PUBLICATION_GRID } from "@/components/catalog/publication-grid";
 import { UrlUtils } from "@/lib/url-utils";
-import { getServices } from "@/server/services";
+import { getCurrentUserId, getServices } from "@/server/services";
 
 type CollectionNeighborsProps = {
   publicationId: string;
@@ -21,8 +21,11 @@ export async function CollectionNeighbors({
   publicationId,
   collection,
 }: CollectionNeighborsProps) {
-  const { catalog } = await getServices();
-  const neighbors = await catalog.collectionNeighbors(publicationId);
+  const [{ catalog }, userId] = await Promise.all([
+    getServices(),
+    getCurrentUserId(),
+  ]);
+  const neighbors = await catalog.collectionNeighbors(publicationId, userId);
   if (neighbors.length === 0) return null;
   const t = await getTranslations("Publication.neighbors");
 
