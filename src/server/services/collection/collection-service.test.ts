@@ -95,6 +95,7 @@ describe("add, com o item tirado antes", () => {
     services.collection = new CollectionService({
       publications: repos.publications,
       collectionItems: repos.collectionItems,
+      wishlistItems: repos.wishlistItems,
       now: () => times.shift() ?? new Date(),
     });
     const pub = await repos.publications.create(publication());
@@ -214,5 +215,59 @@ describe("users.ownerId", () => {
 
     expect(await services.users.ownerId()).toEqual(owner);
     expect(await services.users.ownerId()).toEqual(owner);
+  });
+});
+
+describe("add tira os desejos que a capa atende", () => {
+  /** Os desejos ativos do usuário na Publication, pelo SKU (`null` é "qualquer capa"). */
+  async function wishes(userId: ObjectId, publicationId: ObjectId) {
+    const items = await repos.wishlistItems.find({ userId, publicationId });
+    return items.map((item) => item.coverSku);
+  }
+
+  it('tira o desejo "qualquer capa" e o daquela capa, devolvidos em removedWishes', async () => {
+    const pubs = await repos.publications.createMany([
+      publication(),
+      publication(),
+    ]);
+    const [anyCover, sameCover] = pubs;
+    if (!anyCover || !sameCover) throw new Error("not seeded");
+    await services.wishlist.add(owner, anyCover._id.toHexString());
+    const { item: wish } = await repos.wishlistItems.mark(
+      {
+        userId: owner,
+        publicationId: sameCover._id,
+        coverSku: sameCover.source.sku,
+      },
+      new Date(),
+    );
+
+    const fromAny = await services.collection.add(
+      owner,
+      anyCover._id.toHexString(),
+    );
+    const fromSame = await services.collection.add(
+      owner,
+      sameCover._id.toHexString(),
+    );
+
+    expect(fromAny.removedWishes).toHaveLength(1);
+    expect(fromSame.removedWishes).toEqual([wish._id.toHexString()]);
+    expect(await wishes(owner, anyCover._id)).toEqual([]);
+    expect(await wishes(owner, sameCover._id)).toEqual([]);
+  });
+
+  it("mantém o desejo por outra capa", async () => {
+    const pub = await repos.publications.create(publication());
+    const variant = pub.variants[0]?.sku ?? "";
+    await repos.wishlistItems.mark(
+      { userId: owner, publicationId: pub._id, coverSku: variant },
+      new Date(),
+    );
+
+    const change = await services.collection.add(owner, pub._id.toHexString());
+
+    expect(change.removedWishes).toEqual([]);
+    expect(await wishes(owner, pub._id)).toEqual([variant]);
   });
 });

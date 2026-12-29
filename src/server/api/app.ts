@@ -4,6 +4,7 @@ import type { Db, ObjectId } from "mongodb";
 import { handleError, handleNotFound } from "@/server/api/error-handler";
 import { ServiceUnavailableError, validate } from "@/server/errors";
 import { AddToCollectionSchema } from "@/server/schemas/collection/add-to-collection";
+import { AddToWishlistSchema } from "@/server/schemas/wishlist/add-to-wishlist";
 import type { Services } from "@/server/services";
 
 export type ApiDeps = {
@@ -71,6 +72,26 @@ export function createApi(deps: ApiDeps) {
         ]);
         const { publicationId, coverSku } = c.req.param();
         return c.json(await collection.remove(userId, publicationId, coverSku));
+      })
+      // Wishlist: quer qualquer capa da Publication
+      .post("/wishlist", async (c) => {
+        const body = await c.req.json().catch(() => null);
+        const { publicationId } = validate(AddToWishlistSchema, body);
+        const [{ wishlist }, userId] = await Promise.all([
+          deps.getServices(),
+          deps.getCurrentUserId(),
+        ]);
+        return c.json(await wishlist.add(userId, publicationId));
+      })
+      // Wishlist: tira todos os desejos da Publication
+      .delete("/wishlist/:publicationId", async (c) => {
+        const [{ wishlist }, userId] = await Promise.all([
+          deps.getServices(),
+          deps.getCurrentUserId(),
+        ]);
+        return c.json(
+          await wishlist.remove(userId, c.req.param("publicationId")),
+        );
       })
   );
 }

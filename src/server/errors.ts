@@ -14,6 +14,8 @@ export const ERROR_CODES = [
   "record_conflict",
   // Catalog
   "publication_not_found",
+  // Wishlist
+  "wish_cover_owned",
   // infraestrutura
   "database_unavailable",
   // importação

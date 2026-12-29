@@ -30,15 +30,17 @@ export const PublicationSummarySchema = z.object({
   coverSku: z.string().nullable(),
   /** Se quem vê tem alguma capa da Publication na Collection. */
   owned: z.boolean(),
+  /** Se quem vê quer alguma capa da Publication (ou qualquer uma) na Wishlist. */
+  wanted: z.boolean(),
 });
 
 /**
  * Da Publication gravada para o item da lista: o transform fica aqui, fora
  * do service. Lê só os campos que usa, para um campo que a lista não mostra
- * não derrubar a página. `matchedIssue`, `listItem` e `owned` não são do
- * documento: a busca calcula o primeiro quando o texto nomeia uma Issue e
- * junta o segundo, o item, numa lista pessoal; o service acrescenta o
- * terceiro a partir da Collection de quem vê.
+ * não derrubar a página. `matchedIssue`, `listItem`, `owned` e `wanted` não
+ * são do documento: a busca calcula o primeiro quando o texto nomeia uma
+ * Issue e junta o segundo, o item, numa lista pessoal; o service acrescenta
+ * os dois últimos a partir das listas de quem vê.
  */
 export const PublicationSummaryFromDocumentSchema = PublicationSchema.pick({
   _id: true,
@@ -53,6 +55,7 @@ export const PublicationSummaryFromDocumentSchema = PublicationSchema.pick({
     matchedIssue: PublicationIssueFromRefSchema.optional(),
     listItem: z.object({ coverSku: z.string() }).optional(),
     owned: z.boolean(),
+    wanted: z.boolean(),
   })
   .transform((doc) => ({
     id: doc._id.toHexString(),
@@ -68,6 +71,7 @@ export const PublicationSummaryFromDocumentSchema = PublicationSchema.pick({
     matchedIssue: doc.matchedIssue ?? null,
     coverSku: doc.listItem?.coverSku ?? null,
     owned: doc.owned,
+    wanted: doc.wanted,
   }))
   .pipe(PublicationSummarySchema);
 

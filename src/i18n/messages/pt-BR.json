@@ -117,6 +117,9 @@
   "Collection": {
     "own": "Tenho"
   },
+  "Wishlist": {
+    "want": "Quero"
+  },
   "MyCollection": {
     "title": "Minha coleção",
     "total": "<strong>{count, number}</strong> {count, plural, one {item} other {itens}}",
@@ -145,6 +148,7 @@
     "record_not_found": "O registro não foi encontrado.",
     "record_conflict": "O registro foi alterado ao mesmo tempo por outra ação. Tente de novo.",
     "publication_not_found": "Esta publicação não existe mais.",
+    "wish_cover_owned": "Você já tem esta capa.",
     "database_unavailable": "Não foi possível acessar o banco de dados agora. Tente de novo em instantes.",
     "import_url_unsupported": "O importador ainda não sabe ler esta URL.",
     "import_page_not_found": "Esta página não existe na loja da fonte.",

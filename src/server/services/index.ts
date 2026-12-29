@@ -10,6 +10,7 @@ import type {
 } from "@/server/services/importer/importer-service";
 import { PaniniImporterService } from "@/server/services/importer/panini-importer-service";
 import { UserService } from "@/server/services/user/user-service";
+import { WishlistService } from "@/server/services/wishlist/wishlist-service";
 
 export type Services = {
   /** Um importador por fonte; quem chama escolhe pelo `canHandle(url)`. */
@@ -22,6 +23,8 @@ export type Services = {
   users: UserService;
   /** A Collection de cada User. */
   collection: CollectionService;
+  /** A Wishlist de cada User. */
+  wishlist: WishlistService;
 };
 
 type ImporterClass = new (deps: ImporterDeps) => ImporterService;
@@ -31,8 +34,14 @@ const IMPORTERS: ImporterClass[] = [PaniniImporterService];
 
 /** Monta repositórios e services sobre um banco (os testes passam o Mongo em memória). */
 export async function createServices(db: Db): Promise<Services> {
-  const { series, issues, publications, users, collectionItems } =
-    await createRepositories(db);
+  const {
+    series,
+    issues,
+    publications,
+    users,
+    collectionItems,
+    wishlistItems,
+  } = await createRepositories(db);
   const importerDeps: ImporterDeps = { series, issues, publications };
   const importers = IMPORTERS.map((Importer) => new Importer(importerDeps));
   return {
@@ -42,10 +51,20 @@ export async function createServices(db: Db): Promise<Services> {
       issues,
       publications,
       collectionItems,
+      wishlistItems,
     }),
     backfill: new BackfillService({ publications, importers }),
     users: new UserService({ users }),
-    collection: new CollectionService({ publications, collectionItems }),
+    collection: new CollectionService({
+      publications,
+      collectionItems,
+      wishlistItems,
+    }),
+    wishlist: new WishlistService({
+      publications,
+      wishlistItems,
+      collectionItems,
+    }),
   };
 }
 
