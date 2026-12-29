@@ -1,8 +1,8 @@
 # PRD 0003: Collection e Wishlist
 
-**Status:** aprovado
+**Status:** em andamento
 **Spec:** [0003](../specs/0003-collection-e-wishlist.md)
-**Issues:** –
+**Issues:** [#54](https://github.com/edutdutra/society-comics/issues/54), [#55](https://github.com/edutdutra/society-comics/issues/55), [#56](https://github.com/edutdutra/society-comics/issues/56), [#57](https://github.com/edutdutra/society-comics/issues/57), [#58](https://github.com/edutdutra/society-comics/issues/58), [#59](https://github.com/edutdutra/society-comics/issues/59), [#60](https://github.com/edutdutra/society-comics/issues/60), [#61](https://github.com/edutdutra/society-comics/issues/61), [#62](https://github.com/edutdutra/society-comics/issues/62), [#63](https://github.com/edutdutra/society-comics/issues/63)
 
 ## Problema
 
