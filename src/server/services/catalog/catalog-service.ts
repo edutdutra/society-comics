@@ -34,6 +34,12 @@ import {
   OriginalContentParser,
 } from "@/server/services/importer/original-content-parser";
 
+/** Um documento lido do banco: o mínimo que `withOwned` precisa. */
+type Identified = { _id: ObjectId };
+
+/** O documento com `owned`: se o usuário tem alguma capa da Publication. */
+type WithOwned<P extends Identified> = P & { owned: boolean };
+
 export type CatalogDeps = {
   series: SeriesRepository;
   issues: IssueRepository;
@@ -111,7 +117,7 @@ export class CatalogService {
     if (ranking.length > 0) order = { [CatalogService.RANK]: 1, ...order };
 
     const [docs, total] = await Promise.all([
-      this.deps.publications.aggregate([
+      this.deps.publications.aggregate<Identified>([
         { $match: filter },
         ...ranking,
         { $sort: order },
@@ -121,8 +127,9 @@ export class CatalogService {
       ]),
       this.deps.publications.count(filter),
     ]);
+    const items = await this.withOwned(docs, userId);
     return PublicationPageFromResultSchema.parse({
-      items: await this.withOwned(docs as { _id: ObjectId }[], userId),
+      items,
       total,
       page: query.page,
       pageSize: CatalogService.PAGE_SIZE,
@@ -193,19 +200,21 @@ export class CatalogService {
         (a.search.number ?? 0) - (b.search.number ?? 0) ||
         a._id.toHexString().localeCompare(b._id.toHexString()),
     );
-    return (await this.withOwned(unique, userId)).map((pub) =>
+    const neighbors = await this.withOwned(unique, userId);
+    return neighbors.map((pub) =>
       PublicationSummaryFromDocumentSchema.parse(pub),
     );
   }
 
   /**
    * As Publications com `owned`: se o usuário tem alguma capa delas. Uma
-   * consulta só, para as Publications que a página mostra.
+   * consulta só para a página inteira (no máximo `PAGE_SIZE` ids), pelo
+   * índice único de `collection_items`; o resto é em memória.
    */
-  private async withOwned<P extends { _id: ObjectId }>(
+  private async withOwned<P extends Identified>(
     publications: P[],
     userId: ObjectId,
-  ): Promise<(P & { owned: boolean })[]> {
+  ): Promise<WithOwned<P>[]> {
     const owned = await this.deps.collectionItems.ownedPublicationIds(
       userId,
       publications.map((pub) => pub._id),

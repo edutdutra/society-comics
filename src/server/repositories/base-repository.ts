@@ -146,14 +146,14 @@ export abstract class BaseRepository<
    * Roda o pipeline de agregação sobre os documentos não apagados (salvo
    * com `withDeleted`). O resultado tem a forma que o pipeline der.
    */
-  async aggregate(
+  async aggregate<R extends Document = Document>(
     pipeline: Document[],
     { withDeleted = false }: ReadOptions = {},
-  ): Promise<Document[]> {
+  ): Promise<R[]> {
     const stages = withDeleted
       ? pipeline
       : [{ $match: { deletedAt: null } }, ...pipeline];
-    return this.collection.aggregate(stages).toArray();
+    return this.collection.aggregate<R>(stages).toArray();
   }
 
   /**
