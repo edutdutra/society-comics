@@ -65,10 +65,17 @@ _Evitar_: incompleta, com erro
 
 ## Pessoal
 
+**User**:
+Uma pessoa que usa o app, com a própria Collection e Wishlist. Até existir login, há um só: o dono do app.
+_Na interface_: não aparece
+_Evitar_: conta, perfil, membro
+
 **Collection**:
-As Publications que um usuário possui.
-_Evitar_: acervo, estante
+As Publications que um usuário possui, cada uma com a capa que ele tem: a principal ou uma Variant. Só entra o que está no Catalog.
+_Na interface_: Minha coleção
+_Evitar_: acervo, estante, coleção (sozinho, confunde com a Publisher Collection)
 
 **Wishlist**:
-As Publications que um usuário quer ter.
+As Publications que um usuário quer ter, cada uma com a capa que ele quer, ou qualquer capa. Só entra o que está no Catalog.
+_Na interface_: Lista de desejos
 _Evitar_: lista de compras, desejados
