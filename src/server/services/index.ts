@@ -65,9 +65,11 @@ export function getServices(): Promise<Services> {
 }
 
 /**
- * O id do User que está usando o app. Até existir login, é sempre o dono,
- * criado na primeira chamada; com o login, virá da sessão. Páginas e rotas
- * passam o id para os services.
+ * O id do User que está usando o app. Páginas e rotas passam o id para os
+ * services.
+ *
+ * PROVISÓRIO até o login (issue #66): hoje é sempre o dono, criado na
+ * primeira chamada; com o login, virá da sessão e esta função sai.
  *
  * Não fica guardado no processo: o Next carrega este módulo uma vez para as
  * páginas e outra para as rotas, e duas cópias do id podiam divergir (se o

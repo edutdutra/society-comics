@@ -78,7 +78,7 @@ O `BaseRepository` ganha `restore(id)`, que limpa o `deletedAt`. Os repositório
 
 ### Quem está usando
 
-Uma função ao lado de `getServices()` devolve o id do usuário atual. Hoje ela devolve o dono, que é criado na primeira chamada. O id não fica guardado no processo: o Next carrega o módulo uma vez para as páginas e outra para as rotas, e duas cópias podiam divergir. Com o login, ela vai ler a sessão. As páginas e as rotas a chamam e passam o `userId` explícito para os services. Na API, ela entra em `ApiDeps`, para os testes injetarem.
+Uma função ao lado de `getServices()` devolve o id do usuário atual. Hoje ela devolve o dono, que é criado na primeira chamada. O id não fica guardado no processo: o Next carrega o módulo uma vez para as páginas e outra para as rotas, e duas cópias podiam divergir. É provisória: com o login, ela vai ler a sessão ([#66](https://github.com/edutdutra/society-comics/issues/66)). As páginas e as rotas a chamam e passam o `userId` explícito para os services. Na API, ela entra em `ApiDeps`, para os testes injetarem.
 
 ### `CollectionService`
 
