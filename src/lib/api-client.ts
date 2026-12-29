@@ -26,11 +26,25 @@ export class ApiError extends Error {
  * uma resposta fora do formato, chega como `ApiError`.
  */
 export class ApiClient {
+  /** `POST`, com `body` em JSON quando houver. */
   static async post<S extends z.ZodType>(
     path: string,
     schema: S,
+    body?: unknown,
   ): Promise<z.output<S>> {
-    return ApiClient.request(path, { method: "POST" }, schema);
+    const init: RequestInit = { method: "POST" };
+    if (body !== undefined) {
+      init.headers = { "content-type": "application/json" };
+      init.body = JSON.stringify(body);
+    }
+    return ApiClient.request(path, init, schema);
+  }
+
+  static async delete<S extends z.ZodType>(
+    path: string,
+    schema: S,
+  ): Promise<z.output<S>> {
+    return ApiClient.request(path, { method: "DELETE" }, schema);
   }
 
   private static async request<S extends z.ZodType>(

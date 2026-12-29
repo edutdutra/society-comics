@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { OwnButton } from "@/components/catalog/own-button";
 import { PublicationBadges } from "@/components/catalog/publication-badges";
 import { PublicationCover } from "@/components/catalog/publication-cover";
 import { Badge } from "@/components/ui/badge";
@@ -11,18 +12,19 @@ type PublicationCardProps = {
 
 /**
  * Um item da grade: a capa com os selos (o número na Publisher Collection
- * no canto oposto), o título, sempre com a altura de duas linhas, e, quando
- * a busca casou por uma Issue, a linha "Contém".
+ * no canto oposto) e o botão "Tenho", o título, sempre com a altura de duas
+ * linhas, e, quando a busca casou por uma Issue, a linha "Contém".
+ *
+ * O link é o título, esticado sobre o cartão inteiro (`after:inset-0`): o
+ * cartão todo leva à Publication, e o botão, que fica por cima, não está
+ * dentro do link (um botão dentro de um link é HTML inválido).
  */
 export function PublicationCard({ publication }: PublicationCardProps) {
   const t = useTranslations("Catalog");
   const number = publication.publisherCollection?.number;
 
   return (
-    <Link
-      href={`/publicacoes/${publication.id}`}
-      className="group flex h-full flex-col gap-2.5 rounded-xl bg-card p-2.5 shadow-card transition-shadow hover:shadow-md focus-visible:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-    >
+    <article className="group relative flex h-full flex-col gap-2.5 rounded-xl bg-card p-2.5 shadow-card transition-shadow hover:shadow-md has-[a:focus-visible]:shadow-md has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
       <div className="relative">
         <PublicationCover
           src={publication.coverUrl}
@@ -40,18 +42,24 @@ export function PublicationCard({ publication }: PublicationCardProps) {
             {t("number", { number })}
           </Badge>
         )}
+        <div className="absolute right-2 bottom-2 z-10 flex gap-2">
+          <OwnButton publicationId={publication.id} owned={publication.owned} />
+        </div>
       </div>
       <div className="flex flex-col gap-0.5 px-0.5">
         {/* duas linhas sempre: os cartões de uma fileira ficam do mesmo tamanho */}
-        <span className="line-clamp-2 min-h-[2lh] text-sm font-semibold group-hover:text-primary group-focus-visible:text-primary">
+        <Link
+          href={`/publicacoes/${publication.id}`}
+          className="line-clamp-2 min-h-[2lh] text-sm font-semibold outline-none group-hover:text-primary after:absolute after:inset-0 after:rounded-xl focus-visible:text-primary"
+        >
           {publication.title}
-        </span>
+        </Link>
         {publication.matchedIssue && (
           <span className="text-xs font-medium text-primary">
             {t("contains", { issue: publication.matchedIssue.name })}
           </span>
         )}
       </div>
-    </Link>
+    </article>
   );
 }

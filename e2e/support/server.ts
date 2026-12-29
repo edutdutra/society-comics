@@ -8,6 +8,7 @@
  * - `POST /catalogo/padrao`: volta o Catalog às Publications de teste (e às
  *   Series e Issues que elas reúnem).
  * - `POST /catalogo/vazio`: esvazia o Catalog.
+ * - `POST /pessoal/vazio`: esvazia a Collection e a Wishlist de todo User.
  */
 import { createServer } from "node:http";
 import { type Db, MongoClient } from "mongodb";
@@ -56,6 +57,15 @@ async function resetCatalog(db: Db, catalog: CatalogFixtures) {
   await repositories.publications.createMany(catalog.publications);
 }
 
+/** Apaga de vez os itens da Collection e da Wishlist, para cada teste começar do zero. */
+async function clearPersonalData(db: Db) {
+  await Promise.all(
+    ["collection_items", "wishlist_items"].map((name) =>
+      db.collection(name).deleteMany({}),
+    ),
+  );
+}
+
 /** Um retângulo com o nome: basta para ver que a capa carregou. */
 function coverSvg(name: string): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300" viewBox="0 0 200 300"><rect width="200" height="300" fill="#64748b"/><text x="100" y="150" fill="#fff" font-family="sans-serif" font-size="18" text-anchor="middle">${name}</text></svg>`;
@@ -87,6 +97,11 @@ async function main() {
       }
       if (req.method === "POST" && url.pathname === "/catalogo/vazio") {
         await resetCatalog(db, EMPTY_CATALOG);
+        res.writeHead(204).end();
+        return;
+      }
+      if (req.method === "POST" && url.pathname === "/pessoal/vazio") {
+        await clearPersonalData(db);
         res.writeHead(204).end();
         return;
       }

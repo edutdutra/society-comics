@@ -108,6 +108,9 @@
       "noIssues": "Nenhuma edição original foi identificada no conteúdo original."
     }
   },
+  "Collection": {
+    "own": "Tenho"
+  },
   "ErrorPage": {
     "title": "Algo deu errado",
     "description": "Não conseguimos carregar esta página.",

@@ -1,4 +1,4 @@
-import type { Db } from "mongodb";
+import { type Db, ObjectId } from "mongodb";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { startTestMongo } from "@/server/db/test-db";
 import { createRepositories, type Repositories } from "@/server/repositories";
@@ -603,7 +603,10 @@ describe("ImporterService", () => {
       const catalog = new CatalogService(repos);
       const search = async (text: string) =>
         (
-          await catalog.searchPublications({ sort: "recent", page: 1, text })
+          await catalog.searchPublications(
+            { sort: "recent", page: 1, text },
+            new ObjectId(),
+          )
         ).items.map((item) => item.title);
       await importRecords([
         variant("ABC001", "V", {

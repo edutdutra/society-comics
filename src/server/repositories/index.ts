@@ -1,12 +1,16 @@
 import type { Db } from "mongodb";
+import { CollectionItemRepository } from "@/server/repositories/collection-item-repository";
 import { IssueRepository } from "@/server/repositories/issue-repository";
 import { PublicationRepository } from "@/server/repositories/publication-repository";
 import { SeriesRepository } from "@/server/repositories/series-repository";
+import { UserRepository } from "@/server/repositories/user-repository";
 
 export type Repositories = {
   series: SeriesRepository;
   issues: IssueRepository;
   publications: PublicationRepository;
+  users: UserRepository;
+  collectionItems: CollectionItemRepository;
 };
 
 /** Monta os repositórios e garante os índices das coleções. */
@@ -15,6 +19,8 @@ export async function createRepositories(db: Db): Promise<Repositories> {
     series: new SeriesRepository(db),
     issues: new IssueRepository(db),
     publications: new PublicationRepository(db),
+    users: new UserRepository(db),
+    collectionItems: new CollectionItemRepository(db),
   };
   await Promise.all(
     Object.values(repositories).map((repository) => repository.ensureIndexes()),

@@ -1,13 +1,15 @@
-import type { Db } from "mongodb";
+import type { Db, ObjectId } from "mongodb";
 import { closeDb, getDb } from "@/server/db/client";
 import { createRepositories } from "@/server/repositories";
 import { CatalogService } from "@/server/services/catalog/catalog-service";
+import { CollectionService } from "@/server/services/collection/collection-service";
 import { BackfillService } from "@/server/services/importer/backfill-service";
 import type {
   ImporterDeps,
   ImporterService,
 } from "@/server/services/importer/importer-service";
 import { PaniniImporterService } from "@/server/services/importer/panini-importer-service";
+import { UserService } from "@/server/services/user/user-service";
 
 export type Services = {
   /** Um importador por fonte; quem chama escolhe pelo `canHandle(url)`. */
@@ -16,6 +18,10 @@ export type Services = {
   catalog: CatalogService;
   /** Completa pela fonte os campos que faltam numa Publication. */
   backfill: BackfillService;
+  /** Os Users; até o login, só o dono. */
+  users: UserService;
+  /** A Collection de cada User. */
+  collection: CollectionService;
 };
 
 type ImporterClass = new (deps: ImporterDeps) => ImporterService;
@@ -25,13 +31,21 @@ const IMPORTERS: ImporterClass[] = [PaniniImporterService];
 
 /** Monta repositórios e services sobre um banco (os testes passam o Mongo em memória). */
 export async function createServices(db: Db): Promise<Services> {
-  const { series, issues, publications } = await createRepositories(db);
+  const { series, issues, publications, users, collectionItems } =
+    await createRepositories(db);
   const importerDeps: ImporterDeps = { series, issues, publications };
   const importers = IMPORTERS.map((Importer) => new Importer(importerDeps));
   return {
     importers,
-    catalog: new CatalogService({ series, issues, publications }),
+    catalog: new CatalogService({
+      series,
+      issues,
+      publications,
+      collectionItems,
+    }),
     backfill: new BackfillService({ publications, importers }),
+    users: new UserService({ users }),
+    collection: new CollectionService({ publications, collectionItems }),
   };
 }
 
@@ -48,6 +62,20 @@ export function getServices(): Promise<Services> {
     });
   }
   return services;
+}
+
+/**
+ * O id do User que está usando o app. Até existir login, é sempre o dono,
+ * criado na primeira chamada; com o login, virá da sessão. Páginas e rotas
+ * passam o id para os services.
+ *
+ * Não fica guardado no processo: o Next carrega este módulo uma vez para as
+ * páginas e outra para as rotas, e duas cópias do id podiam divergir (se o
+ * dono fosse recriado, por exemplo). A busca é uma consulta indexada.
+ */
+export async function getCurrentUserId(): Promise<ObjectId> {
+  const { users } = await getServices();
+  return users.ownerId();
 }
 
 /** Libera a conexão usada por `getServices()` (processos curtos, como o CLI). */

@@ -78,7 +78,7 @@ O `BaseRepository` ganha `restore(id)`, que limpa o `deletedAt`. Os repositório
 
 ### Quem está usando
 
-Uma função ao lado de `getServices()` devolve o id do usuário atual. Hoje ela devolve o dono, que é criado na primeira chamada e guardado no processo. Com o login, ela vai ler a sessão. As páginas e as rotas a chamam e passam o `userId` explícito para os services. Na API, ela entra em `ApiDeps`, para os testes injetarem.
+Uma função ao lado de `getServices()` devolve o id do usuário atual. Hoje ela devolve o dono, que é criado na primeira chamada. O id não fica guardado no processo: o Next carrega o módulo uma vez para as páginas e outra para as rotas, e duas cópias podiam divergir. Com o login, ela vai ler a sessão. As páginas e as rotas a chamam e passam o `userId` explícito para os services. Na API, ela entra em `ApiDeps`, para os testes injetarem.
 
 ### `CollectionService`
 
@@ -148,7 +148,7 @@ Um `owned` ou um `sort: "added"` fora do escopo deles dá `validation_failed`.
   - Depois vem o `$lookup` dos itens ativos do usuário na lista e um `$unwind`, que faz uma linha por item: duas capas da mesma Publication são duas linhas.
   - A ordem e as páginas valem sobre as linhas, e o `total` conta linhas (itens), não Publications.
   - `added` ordena por `addedAt` decrescente. É o padrão em "Minha coleção"; a Lista de desejos fica com `recent`.
-- **Estado de cada cartão:** em todo escopo, depois do `$limit`, um `$lookup` nas duas listas marca, para as 24 Publications da página, se o usuário tem alguma capa e se quer alguma.
+- **Estado de cada cartão:** em todo escopo, depois da consulta da página, uma consulta em cada lista, pelos ids das 24 Publications da página, marca se o usuário tem alguma capa e se quer alguma.
 
 `PublicationSummary` ganha:
 
@@ -253,7 +253,7 @@ Os já existentes `publication_not_found` e `validation_failed` cobrem o resto.
 - **Soft delete com documento único por capa.** Tirar e marcar de novo reaproveitam o mesmo documento, o que evita o erro de chave duplicada com apagados (#45). O `addedAt`, separado de `createdAt`, deixa o "Desfazer" devolver o item ao mesmo lugar.
 - **O desfazer é do back.** Cada escrita devolve os ids que mudou, e o `undo` da mesma lista os reverte. Refazer as chamadas inversas no front perderia o `addedAt` e obrigaria o front a conhecer as regras. Há um desfazer por lista: a escrita na Collection é a única que mexe nas duas, então é ela que desfaz os desejos atendidos.
 - **Usuário único até o login.** Um documento de dono em `users` e uma única função que resolve o usuário atual. Os services recebem o `userId` e não sabem que hoje há um usuário só ([ADR 0001](../adr/0001-catalogo-compartilhado-dados-pessoais-por-usuario.md)).
-- **Estado só para a página.** O `$lookup` do estado roda depois do `$limit`, sobre 24 Publications. Só o filtro "Tenho / Não tenho" e os escopos pessoais o fazem antes, porque dependem dele para filtrar e paginar.
+- **Estado só para a página.** O estado é uma consulta à parte, pelos ids das 24 Publications da página, sem `$lookup`. Só o filtro "Tenho / Não tenho" e os escopos pessoais fazem o `$lookup` na própria busca, porque dependem dele para filtrar e paginar.
 - **Sem cache de leitura,** como na spec 0002: as páginas leem o banco a cada visita, e o `router.refresh()` basta para atualizar depois de uma ação.
 
 ## Testes

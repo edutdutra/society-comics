@@ -15,7 +15,7 @@ import {
   type CatalogQuery,
   CatalogQuerySchema,
 } from "@/server/schemas/catalog/catalog-query";
-import { getServices } from "@/server/services";
+import { getCurrentUserId, getServices } from "@/server/services";
 
 type PublicationResultsProps = {
   searchParams: Promise<UrlParams>;
@@ -86,11 +86,14 @@ export async function PublicationResults({
   // pré-renderização; o driver do Mongo lê o relógio (`new Date()`), que
   // só pode rodar durante a requisição.
   await io();
-  const { catalog } = await getServices();
+  const [{ catalog }, userId] = await Promise.all([
+    getServices(),
+    getCurrentUserId(),
+  ]);
   const query = CatalogParamsSchema.parse(params);
   const [options, result] = await Promise.all([
     catalog.filterOptions(),
-    catalog.searchPublications(query),
+    catalog.searchPublications(query, userId),
   ]);
   const { sort: _sort, page: _page, ...criteria } = query;
   const searched = Object.values(criteria).some((value) => value !== undefined);

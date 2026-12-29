@@ -2,6 +2,7 @@ import { type Document, type Filter, ObjectId, type Sort } from "mongodb";
 import { RegexUtils } from "@/lib/regex-utils";
 import { TextUtils } from "@/lib/text-utils";
 import { validate } from "@/server/errors";
+import type { CollectionItemRepository } from "@/server/repositories/collection-item-repository";
 import type { IssueRepository } from "@/server/repositories/issue-repository";
 import type { PublicationRepository } from "@/server/repositories/publication-repository";
 import type { SeriesRepository } from "@/server/repositories/series-repository";
@@ -37,6 +38,7 @@ export type CatalogDeps = {
   series: SeriesRepository;
   issues: IssueRepository;
   publications: PublicationRepository;
+  collectionItems: CollectionItemRepository;
 };
 
 /**
@@ -87,7 +89,10 @@ export class CatalogService {
    * as palavras (ver `matchingIssueIds`). A relevância vem antes da ordem
    * escolhida (ver `rankByRelevance`).
    */
-  async searchPublications(input: CatalogQuery): Promise<PublicationPage> {
+  async searchPublications(
+    input: CatalogQuery,
+    userId: ObjectId,
+  ): Promise<PublicationPage> {
     const query = validate(CatalogQuerySchema, input);
     // cada palavra vira uma regex no banco: as repetidas e as excedentes saem
     const words = [...new Set(TextUtils.toSearchWords(query.text ?? ""))].slice(
@@ -117,7 +122,7 @@ export class CatalogService {
       this.deps.publications.count(filter),
     ]);
     return PublicationPageFromResultSchema.parse({
-      items: docs,
+      items: await this.withOwned(docs as { _id: ObjectId }[], userId),
       total,
       page: query.page,
       pageSize: CatalogService.PAGE_SIZE,
@@ -149,7 +154,10 @@ export class CatalogService {
    * primeira e a última. Sem Publisher Collection, ou com o id inválido,
    * inexistente ou apagado, nenhuma.
    */
-  async collectionNeighbors(id: string): Promise<PublicationSummary[]> {
+  async collectionNeighbors(
+    id: string,
+    userId: ObjectId,
+  ): Promise<PublicationSummary[]> {
     if (!RegexUtils.OBJECT_ID_HEX.test(id)) return [];
     const doc = await this.deps.publications.findById(new ObjectId(id));
     const code = doc?.publisherCollection?.code;
@@ -185,7 +193,27 @@ export class CatalogService {
         (a.search.number ?? 0) - (b.search.number ?? 0) ||
         a._id.toHexString().localeCompare(b._id.toHexString()),
     );
-    return unique.map((pub) => PublicationSummaryFromDocumentSchema.parse(pub));
+    return (await this.withOwned(unique, userId)).map((pub) =>
+      PublicationSummaryFromDocumentSchema.parse(pub),
+    );
+  }
+
+  /**
+   * As Publications com `owned`: se o usuário tem alguma capa delas. Uma
+   * consulta só, para as Publications que a página mostra.
+   */
+  private async withOwned<P extends { _id: ObjectId }>(
+    publications: P[],
+    userId: ObjectId,
+  ): Promise<(P & { owned: boolean })[]> {
+    const owned = await this.deps.collectionItems.ownedPublicationIds(
+      userId,
+      publications.map((pub) => pub._id),
+    );
+    return publications.map((pub) => ({
+      ...pub,
+      owned: owned.has(pub._id.toHexString()),
+    }));
   }
 
   /**
