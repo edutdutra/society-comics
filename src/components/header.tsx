@@ -4,7 +4,6 @@ import { useTranslations } from "next-intl";
 import { Suspense } from "react";
 import { HeaderNav } from "@/components/header-nav";
 import { HeaderNavLinks } from "@/components/header-nav-links";
-import { SearchField } from "@/components/search/search-field";
 import { SEARCH_FORM_CLASS, SearchForm } from "@/components/search/search-form";
 import { SearchInput } from "@/components/search/search-input";
 
@@ -33,7 +32,10 @@ export function Header() {
         <Suspense fallback={<HeaderNavLinks pathname={null} />}>
           <HeaderNav />
         </Suspense>
-        {/* e a busca vazia, para "Publicações" */}
+        {/*
+          a busca: numa rota com id, o endereço só existe na requisição, e
+          até lá o formulário vai para "Publicações", o destino dela ali
+        */}
         <Suspense
           fallback={
             <Form action="/" role="search" className={SEARCH_FORM_CLASS}>
@@ -41,9 +43,7 @@ export function Header() {
             </Form>
           }
         >
-          <SearchForm>
-            <SearchField />
-          </SearchForm>
+          <SearchForm />
         </Suspense>
       </div>
     </header>
