@@ -4,7 +4,7 @@ import { BeyondEndNotice } from "@/components/catalog/beyond-end-notice";
 import { CatalogFilters } from "@/components/catalog/catalog-filters";
 import { EmptyCatalogNotice } from "@/components/catalog/empty-catalog-notice";
 import { EmptyCollectionNotice } from "@/components/catalog/empty-collection-notice";
-import { LIST_SCOPES, SORT_PARAMS } from "@/components/catalog/list-scopes";
+import { LIST_SCOPES, SORT_OPTIONS } from "@/components/catalog/list-scopes";
 import { NoResultsNotice } from "@/components/catalog/no-results-notice";
 import { PublicationGrid } from "@/components/catalog/publication-grid";
 import { PublicationTotal } from "@/components/catalog/publication-total";
@@ -64,7 +64,7 @@ const paramsSchemaFor = (scope: CatalogScope) => {
       ordem: z
         .enum(sorts)
         .catch(defaultSort)
-        .transform((sort) => SORT_PARAMS[sort]),
+        .transform((sort) => SORT_OPTIONS[sort].sort),
       pagina: DigitsSchema.pipe(CatalogPageSchema).catch(1),
     })
     .transform(

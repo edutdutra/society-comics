@@ -4,7 +4,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useMemo } from "react";
 import { useForm } from "react-hook-form";
-import { LIST_SCOPES, type SortParam } from "@/components/catalog/list-scopes";
+import {
+  LIST_SCOPES,
+  SORT_OPTIONS,
+  type SortParam,
+} from "@/components/catalog/list-scopes";
 import { FilterSelect } from "@/components/filters/filter-select";
 import { FilterToggle } from "@/components/filters/filter-toggle";
 import { UrlUtils } from "@/lib/url-utils";
@@ -39,14 +43,14 @@ export function CatalogFilters({
   children,
 }: CatalogFiltersProps) {
   const t = useTranslations("Catalog");
+  const tSort = useTranslations("Catalog.sort");
   const { path, sorts } = LIST_SCOPES[scope];
+  // a primeira ordem é o padrão: fica sem valor no endereço
   const [defaultSort, ...otherSorts] = sorts;
-  const sortLabels: Record<SortParam, string> = {
-    adicionadas: t("sort.added"),
-    recentes: t("sort.recent"),
-    titulo: t("sort.title"),
-    numero: t("sort.number"),
-  };
+  const sortOption = (sort: SortParam) => ({
+    value: sort,
+    label: tSort(SORT_OPTIONS[sort].label),
+  });
   const router = useRouter();
   const searchParams = useSearchParams();
   // `values` acompanha o endereço, inclusive ao voltar no navegador
@@ -91,11 +95,8 @@ export function CatalogFilters({
         <FilterSelect
           {...register("ordem")}
           label={t("sort.label")}
-          emptyOption={sortLabels[defaultSort]}
-          options={otherSorts.map((sort) => ({
-            value: sort,
-            label: sortLabels[sort],
-          }))}
+          emptyOption={sortOption(defaultSort).label}
+          options={otherSorts.map(sortOption)}
           chosen={chosen.ordem}
           highlight={false}
         />

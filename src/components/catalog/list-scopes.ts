@@ -3,15 +3,18 @@ import type {
   CatalogSort,
 } from "@/server/schemas/catalog/catalog-query";
 
-/** O valor de `ordem` no endereço para cada ordem. */
-export const SORT_PARAMS = {
-  adicionadas: "added",
-  recentes: "recent",
-  titulo: "title",
-  numero: "number",
-} as const satisfies Record<string, CatalogSort>;
+/**
+ * As ordens das listas, pelo valor de `ordem` no endereço: a ordem que o
+ * `CatalogService` recebe e a chave do rótulo em `Catalog.sort`.
+ */
+export const SORT_OPTIONS = {
+  adicionadas: { sort: "added", label: "added" },
+  recentes: { sort: "recent", label: "recent" },
+  titulo: { sort: "title", label: "title" },
+  numero: { sort: "number", label: "number" },
+} as const satisfies Record<string, { sort: CatalogSort; label: string }>;
 
-export type SortParam = keyof typeof SORT_PARAMS;
+export type SortParam = keyof typeof SORT_OPTIONS;
 
 type ListScopeConfig = {
   /** O endereço da página da lista. */
