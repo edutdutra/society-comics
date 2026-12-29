@@ -63,6 +63,15 @@ export function createApi(deps: ApiDeps) {
           await collection.remove(userId, c.req.param("publicationId")),
         );
       })
+      // Collection: tira só uma capa da Publication (um cartão de "Minha coleção")
+      .delete("/collection/:publicationId/:coverSku", async (c) => {
+        const [{ collection }, userId] = await Promise.all([
+          deps.getServices(),
+          deps.getCurrentUserId(),
+        ]);
+        const { publicationId, coverSku } = c.req.param();
+        return c.json(await collection.remove(userId, publicationId, coverSku));
+      })
   );
 }
 

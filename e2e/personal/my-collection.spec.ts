@@ -1,0 +1,115 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { clearPersonalData } from "../support/catalog";
+
+test.beforeEach(clearPersonalData);
+
+/**
+ * Toca no botão e espera a resposta da API: o botão muda na hora (otimista),
+ * e navegar antes da resposta perderia a escrita.
+ */
+async function clickAndWait(page: Page, button: Locator) {
+  await Promise.all([
+    page.waitForResponse((response) =>
+      response.url().includes("/api/collection"),
+    ),
+    button.click(),
+  ]);
+}
+
+/** O cartão da Publication na lista com esse nome. */
+function card(page: Page, list: string, title: string) {
+  return page
+    .getByRole("list", { name: list })
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("link", { name: title, exact: true }) });
+}
+
+test('"Tenho" em Publicações põe a Publication em "Minha coleção", e tirar lá a faz sumir', async ({
+  page,
+}) => {
+  await page.goto("/");
+  await clickAndWait(
+    page,
+    card(page, "Publicações encontradas", "Liga Estelar 01").getByRole(
+      "button",
+      { name: "Tenho" },
+    ),
+  );
+
+  await page
+    .getByRole("navigation", { name: "Principal" })
+    .getByRole("link", { name: "Minha coleção" })
+    .click();
+
+  await expect(page).toHaveURL("/minha-colecao");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Minha coleção" }),
+  ).toBeVisible();
+  await expect(page.getByText("1 item", { exact: true })).toBeVisible();
+  const mine = card(page, "Itens da sua coleção", "Liga Estelar 01");
+  const own = mine.getByRole("button", { name: "Tenho" });
+  await expect(own).toHaveAttribute("aria-pressed", "true");
+
+  await clickAndWait(page, own);
+
+  await expect(page.getByText("Sua coleção está vazia")).toBeVisible();
+  await expect(mine).toHaveCount(0);
+});
+
+test('"Minha coleção" vazia mostra o aviso, com o link para "Publicações"', async ({
+  page,
+}) => {
+  await page.goto("/minha-colecao");
+
+  await expect(page.getByText("Sua coleção está vazia")).toBeVisible();
+  await page.getByRole("link", { name: "Ver publicações" }).click();
+
+  await expect(page).toHaveURL("/");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Publicações" }),
+  ).toBeVisible();
+});
+
+test("o cabeçalho marca a página atual", async ({ page }) => {
+  const nav = page.getByRole("navigation", { name: "Principal" });
+
+  await page.goto("/");
+  await expect(nav.getByRole("link", { name: "Publicações" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(
+    nav.getByRole("link", { name: "Minha coleção" }),
+  ).not.toHaveAttribute("aria-current");
+
+  await page.goto("/minha-colecao");
+  await expect(
+    nav.getByRole("link", { name: "Minha coleção" }),
+  ).toHaveAttribute("aria-current", "page");
+});
+
+test('a busca em "Minha coleção" procura só na coleção', async ({ page }) => {
+  await page.goto("/");
+  await clickAndWait(
+    page,
+    card(page, "Publicações encontradas", "Liga Estelar 01").getByRole(
+      "button",
+      { name: "Tenho" },
+    ),
+  );
+
+  await page.goto("/minha-colecao");
+  const search = page.getByRole("searchbox", { name: "Buscar publicações" });
+  await search.fill("liga");
+  await search.press("Enter");
+
+  await expect(page).toHaveURL("/minha-colecao?busca=liga");
+  await expect(
+    card(page, "Itens da sua coleção", "Liga Estelar 01"),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("list", { name: "Itens da sua coleção" })
+      .getByRole("listitem"),
+  ).toHaveCount(1);
+});

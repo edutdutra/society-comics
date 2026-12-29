@@ -73,18 +73,20 @@ lucide-react, traço 2px, 16–20px ao lado de texto. Ícone sozinho num botão 
 
 ## Componentes
 
-Só os que as páginas de Publicações e da Publicação usam.
+Só os que as páginas de Publicações, de Minha coleção e da Publicação usam. "Minha coleção" tem a mesma estrutura de "Publicações" (filtros, total, grade, paginação e esqueleto).
 
 ### Cabeçalho
 
 - Faixa de 4px em `primary` no topo da página.
 - À esquerda, o logotipo: o selo "SC" (34×34px, `primary`, texto `primary-foreground` em Space Grotesk 14px/700) e "Society Comics".
-- À direita, ocupando o resto da linha, a busca. No celular, a busca desce para uma linha própria, abaixo do logotipo.
+- Ao lado do logotipo, os links das listas, "Publicações" e "Minha coleção": 44px de altura, raio 12px, texto 14px/500 em `muted-foreground` (`foreground` no hover). A página atual fica com fundo `brand-soft` e texto `brand-soft-foreground`, com `aria-current="page"`.
+- À direita, ocupando o resto da linha, a busca. No celular, os links e a busca descem, cada um para uma linha própria.
 
 ### Busca
 
 - Campo de 44px de altura, fundo `card`, borda `input`, raio 12px, ícone de lupa à esquerda em `muted-foreground`.
 - Placeholder: "Título, autor ou edição original". Tem `<label>` (pode ser só para leitores de tela).
+- Numa lista ("Publicações" ou "Minha coleção"), busca nela mesma; nas outras páginas, em "Publicações".
 - Foco: contorno de 2px em `ring`.
 
 ### Filtros e ordem
@@ -93,12 +95,12 @@ Só os que as páginas de Publicações e da Publicação usam.
 - Chip de seleção (Coleção da editora) leva um chevron; chip de alternância (Pré-venda, Pendentes) não.
 - O chip de seleção não muda de tamanho ao escolher: Coleção da editora tem 320px, e o valor que não cabe ganha reticências ("Coleção da editora: Absolute Caçador…"). O seletor da ordem tem a largura da opção mais longa.
 - **Ativo:** fundo `primary`, texto `primary-foreground`, e o valor escolhido no rótulo ("Coleção da editora: Absolute Batman").
-- A ordem fica num seletor à direita do total ("Mais recentes", "Título", "Número").
+- A ordem fica num seletor à direita do total ("Mais recentes", "Título", "Número"). Em "Minha coleção", vem primeiro "Adicionadas por último", o padrão.
 - No celular, os chips continuam na linha que quebra; os alvos de toque crescem para 44px.
 
 ### Total
 
-"**128** publicações", 14px em `muted-foreground`, com o número em `primary`, peso 600.
+"**128** publicações", 14px em `muted-foreground`, com o número em `primary`, peso 600. Em "Minha coleção", conta itens (capas): "**12** itens".
 
 ### Grade de capas
 
@@ -110,7 +112,7 @@ Só os que as páginas de Publicações e da Publicação usam.
 - O cartão inteiro leva à página da Publicação, com fundo `card`, padding de 10px, raio 16px e a sombra do tema claro. O link é o título, esticado sobre o cartão, para os botões sobre a capa ficarem fora dele.
 - Por dentro: a capa e, abaixo dela, o título (14px/600), sempre com a altura de 2 linhas, cortado com reticências se passar delas: os cartões de uma fileira ficam do mesmo tamanho.
 - Os selos ficam sobre a capa: Pré-venda, Pendente e "3 capas" no canto superior esquerdo; o número na Publisher Collection ("nº 12") no direito, só quando a Publication tem número (uma edição única não tem). O nome da coleção não aparece: o título já é ele.
-- **Tenho:** um botão redondo de 44px no canto inferior direito da capa, a 8px das bordas, com o ícone `BookCheck` de 20px, sempre visível (no celular não há hover). Sem a Publication na Collection, fundo `card` a 90% com borda `border`; com ela, preenchido em `primary` com o ícone em `primary-foreground`. É um botão de alternância (`aria-pressed`) e muda na hora do toque. Na capa padrão do cartão, o título e "Capa indisponível" sobem para não ficar sob o botão.
+- **Tenho:** um botão redondo de 44px no canto inferior direito da capa, a 8px das bordas, com o ícone `BookCheck` de 20px, sempre visível (no celular não há hover). Sem a Publication na Collection, fundo `card` a 90% com borda `border`; com ela, preenchido em `primary` com o ícone em `primary-foreground`. É um botão de alternância (`aria-pressed`) e muda na hora do toque. Em "Minha coleção", cada cartão é uma capa, com a imagem dela, e o botão tira só aquela capa: o cartão some quando a página se atualiza. Na capa padrão do cartão, o título e "Capa indisponível" sobem para não ficar sob o botão.
 - Quando a Publication casou por uma Issue na busca, uma linha a mais: "Contém Batman (2016) #45", 12px/500 em `primary`.
 - Hover e foco: a sombra cresce um pouco e o título fica `primary`.
 
@@ -164,7 +166,7 @@ Raio 8px, padding 3px × 8px, texto 11px/600.
 ### Avisos
 
 - **Pendente** (na página da Publicação): uma caixa com fundo `pending`, texto `pending-foreground`, raio 12px, ícone de alerta, um título curto e a lista dos trechos não interpretados.
-- **Vazio** (Catalog vazio, busca sem resultado, página além do fim): um bloco centralizado com ícone de 40px em `muted-foreground`, um título (18px/600), uma frase de explicação e, quando houver ação, um botão `primary` ("Limpar busca e filtros", "Ir para a primeira página").
+- **Vazio** (Catalog vazio, Minha coleção vazia, busca sem resultado, página além do fim): um bloco centralizado com ícone de 40px em `muted-foreground`, um título (18px/600), uma frase de explicação e, quando houver ação, um botão `primary` ("Limpar busca e filtros", "Ir para a primeira página", "Ver publicações").
 - **Erro:** o mesmo bloco, com o ícone em `destructive` e o botão "Tentar de novo".
 
 ### Toast

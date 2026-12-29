@@ -2,13 +2,15 @@ import Form from "next/form";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Suspense } from "react";
+import { HeaderNav } from "@/components/header-nav";
+import { HeaderNavLinks } from "@/components/header-nav-links";
 import { SearchField } from "@/components/search/search-field";
+import { SEARCH_FORM_CLASS, SearchForm } from "@/components/search/search-form";
 import { SearchInput } from "@/components/search/search-input";
 
 /**
- * Cabeçalho de todas as páginas: a faixa de marca, o logotipo e a busca
- * das Publicações. A busca é um formulário GET para `/?busca=`, que
- * funciona sem JavaScript.
+ * Cabeçalho de todas as páginas: a faixa de marca, o logotipo, os links
+ * das listas e a busca (ver `SearchForm`).
  */
 export function Header() {
   const t = useTranslations("Header");
@@ -27,12 +29,22 @@ export function Header() {
           </span>
           {t("home")}
         </Link>
-        <Form action="/" role="search" className="w-full sm:w-auto sm:flex-1">
-          {/* o endereço só existe na requisição: até lá, o campo vazio */}
-          <Suspense fallback={<SearchInput />}>
+        {/* o endereço só existe na requisição: até lá, os links sem marca */}
+        <Suspense fallback={<HeaderNavLinks pathname={null} />}>
+          <HeaderNav />
+        </Suspense>
+        {/* e a busca vazia, para "Publicações" */}
+        <Suspense
+          fallback={
+            <Form action="/" role="search" className={SEARCH_FORM_CLASS}>
+              <SearchInput />
+            </Form>
+          }
+        >
+          <SearchForm>
             <SearchField />
-          </Suspense>
-        </Form>
+          </SearchForm>
+        </Suspense>
       </div>
     </header>
   );

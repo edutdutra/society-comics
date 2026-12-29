@@ -1,7 +1,16 @@
 import { z } from "zod";
 
-/** Ordens da lista de Publications (ver `CatalogService`). */
-export const CatalogSortSchema = z.enum(["recent", "title", "number"]);
+/**
+ * Ordens da lista de Publications (ver `CatalogService`). `added`, pelo
+ * último adicionado, só nas listas pessoais.
+ */
+export const CatalogSortSchema = z.enum(["recent", "title", "number", "added"]);
+
+/**
+ * De onde vêm as Publications: o Catalog inteiro ou uma lista pessoal de
+ * quem vê, que mostra um cartão por item (capa).
+ */
+export const CatalogScopeSchema = z.enum(["catalog", "collection"]);
 
 /**
  * Número de página: a partir de 1. Acima do máximo, o deslocamento no banco
@@ -15,19 +24,27 @@ export const CATALOG_TEXT_MAX_LENGTH = 200;
 /** O valor de um filtro de texto: os que existem no Catalog são curtos. */
 const FilterValueSchema = z.string().min(1).max(200);
 
-/** O que a página de Publicações pede ao `CatalogService`. */
-export const CatalogQuerySchema = z.object({
-  /** O que a pessoa digitou na busca. Toda palavra precisa casar. */
-  text: z.string().max(CATALOG_TEXT_MAX_LENGTH).optional(),
-  /** O código da Publisher Collection. */
-  publisherCollection: FilterValueSchema.optional(),
-  /** Só as pré-vendas. */
-  preSale: z.literal(true).optional(),
-  /** Só as pendentes. */
-  pending: z.literal(true).optional(),
-  sort: CatalogSortSchema,
-  page: CatalogPageSchema,
-});
+/** O que a página de Publicações, ou de uma lista pessoal, pede ao `CatalogService`. */
+export const CatalogQuerySchema = z
+  .object({
+    scope: CatalogScopeSchema.default("catalog"),
+    /** O que a pessoa digitou na busca. Toda palavra precisa casar. */
+    text: z.string().max(CATALOG_TEXT_MAX_LENGTH).optional(),
+    /** O código da Publisher Collection. */
+    publisherCollection: FilterValueSchema.optional(),
+    /** Só as pré-vendas. */
+    preSale: z.literal(true).optional(),
+    /** Só as pendentes. */
+    pending: z.literal(true).optional(),
+    sort: CatalogSortSchema,
+    page: CatalogPageSchema,
+  })
+  .refine((query) => query.sort !== "added" || query.scope !== "catalog", {
+    path: ["sort"],
+    message: "added only sorts a personal list",
+  });
 
 export type CatalogSort = z.output<typeof CatalogSortSchema>;
+export type CatalogScope = z.output<typeof CatalogScopeSchema>;
 export type CatalogQuery = z.output<typeof CatalogQuerySchema>;
+export type CatalogQueryInput = z.input<typeof CatalogQuerySchema>;

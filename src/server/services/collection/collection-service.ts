@@ -50,18 +50,21 @@ export class CollectionService {
   }
 
   /**
-   * Tira da Collection todas as capas que o usuário tem da Publication.
-   * Não confere a Publication: tirar o que não existe não muda nada.
+   * Tira da Collection a capa dada ou, sem ela, todas as capas que o
+   * usuário tem da Publication. Não confere a Publication: tirar o que não
+   * existe não muda nada.
    */
   async remove(
     userId: ObjectId,
     publicationId: string,
+    coverSku?: string,
   ): Promise<CollectionChange> {
     const removed: string[] = [];
     if (RegexUtils.OBJECT_ID_HEX.test(publicationId)) {
       const items = await this.deps.collectionItems.activeOf(
         userId,
         new ObjectId(publicationId),
+        coverSku,
       );
       for (const item of items) {
         await this.deps.collectionItems.softDelete(item._id);

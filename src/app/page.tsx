@@ -11,7 +11,7 @@ export default function CatalogPage({ searchParams }: PageProps<"/">) {
     <PageMain className="gap-6">
       <h1 className="text-2xl font-bold sm:text-[28px]">{t("title")}</h1>
       <Suspense fallback={<PublicationGridSkeleton />}>
-        <PublicationResults searchParams={searchParams} />
+        <PublicationResults searchParams={searchParams} scope="catalog" />
       </Suspense>
     </PageMain>
   );

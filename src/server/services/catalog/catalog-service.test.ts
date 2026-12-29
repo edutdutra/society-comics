@@ -3,8 +3,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { startTestMongo } from "@/server/db/test-db";
 import { createRepositories, type Repositories } from "@/server/repositories";
 import type { NewPublication } from "@/server/repositories/publication-repository";
-import type { CatalogQuery } from "@/server/schemas/catalog/catalog-query";
+import type {
+  CatalogQueryInput,
+  CatalogScope,
+} from "@/server/schemas/catalog/catalog-query";
 import type { IssueRef } from "@/server/schemas/models/issue";
+import type { Publication } from "@/server/schemas/models/publication";
 import { createServices, type Services } from "@/server/services";
 import { OriginalContentParser } from "@/server/services/importer/original-content-parser";
 
@@ -16,12 +20,13 @@ let viewer: ObjectId;
 
 /** A `CatalogService` vista pelo dono do app: as leituras pessoais usam o id dele. */
 const catalog = {
-  searchPublications: (query: CatalogQuery) =>
+  searchPublications: (query: CatalogQueryInput) =>
     services.catalog.searchPublications(query, viewer),
   collectionNeighbors: (id: string) =>
     services.catalog.collectionNeighbors(id, viewer),
   getPublication: (id: string) => services.catalog.getPublication(id),
-  filterOptions: () => services.catalog.filterOptions(),
+  filterOptions: (scope: CatalogScope = "catalog") =>
+    services.catalog.filterOptions(scope, viewer),
 };
 
 beforeAll(async () => {
@@ -75,6 +80,15 @@ function publication(overrides: Partial<NewPublication> = {}): NewPublication {
 
 async function seed(...docs: NewPublication[]) {
   return repos.publications.createMany(docs);
+}
+
+/** Como `seed`, mas devolve cada Publication na posição dela, sem `undefined`. */
+async function seedEach<const N extends NewPublication[]>(
+  ...docs: N
+): Promise<{ [K in keyof N]: Publication }> {
+  const created: Publication[] = [];
+  for (const doc of docs) created.push(await repos.publications.create(doc));
+  return created as { [K in keyof N]: Publication };
 }
 
 const titles = (page: { items: { title: string }[] }) =>
@@ -260,6 +274,7 @@ describe("searchPublications", () => {
         coverCount: 3,
         publisherCollection: { name: "Absolute Batman", number: "7" },
         matchedIssue: null,
+        coverSku: null,
         owned: false,
       },
       expect.objectContaining({
@@ -285,7 +300,7 @@ describe("searchPublications", () => {
 });
 
 describe("ordens title e number", () => {
-  const sorted = (sort: CatalogQuery["sort"]) =>
+  const sorted = (sort: CatalogQueryInput["sort"]) =>
     catalog.searchPublications({ sort, page: 1 });
 
   it("title ordena alfabeticamente, ignorando acentos e caixa", async () => {
@@ -364,7 +379,7 @@ describe("ordens title e number", () => {
 });
 
 describe("filtros", () => {
-  const filtered = (filters: Partial<CatalogQuery>) =>
+  const filtered = (filters: Partial<CatalogQueryInput>) =>
     catalog.searchPublications({ sort: "recent", page: 1, ...filters });
 
   const collection = (code: string, name: string, number: string | null) => ({
@@ -395,7 +410,7 @@ describe("filtros", () => {
     );
   });
 
-  it.each<[string, Partial<CatalogQuery>, string[]]>([
+  it.each<[string, Partial<CatalogQueryInput>, string[]]>([
     [
       "Publisher Collection",
       { publisherCollection: "SAGA" },
@@ -1046,5 +1061,196 @@ describe("owned: se quem vê tem alguma capa", () => {
     });
 
     expect(items.map(({ owned }) => owned)).toEqual([false]);
+  });
+});
+
+describe("escopo collection: Minha coleção", () => {
+  /** Marca a capa como do usuário, no momento dado. */
+  const mark = (
+    pub: { _id: ObjectId },
+    coverSku: string,
+    addedAt = new Date(),
+    userId = viewer,
+  ) =>
+    repos.collectionItems.mark(
+      { userId, publicationId: pub._id, coverSku },
+      addedAt,
+    );
+
+  const mine = (query: Partial<CatalogQueryInput> = {}) =>
+    catalog.searchPublications({
+      scope: "collection",
+      sort: "added",
+      page: 1,
+      ...query,
+    });
+
+  it("tem um cartão por capa, com a imagem e o SKU dela, e o total conta itens", async () => {
+    const [pub] = await seedEach(
+      publication({
+        title: "Com variante",
+        coverUrl: "https://cdn.fake.test/principal.webp",
+        variants: [
+          { sku: "TSTVAR", coverUrl: "https://cdn.fake.test/variante.webp" },
+        ],
+      }),
+      publication({ title: "Fora da coleção" }),
+    );
+    await mark(pub, pub.source.sku, new Date("2026-03-01"));
+    await mark(pub, "TSTVAR", new Date("2026-03-02"));
+
+    const page = await mine();
+
+    expect(page.total).toBe(2);
+    expect(
+      page.items.map(({ title, coverSku, coverUrl, owned }) => ({
+        title,
+        coverSku,
+        coverUrl,
+        owned,
+      })),
+    ).toEqual([
+      {
+        title: "Com variante",
+        coverSku: "TSTVAR",
+        coverUrl: "https://cdn.fake.test/variante.webp",
+        owned: true,
+      },
+      {
+        title: "Com variante",
+        coverSku: pub.source.sku,
+        coverUrl: "https://cdn.fake.test/principal.webp",
+        owned: true,
+      },
+    ]);
+  });
+
+  it("added ordena pelo último adicionado; as outras ordens também valem", async () => {
+    const [a, b, c] = await seedEach(
+      publication({ title: "A", releaseDate: "2026-01-01" }),
+      publication({ title: "B", releaseDate: "2026-03-01" }),
+      publication({ title: "C", releaseDate: "2026-02-01" }),
+    );
+    await mark(a, a.source.sku, new Date("2026-05-03"));
+    await mark(b, b.source.sku, new Date("2026-05-01"));
+    await mark(c, c.source.sku, new Date("2026-05-02"));
+
+    expect(titles(await mine())).toEqual(["A", "C", "B"]);
+    expect(titles(await mine({ sort: "recent" }))).toEqual(["B", "C", "A"]);
+    expect(titles(await mine({ sort: "title" }))).toEqual(["A", "B", "C"]);
+  });
+
+  it("divide em páginas de 24 itens", async () => {
+    const pubs = await seed(
+      ...Array.from({ length: 13 }, (_, i) =>
+        publication({
+          title: `#${i}`,
+          variants: [{ sku: `TSTP${i}`, coverUrl: null }],
+        }),
+      ),
+    );
+    for (const pub of pubs) {
+      await mark(pub, pub.source.sku);
+      await mark(pub, pub.variants[0]?.sku ?? "");
+    }
+
+    const first = await mine();
+    const second = await mine({ page: 2 });
+
+    expect(first.total).toBe(26);
+    expect(first.totalPages).toBe(2);
+    expect(first.items).toHaveLength(24);
+    expect(second.items).toHaveLength(2);
+    const keys = [...first.items, ...second.items].map(
+      (item) => `${item.id}:${item.coverSku}`,
+    );
+    expect(new Set(keys).size).toBe(26);
+  });
+
+  it("busca, filtros e relevância valem", async () => {
+    const [anoUm, retorno, superman] = await seedEach(
+      publication({ title: "Batman Ano Um", isPreSale: true }),
+      publication({ title: "O Retorno do Batman" }),
+      publication({ title: "Superman" }),
+      publication({ title: "Batman fora da coleção" }),
+    );
+    for (const pub of [retorno, anoUm, superman]) {
+      await mark(pub, pub.source.sku);
+    }
+
+    expect(titles(await mine({ text: "batman" }))).toEqual([
+      "Batman Ano Um",
+      "O Retorno do Batman",
+    ]);
+    expect(titles(await mine({ preSale: true }))).toEqual(["Batman Ano Um"]);
+  });
+
+  it("não mostra as capas tiradas nem as de outro usuário", async () => {
+    const [tirada, dela] = await seedEach(
+      publication({ title: "Tirada" }),
+      publication({ title: "Dela" }),
+    );
+    await mark(tirada, tirada.source.sku);
+    await services.collection.remove(viewer, tirada._id.toHexString());
+    const other = (await repos.users.create({ isOwner: false, name: "Outra" }))
+      ._id;
+    await mark(dela, dela.source.sku, new Date(), other);
+
+    const page = await mine();
+
+    expect(page.items).toEqual([]);
+    expect(page.total).toBe(0);
+  });
+
+  it("uma Publication apagada some da lista e volta ao ser restaurada", async () => {
+    const [doc] = await seedEach(publication({ title: "Volta" }));
+    await mark(doc, doc.source.sku);
+
+    await repos.publications.softDelete(doc._id);
+    expect(titles(await mine())).toEqual([]);
+
+    await repos.publications.restore(doc._id);
+    expect(titles(await mine())).toEqual(["Volta"]);
+  });
+
+  it("no escopo catalog, o cartão não tem capa de item", async () => {
+    const [doc] = await seedEach(publication({ title: "No Catalog" }));
+    await mark(doc, doc.source.sku);
+
+    const { items } = await catalog.searchPublications({
+      sort: "recent",
+      page: 1,
+    });
+
+    expect(items.map(({ coverSku, owned }) => ({ coverSku, owned }))).toEqual([
+      { coverSku: null, owned: true },
+    ]);
+  });
+
+  it("added fora dos escopos pessoais dá validation_failed", async () => {
+    await expect(
+      catalog.searchPublications({ sort: "added", page: 1 }),
+    ).rejects.toMatchObject({ code: "validation_failed" });
+  });
+
+  it("filterOptions só oferece as Publisher Collections da lista", async () => {
+    const [saga] = await seedEach(
+      publication({
+        title: "Saga 1",
+        publisherCollection: { code: "SAGA", name: "A Saga", number: "1" },
+      }),
+      publication({
+        title: "Outra 1",
+        publisherCollection: { code: "OUTRA", name: "Outra", number: "1" },
+      }),
+    );
+    await mark(saga, saga.source.sku);
+
+    expect(await catalog.filterOptions("collection")).toEqual({
+      publisherCollections: [{ code: "SAGA", name: "A Saga" }],
+    });
+    expect(
+      (await catalog.filterOptions()).publisherCollections.map((c) => c.code),
+    ).toEqual(["SAGA", "OUTRA"]);
   });
 });

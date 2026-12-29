@@ -3,6 +3,8 @@ import { z } from "zod";
 import { BeyondEndNotice } from "@/components/catalog/beyond-end-notice";
 import { CatalogFilters } from "@/components/catalog/catalog-filters";
 import { EmptyCatalogNotice } from "@/components/catalog/empty-catalog-notice";
+import { EmptyCollectionNotice } from "@/components/catalog/empty-collection-notice";
+import { LIST_SCOPES, SORT_PARAMS } from "@/components/catalog/list-scopes";
 import { NoResultsNotice } from "@/components/catalog/no-results-notice";
 import { PublicationGrid } from "@/components/catalog/publication-grid";
 import { PublicationTotal } from "@/components/catalog/publication-total";
@@ -14,11 +16,14 @@ import {
   CatalogPageSchema,
   type CatalogQuery,
   CatalogQuerySchema,
+  type CatalogScope,
 } from "@/server/schemas/catalog/catalog-query";
 import { getCurrentUserId, getServices } from "@/server/services";
 
 type PublicationResultsProps = {
   searchParams: Promise<UrlParams>;
+  /** O Catalog inteiro ou uma lista pessoal. */
+  scope: CatalogScope;
 };
 
 const { publisherCollection } = CatalogQuerySchema.shape;
@@ -36,50 +41,53 @@ const CheckedSchema = z.literal("1").transform(() => true as const);
 const ignoreInvalid = <T extends z.ZodType>(schema: T) =>
   schema.optional().catch(undefined);
 
-/** O valor de `ordem` no endereço para cada ordem. */
-const SORTS = {
-  recentes: "recent",
-  titulo: "title",
-  numero: "number",
-} as const;
-
-/** Do endereço para a busca. Os nomes são os dos campos do `CatalogFilters`. */
-const CatalogParamsSchema = z
-  .object({
-    busca: ignoreInvalid(
-      z
-        .string()
-        .trim()
-        .min(1)
-        .transform((text) => text.slice(0, CATALOG_TEXT_MAX_LENGTH)),
-    ),
-    colecao: ignoreInvalid(publisherCollection),
-    "pre-venda": ignoreInvalid(CheckedSchema),
-    pendentes: ignoreInvalid(CheckedSchema),
-    ordem: z
-      .enum(["recentes", "titulo", "numero"])
-      .transform((sort) => SORTS[sort])
-      .catch("recent"),
-    pagina: DigitsSchema.pipe(CatalogPageSchema).catch(1),
-  })
-  .transform(
-    (params): CatalogQuery => ({
-      text: params.busca,
-      publisherCollection: params.colecao,
-      preSale: params["pre-venda"],
-      pending: params.pendentes,
-      sort: params.ordem,
-      page: params.pagina,
-    }),
-  );
+/**
+ * Do endereço para a busca da lista. Os nomes são os dos campos do
+ * `CatalogFilters`; `ordem` aceita só as ordens da lista, e sem ela vale a
+ * primeira.
+ */
+const paramsSchemaFor = (scope: CatalogScope) => {
+  const { sorts } = LIST_SCOPES[scope];
+  const [defaultSort] = sorts;
+  return z
+    .object({
+      busca: ignoreInvalid(
+        z
+          .string()
+          .trim()
+          .min(1)
+          .transform((text) => text.slice(0, CATALOG_TEXT_MAX_LENGTH)),
+      ),
+      colecao: ignoreInvalid(publisherCollection),
+      "pre-venda": ignoreInvalid(CheckedSchema),
+      pendentes: ignoreInvalid(CheckedSchema),
+      ordem: z
+        .enum(sorts)
+        .catch(defaultSort)
+        .transform((sort) => SORT_PARAMS[sort]),
+      pagina: DigitsSchema.pipe(CatalogPageSchema).catch(1),
+    })
+    .transform(
+      (params): CatalogQuery => ({
+        scope,
+        text: params.busca,
+        publisherCollection: params.colecao,
+        preSale: params["pre-venda"],
+        pending: params.pendentes,
+        sort: params.ordem,
+        page: params.pagina,
+      }),
+    );
+};
 
 /**
  * Os filtros, o total com a ordem, a grade e a paginação das Publications
- * pedidas no endereço. Lê o banco a cada visita: fica dentro de
+ * da lista pedidas no endereço. Lê o banco a cada visita: fica dentro de
  * `<Suspense>` na página.
  */
 export async function PublicationResults({
   searchParams,
+  scope,
 }: PublicationResultsProps) {
   const params = await searchParams;
   // Com o Partial Prefetching, os parâmetros podem chegar já na
@@ -90,30 +98,34 @@ export async function PublicationResults({
     getServices(),
     getCurrentUserId(),
   ]);
-  const query = CatalogParamsSchema.parse(params);
+  const query = paramsSchemaFor(scope).parse(params);
   const [options, result] = await Promise.all([
-    catalog.filterOptions(),
+    catalog.filterOptions(scope, userId),
     catalog.searchPublications(query, userId),
   ]);
-  const { sort: _sort, page: _page, ...criteria } = query;
+  const { scope: _scope, sort: _sort, page: _page, ...criteria } = query;
   const searched = Object.values(criteria).some((value) => value !== undefined);
   const found = result.items.length > 0;
-  const hrefFor = (page: number) => pageHref(params, page);
+  const { path } = LIST_SCOPES[scope];
+  const hrefFor = (page: number) => pageHref(path, params, page);
 
-  if (result.total === 0 && !searched) return <EmptyCatalogNotice />;
+  if (result.total === 0 && !searched) {
+    if (scope === "collection") return <EmptyCollectionNotice />;
+    return <EmptyCatalogNotice />;
+  }
 
   return (
     <div className="flex flex-col gap-6">
-      <CatalogFilters options={options}>
-        {found && <PublicationTotal count={result.total} />}
+      <CatalogFilters options={options} scope={scope}>
+        {found && <PublicationTotal count={result.total} scope={scope} />}
       </CatalogFilters>
-      {result.total === 0 && <NoResultsNotice />}
+      {result.total === 0 && <NoResultsNotice href={path} />}
       {result.total > 0 && !found && (
         <BeyondEndNotice href={hrefFor(1)} totalPages={result.totalPages} />
       )}
       {found && (
         <>
-          <PublicationGrid items={result.items} />
+          <PublicationGrid items={result.items} scope={scope} />
           <Pagination
             page={result.page}
             totalPages={result.totalPages}
@@ -126,8 +138,8 @@ export async function PublicationResults({
 }
 
 /** A mesma lista na página `page`, com os demais parâmetros; a primeira não leva `pagina`. */
-function pageHref(params: UrlParams, page: number): string {
+function pageHref(path: string, params: UrlParams, page: number): string {
   const { pagina: _current, ...others } = params;
-  if (page === 1) return UrlUtils.href("/", others);
-  return UrlUtils.href("/", { ...others, pagina: String(page) });
+  if (page === 1) return UrlUtils.href(path, others);
+  return UrlUtils.href(path, { ...others, pagina: String(page) });
 }

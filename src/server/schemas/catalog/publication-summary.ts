@@ -3,7 +3,10 @@ import {
   PublicationIssueFromRefSchema,
   PublicationIssueSchema,
 } from "@/server/schemas/catalog/publication-issue";
-import { PublicationSchema } from "@/server/schemas/models/publication";
+import {
+  type Publication,
+  PublicationSchema,
+} from "@/server/schemas/models/publication";
 
 /** Uma Publication como aparece na lista. */
 export const PublicationSummarySchema = z.object({
@@ -19,6 +22,12 @@ export const PublicationSummarySchema = z.object({
     .nullable(),
   /** A Issue pela qual a Publication casou com a busca: a linha "Contém". */
   matchedIssue: PublicationIssueSchema.nullable(),
+  /**
+   * Numa lista pessoal, a capa do item (e `coverUrl` é a imagem dela); no
+   * Catalog, `null`. A mesma Publication pode aparecer com duas capas: a
+   * chave do cartão é o `id` mais o `coverSku`.
+   */
+  coverSku: z.string().nullable(),
   /** Se quem vê tem alguma capa da Publication na Collection. */
   owned: z.boolean(),
 });
@@ -26,9 +35,10 @@ export const PublicationSummarySchema = z.object({
 /**
  * Da Publication gravada para o item da lista: o transform fica aqui, fora
  * do service. Lê só os campos que usa, para um campo que a lista não mostra
- * não derrubar a página. `matchedIssue` e `owned` não são do documento: a
- * busca calcula o primeiro quando o texto nomeia uma Issue, e o service
- * acrescenta o segundo a partir da Collection de quem vê.
+ * não derrubar a página. `matchedIssue`, `listItem` e `owned` não são do
+ * documento: a busca calcula o primeiro quando o texto nomeia uma Issue e
+ * junta o segundo, o item, numa lista pessoal; o service acrescenta o
+ * terceiro a partir da Collection de quem vê.
  */
 export const PublicationSummaryFromDocumentSchema = PublicationSchema.pick({
   _id: true,
@@ -41,12 +51,13 @@ export const PublicationSummaryFromDocumentSchema = PublicationSchema.pick({
 })
   .extend({
     matchedIssue: PublicationIssueFromRefSchema.optional(),
+    listItem: z.object({ coverSku: z.string() }).optional(),
     owned: z.boolean(),
   })
   .transform((doc) => ({
     id: doc._id.toHexString(),
     title: doc.title,
-    coverUrl: doc.coverUrl,
+    coverUrl: coverUrlOf(doc, doc.listItem?.coverSku),
     isPreSale: doc.isPreSale,
     pending: doc.pending,
     coverCount: 1 + doc.variants.length,
@@ -55,8 +66,22 @@ export const PublicationSummaryFromDocumentSchema = PublicationSchema.pick({
       number: doc.publisherCollection.number,
     },
     matchedIssue: doc.matchedIssue ?? null,
+    coverSku: doc.listItem?.coverSku ?? null,
     owned: doc.owned,
   }))
   .pipe(PublicationSummarySchema);
+
+/**
+ * A imagem da capa: a da variante com o SKU dado ou, sem ele ou se a
+ * variante não existe mais, a principal.
+ */
+function coverUrlOf(
+  doc: Pick<Publication, "coverUrl" | "variants">,
+  coverSku: string | undefined,
+): string | null {
+  const variant = doc.variants.find((v) => v.sku === coverSku);
+  if (variant) return variant.coverUrl;
+  return doc.coverUrl;
+}
 
 export type PublicationSummary = z.output<typeof PublicationSummarySchema>;
