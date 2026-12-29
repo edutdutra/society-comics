@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useEffect } from "react";
 import { LIST_PARAMS } from "@/config/list-params";
 
 type SearchTextSyncProps = {
@@ -17,16 +17,17 @@ type SearchTextSyncProps = {
  */
 export function SearchTextSync({ inputRef }: SearchTextSyncProps) {
   const text = useSearchParams().get(LIST_PARAMS.text) ?? "";
-  // o último texto do endereço já posto no campo: repetir o efeito com o
-  // mesmo texto (como o modo estrito do React faz) não apaga o que se digitou
-  const synced = useRef<string | null>(null);
 
   useEffect(() => {
     const input = inputRef.current;
-    if (!input || synced.current === text) return;
-    // na primeira vez, o que já foi digitado vale mais que o endereço
-    const typedBeforeLoad = synced.current === null && input.value !== "";
-    synced.current = text;
+    // o último texto do endereço posto no campo fica no próprio campo, que
+    // dura mais que este componente (ele monta de novo ao navegar): repetir
+    // o efeito com o mesmo texto não apaga o que se digitou
+    if (!input || input.dataset.syncedText === text) return;
+    // antes da primeira cópia, o que já foi digitado vale mais que o endereço
+    const typedBeforeLoad =
+      input.dataset.syncedText === undefined && input.value !== "";
+    input.dataset.syncedText = text;
     if (!typedBeforeLoad) input.value = text;
   }, [text, inputRef]);
 
