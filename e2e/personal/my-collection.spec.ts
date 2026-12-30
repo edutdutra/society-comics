@@ -113,3 +113,58 @@ test('a busca em "Minha coleção" procura só na coleção', async ({ page }) =
       .getByRole("listitem"),
   ).toHaveCount(1);
 });
+
+/** Toca em "Desfazer" no toast e espera a resposta da API. */
+async function undo(page: Page) {
+  await expect(page.getByText("Removida da sua coleção")).toBeVisible();
+  await Promise.all([
+    page.waitForResponse((response) =>
+      response.url().includes("/api/collection/undo"),
+    ),
+    page.getByRole("button", { name: "Desfazer" }).click(),
+  ]);
+}
+
+test('tirar em Publicações mostra o toast, e "Desfazer" devolve o item e preenche o botão', async ({
+  page,
+}) => {
+  await page.goto("/");
+  const own = () =>
+    card(page, "Publicações encontradas", "Liga Estelar 01").getByRole(
+      "button",
+      { name: "Tenho" },
+    );
+  await clickAndWait(page, own());
+  await clickAndWait(page, own());
+  await expect(own()).toHaveAttribute("aria-pressed", "false");
+
+  await undo(page);
+
+  await expect(own()).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(own()).toHaveAttribute("aria-pressed", "true");
+});
+
+test('tirar o último item de "Minha coleção" e desfazer o traz de volta', async ({
+  page,
+}) => {
+  await page.goto("/");
+  await clickAndWait(
+    page,
+    card(page, "Publicações encontradas", "Liga Estelar 01").getByRole(
+      "button",
+      { name: "Tenho" },
+    ),
+  );
+  await page.goto("/minha-colecao");
+  const mine = card(page, "Itens da sua coleção", "Liga Estelar 01");
+  await clickAndWait(page, mine.getByRole("button", { name: "Tenho" }));
+  await expect(page.getByText("Sua coleção está vazia")).toBeVisible();
+
+  await undo(page);
+
+  await expect(mine.getByRole("button", { name: "Tenho" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});

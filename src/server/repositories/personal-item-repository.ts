@@ -86,6 +86,38 @@ export abstract class PersonalItemRepository<
   }
 
   /**
+   * Tira o item ativo do usuário, para o desfazer de uma marcação. Devolve
+   * `null`, sem mudar nada, se o item não é dele ou já foi tirado.
+   */
+  async removeOwn(userId: ObjectId, id: ObjectId): Promise<T | null> {
+    const item = await this.findOne({ _id: id, userId } as Filter<T>);
+    if (!item) return null;
+    return this.ifStillThere(() => this.softDelete(id));
+  }
+
+  /**
+   * Devolve o item tirado do usuário, com o `addedAt` que ele tinha: volta
+   * ao mesmo lugar da lista. Devolve `null`, sem mudar nada, se o item não
+   * é dele ou já está ativo.
+   */
+  async restoreOwn(userId: ObjectId, id: ObjectId): Promise<T | null> {
+    const filter = { _id: id, userId } as Filter<T>;
+    const item = await this.findOne(filter, { withDeleted: true });
+    if (!item || item.deletedAt === null) return null;
+    return this.ifStillThere(() => this.restore(id));
+  }
+
+  /** A escrita, ou `null` se outra escrita mudou o item antes dela. */
+  private async ifStillThere(write: () => Promise<T>): Promise<T | null> {
+    try {
+      return await write();
+    } catch (error) {
+      if (error instanceof NotFoundError) return null;
+      throw error;
+    }
+  }
+
+  /**
    * Os itens ativos do usuário numa Publication: todas as capas, ou só a
    * dada (na Wishlist, `null` é o "qualquer capa").
    */

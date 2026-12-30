@@ -271,3 +271,95 @@ describe("add tira os desejos que a capa atende", () => {
     expect(await wishes(owner, pub._id)).toEqual([variant]);
   });
 });
+
+describe("undo", () => {
+  /** Os itens ativos do usuário na Publication, por SKU, com o `addedAt`. */
+  async function activeItems(userId: ObjectId, publicationId: ObjectId) {
+    const items = await repos.collectionItems.find({ userId, publicationId });
+    return items
+      .map(({ coverSku, addedAt }) => ({ coverSku, addedAt }))
+      .sort((a, b) => a.coverSku.localeCompare(b.coverSku));
+  }
+
+  it("de um remove devolve todas as capas com o addedAt antigo, e devolve a mudança que fez", async () => {
+    const pub = await repos.publications.create(publication());
+    const variant = pub.variants[0]?.sku ?? "";
+    const marks = [
+      { coverSku: pub.source.sku, addedAt: new Date("2026-03-01") },
+      { coverSku: variant, addedAt: new Date("2026-03-02") },
+    ];
+    for (const { coverSku, addedAt } of marks) {
+      await repos.collectionItems.mark(
+        { userId: owner, publicationId: pub._id, coverSku },
+        addedAt,
+      );
+    }
+    const removal = await services.collection.remove(
+      owner,
+      pub._id.toHexString(),
+    );
+
+    const change = await services.collection.undo(owner, removal);
+
+    expect(await activeItems(owner, pub._id)).toEqual(
+      [...marks].sort((a, b) => a.coverSku.localeCompare(b.coverSku)),
+    );
+    expect(change).toEqual({
+      added: removal.removed,
+      removed: [],
+      removedWishes: [],
+    });
+  });
+
+  it("de um add tira o item, e desfazer o desfazer o devolve", async () => {
+    const pub = await repos.publications.create(publication());
+    const addition = await services.collection.add(
+      owner,
+      pub._id.toHexString(),
+    );
+
+    const undone = await services.collection.undo(owner, addition);
+
+    expect(undone.removed).toEqual(addition.added);
+    expect(await ownedCovers(owner, pub._id)).toEqual([]);
+
+    await services.collection.undo(owner, undone);
+    expect(await ownedCovers(owner, pub._id)).toEqual([pub.source.sku]);
+  });
+
+  it("tira o desejo que a capa devolvida atende, como o add", async () => {
+    const pub = await repos.publications.create(publication());
+    const id = pub._id.toHexString();
+    await services.collection.add(owner, id);
+    const removal = await services.collection.remove(owner, id);
+    const wish = await services.wishlist.add(owner, id);
+
+    const change = await services.collection.undo(owner, removal);
+
+    expect(change.removedWishes).toEqual(wish.added);
+    expect(await repos.wishlistItems.activeOf(owner, pub._id)).toEqual([]);
+    expect(await ownedCovers(owner, pub._id)).toEqual([pub.source.sku]);
+  });
+
+  it("ignora ids de outro usuário, inválidos ou já desfeitos", async () => {
+    const other = (await repos.users.create({ isOwner: false, name: "Outra" }))
+      ._id;
+    const pub = await repos.publications.create(publication());
+    const id = pub._id.toHexString();
+    await services.collection.add(other, id);
+    const hers = await services.collection.remove(other, id);
+    await services.collection.add(owner, id);
+    const mine = await services.collection.remove(owner, id);
+    await services.collection.undo(owner, mine);
+
+    const change = await services.collection.undo(owner, {
+      added: ["nao-e-um-id"],
+      removed: [...hers.removed, ...mine.removed, "nao-e-um-id"],
+      removedWishes: [],
+    });
+
+    expect(change).toEqual({ added: [], removed: [], removedWishes: [] });
+    expect(await ownedCovers(other, pub._id)).toEqual([]);
+    expect(await ownedCovers(owner, pub._id)).toEqual([pub.source.sku]);
+  });
+});

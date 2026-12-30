@@ -40,7 +40,14 @@ function Toaster(props: ToasterProps) {
           "--border-radius": "calc(var(--radius) + 4px)",
         } as CSSProperties
       }
-      toastOptions={{ classNames: { toast: "font-sans text-sm shadow-card" } }}
+      toastOptions={{
+        classNames: {
+          toast: "font-sans text-sm shadow-card",
+          // o "Desfazer": um botão primário, com 36px de altura
+          actionButton:
+            "h-9! rounded-lg! bg-primary! px-3! text-sm! font-medium! text-primary-foreground!",
+        },
+      }}
       {...props}
     />
   );
