@@ -159,7 +159,7 @@ Variáveis novas: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `APP_URL`, a base
 ### Páginas
 
 - **`/entrar`** (nova): o botão "Entrar com Google", um link para `/api/auth/google` com o `voltar` recebido. Com `acesso=pendente`, mostra "Seu acesso ainda não foi liberado. Quem administra o app já pode ver seu pedido" e o e-mail. Com `erro=falhou`, mostra que não deu para entrar e o botão de tentar de novo. Um User já logado vai direto ao `voltar`, ou a `/`.
-- **`/minha-colecao`** e **`/lista-de-desejos`** (quando existir, #60): o Visitor é levado a `/entrar?voltar=<caminho com a busca>`.
+- **`/minha-colecao`** e **`/lista-de-desejos`**: o Visitor é levado a `/entrar?voltar=<caminho com a busca>`.
 - **`/pessoas`** (nova): o Visitor é levado a `/entrar`, e o User comum recebe `notFound()`. O Admin vê:
   - "Pedidos de acesso": foto, nome, e-mail e data de cada pedido, com "Aprovar" e "Dispensar". A seção some quando não há pedidos;
   - "Convidar": o campo de e-mail, com a dica de que tem que ser o e-mail da conta Google;
