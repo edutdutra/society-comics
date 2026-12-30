@@ -2,25 +2,38 @@
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { OwnButton } from "@/components/catalog/own-button";
 import { PublicationCover } from "@/components/catalog/publication-cover";
+import { WantButton } from "@/components/catalog/want-button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { PublicationDetail } from "@/server/schemas/catalog/publication-detail";
 
 type PublicationVariantsProps = {
+  publicationId: string;
   title: string;
   variants: PublicationDetail["variants"];
+  /** Os SKUs das capas que quem vê tem. */
+  ownedCovers: string[];
+  /** Os SKUs das capas específicas que quem vê quer. */
+  wantedCovers: string[];
 };
 
 /**
- * As capas variantes em miniatura; tocar numa a abre ampliada. Sem
+ * As capas variantes em miniatura; tocar numa a abre ampliada, e o
+ * "Quero" e o "Tenho" embaixo de cada uma valem para aquela capa. Sem
  * variantes, a seção não aparece.
  */
 export function PublicationVariants({
+  publicationId,
   title,
   variants,
+  ownedCovers,
+  wantedCovers,
 }: PublicationVariantsProps) {
   const t = useTranslations("Publication.variants");
   const tCover = useTranslations("Publication");
+  const tCollection = useTranslations("Collection");
+  const tWishlist = useTranslations("Wishlist");
   const [open, setOpen] = useState<number | null>(null);
   if (variants.length === 0) return null;
 
@@ -38,7 +51,7 @@ export function PublicationVariants({
       </h2>
       <ul className="flex flex-wrap gap-3">
         {variants.map((variant, index) => (
-          <li key={variant.sku}>
+          <li key={variant.sku} className="flex w-24 flex-col gap-2">
             <button
               type="button"
               aria-label={label(index)}
@@ -53,6 +66,20 @@ export function PublicationVariants({
                 className="rounded-[6px]"
               />
             </button>
+            <div className="flex gap-2">
+              <WantButton
+                publicationId={publicationId}
+                wanted={wantedCovers.includes(variant.sku)}
+                coverSku={variant.sku}
+                label={tWishlist("wantVariant", { number: index + 1 })}
+              />
+              <OwnButton
+                publicationId={publicationId}
+                owned={ownedCovers.includes(variant.sku)}
+                coverSku={variant.sku}
+                label={tCollection("ownVariant", { number: index + 1 })}
+              />
+            </div>
           </li>
         ))}
       </ul>

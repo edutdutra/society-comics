@@ -120,6 +120,7 @@
   },
   "Collection": {
     "own": "Tenho",
+    "ownVariant": "Tenho a capa variante {number}",
     "removed": "Removida da sua coleção",
     "moved": "Movida para sua coleção",
     "hint": {
@@ -129,6 +130,7 @@
   },
   "Wishlist": {
     "want": "Quero",
+    "wantVariant": "Quero a capa variante {number}",
     "removed": "Removida da lista de desejos",
     "hint": {
       "off": "Adicionar à lista de desejos",
@@ -173,6 +175,7 @@
     "record_not_found": "O registro não foi encontrado.",
     "record_conflict": "O registro foi alterado ao mesmo tempo por outra ação. Tente de novo.",
     "publication_not_found": "Esta publicação não existe mais.",
+    "cover_not_found": "Esta capa não existe mais nesta publicação.",
     "wish_cover_owned": "Você já tem esta capa.",
     "database_unavailable": "Não foi possível acessar o banco de dados agora. Tente de novo em instantes.",
     "import_url_unsupported": "O importador ainda não sabe ler esta URL.",

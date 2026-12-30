@@ -4,21 +4,24 @@ import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { BackfillButton } from "@/components/catalog/backfill-button";
 import { CollectionNeighbors } from "@/components/catalog/collection-neighbors";
+import { OwnButton } from "@/components/catalog/own-button";
 import { PendingNotice } from "@/components/catalog/pending-notice";
 import { PublicationBadges } from "@/components/catalog/publication-badges";
 import { PublicationCover } from "@/components/catalog/publication-cover";
 import { PublicationFacts } from "@/components/catalog/publication-facts";
 import { PublicationIssues } from "@/components/catalog/publication-issues";
 import { PublicationVariants } from "@/components/catalog/publication-variants";
-import { getServices } from "@/server/services";
+import { WantButton } from "@/components/catalog/want-button";
+import { getCurrentUserId, getServices } from "@/server/services";
 
 type PublicationDetailsProps = {
   params: Promise<{ id: string }>;
 };
 
 /**
- * A página de uma Publication: a capa, os dados (com o Backfill quando
- * falta algum), o aviso de pendente, as
+ * A página de uma Publication: a capa, o "Quero" (qualquer capa) e o
+ * "Tenho" (a capa principal), os
+ * dados (com o Backfill quando falta algum), o aviso de pendente, as
  * edições originais, as capas variantes e, abaixo, outras da mesma
  * Publisher Collection. Lê o banco a cada visita: fica dentro de
  * `<Suspense>` na página. A sinopse não aparece, pelos termos da fonte.
@@ -27,8 +30,11 @@ export async function PublicationDetails({ params }: PublicationDetailsProps) {
   const { id } = await params;
   // o driver do Mongo lê o relógio, que só pode rodar durante a requisição
   await io();
-  const { catalog } = await getServices();
-  const publication = await catalog.getPublication(id);
+  const [{ catalog }, userId] = await Promise.all([
+    getServices(),
+    getCurrentUserId(),
+  ]);
+  const publication = await catalog.getPublication(id, userId);
   if (!publication) notFound();
   const t = await getTranslations("Publication");
 
@@ -55,9 +61,24 @@ export async function PublicationDetails({ params }: PublicationDetailsProps) {
                 {publication.title}
               </h1>
             </div>
-            {publication.backfillable && (
-              <BackfillButton publicationId={publication.id} />
-            )}
+            <div className="flex flex-wrap justify-end gap-2">
+              <WantButton
+                publicationId={publication.id}
+                wanted={publication.wantsAnyCover}
+                labeled
+              />
+              <OwnButton
+                publicationId={publication.id}
+                owned={publication.ownedCovers.includes(
+                  publication.mainCoverSku,
+                )}
+                coverSku={publication.mainCoverSku}
+                labeled
+              />
+              {publication.backfillable && (
+                <BackfillButton publicationId={publication.id} />
+              )}
+            </div>
           </div>
           <PublicationFacts publication={publication} />
           {publication.pending && (
@@ -65,8 +86,11 @@ export async function PublicationDetails({ params }: PublicationDetailsProps) {
           )}
           <PublicationIssues issues={publication.contents} />
           <PublicationVariants
+            publicationId={publication.id}
             title={publication.title}
             variants={publication.variants}
+            ownedCovers={publication.ownedCovers}
+            wantedCovers={publication.wantedCovers}
           />
         </div>
       </article>

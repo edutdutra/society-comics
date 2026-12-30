@@ -51,6 +51,14 @@ export const PublicationDetailSchema = z.object({
    * entregar, ou uma Variant sem capa. A página o oferece.
    */
   backfillable: z.boolean(),
+  /** O SKU da capa principal, para o "Tenho" ao lado do título. */
+  mainCoverSku: z.string(),
+  /** Os SKUs das capas (principal ou variantes) que quem vê tem. */
+  ownedCovers: z.array(z.string()),
+  /** Os SKUs das capas específicas que quem vê quer. */
+  wantedCovers: z.array(z.string()),
+  /** Se quem vê quer qualquer capa da Publication. */
+  wantsAnyCover: z.boolean(),
 });
 
 /**
@@ -73,8 +81,12 @@ export const PublicationDetailFromDocumentSchema = PublicationSchema.pick({
   .extend({
     // um documento gravado antes do campo existir não o tem
     missingFields: PublicationSchema.shape.missingFields.default([]),
-    source: PublicationSourceSchema.pick({ name: true }),
+    source: PublicationSourceSchema.pick({ name: true, sku: true }),
     originalContent: OriginalContentSchema.pick({ unparsed: true }),
+    /** Não são do documento: o service junta as capas que quem vê tem e quer. */
+    ownedCovers: z.array(z.string()),
+    wantedCovers: z.array(z.string()),
+    wantsAnyCover: z.boolean(),
   })
   .transform((doc) => ({
     id: doc._id.toHexString(),
@@ -98,6 +110,10 @@ export const PublicationDetailFromDocumentSchema = PublicationSchema.pick({
     backfillable:
       doc.missingFields.length > 0 ||
       doc.variants.some((variant) => variant.coverUrl === null),
+    mainCoverSku: doc.source.sku,
+    ownedCovers: doc.ownedCovers,
+    wantedCovers: doc.wantedCovers,
+    wantsAnyCover: doc.wantsAnyCover,
   }))
   .pipe(PublicationDetailSchema);
 

@@ -187,13 +187,33 @@ export class CatalogService {
     return FilterOptionsFromValuesSchema.parse({ publisherCollections });
   }
 
-  /** A Publication para a página dela, ou `null` se o id é inválido, não existe ou foi apagada. */
-  async getPublication(id: string): Promise<PublicationDetail | null> {
+  /**
+   * A Publication para a página dela, com as capas que quem vê tem e quer,
+   * ou `null` se o id é inválido, não existe ou foi apagada.
+   */
+  async getPublication(
+    id: string,
+    userId: ObjectId,
+  ): Promise<PublicationDetail | null> {
     if (!RegexUtils.OBJECT_ID_HEX.test(id)) return null;
     const doc = await this.deps.publications.findById(new ObjectId(id));
     if (!doc) return null;
+    const { collectionItems, wishlistItems } = this.deps;
+    const [owned, wishes] = await Promise.all([
+      collectionItems.activeOf(userId, doc._id),
+      wishlistItems.activeOf(userId, doc._id),
+    ]);
+    const wantedCovers: string[] = [];
+    for (const wish of wishes) {
+      if (wish.coverSku !== null) wantedCovers.push(wish.coverSku);
+    }
 
-    return PublicationDetailFromDocumentSchema.parse(doc);
+    return PublicationDetailFromDocumentSchema.parse({
+      ...doc,
+      ownedCovers: owned.map((item) => item.coverSku),
+      wantedCovers,
+      wantsAnyCover: wishes.some((wish) => wish.coverSku === null),
+    });
   }
 
   /**

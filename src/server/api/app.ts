@@ -46,15 +46,18 @@ export function createApi(deps: ApiDeps) {
         const { backfill } = await deps.getServices();
         return c.json(await backfill.backfill(c.req.param("id")));
       })
-      // Collection: marca a capa principal da Publication como de quem usa
+      // Collection: marca uma capa da Publication (sem ela, a principal) como de quem usa
       .post("/collection", async (c) => {
         const body = await c.req.json().catch(() => null);
-        const { publicationId } = validate(AddToCollectionSchema, body);
+        const { publicationId, coverSku } = validate(
+          AddToCollectionSchema,
+          body,
+        );
         const [{ collection }, userId] = await Promise.all([
           deps.getServices(),
           deps.getCurrentUserId(),
         ]);
-        return c.json(await collection.add(userId, publicationId));
+        return c.json(await collection.add(userId, publicationId, coverSku));
       })
       // Collection: desfaz uma escrita pela mudança que ela devolveu
       .post("/collection/undo", async (c) => {
@@ -85,15 +88,15 @@ export function createApi(deps: ApiDeps) {
         const { publicationId, coverSku } = c.req.param();
         return c.json(await collection.remove(userId, publicationId, coverSku));
       })
-      // Wishlist: quer qualquer capa da Publication
+      // Wishlist: quer uma capa da Publication (com `null`, qualquer capa)
       .post("/wishlist", async (c) => {
         const body = await c.req.json().catch(() => null);
-        const { publicationId } = validate(AddToWishlistSchema, body);
+        const { publicationId, coverSku } = validate(AddToWishlistSchema, body);
         const [{ wishlist }, userId] = await Promise.all([
           deps.getServices(),
           deps.getCurrentUserId(),
         ]);
-        return c.json(await wishlist.add(userId, publicationId));
+        return c.json(await wishlist.add(userId, publicationId, coverSku));
       })
       // Wishlist: desfaz uma escrita pela mudança que ela devolveu
       .post("/wishlist/undo", async (c) => {
@@ -114,6 +117,15 @@ export function createApi(deps: ApiDeps) {
         return c.json(
           await wishlist.remove(userId, c.req.param("publicationId")),
         );
+      })
+      // Wishlist: tira só o desejo por uma capa (um cartão da Lista de desejos)
+      .delete("/wishlist/:publicationId/:coverSku", async (c) => {
+        const [{ wishlist }, userId] = await Promise.all([
+          deps.getServices(),
+          deps.getCurrentUserId(),
+        ]);
+        const { publicationId, coverSku } = c.req.param();
+        return c.json(await wishlist.remove(userId, publicationId, coverSku));
       })
   );
 }

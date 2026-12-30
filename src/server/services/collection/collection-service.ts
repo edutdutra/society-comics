@@ -1,52 +1,49 @@
 import { ObjectId } from "mongodb";
 import { RegexUtils } from "@/lib/regex-utils";
-import { NotFoundError } from "@/server/errors";
 import type { CollectionItemRepository } from "@/server/repositories/collection-item-repository";
 import { PersonalItemRepository } from "@/server/repositories/personal-item-repository";
-import type { PublicationRepository } from "@/server/repositories/publication-repository";
 import type { WishlistItemRepository } from "@/server/repositories/wishlist-item-repository";
 import {
   type CollectionChange,
   CollectionChangeSchema,
 } from "@/server/schemas/collection/collection-change";
-import type { Publication } from "@/server/schemas/models/publication";
+import {
+  type PersonalListDeps,
+  PersonalListService,
+} from "@/server/services/personal-list/personal-list-service";
 import type { WishlistService } from "@/server/services/wishlist/wishlist-service";
 
-export type CollectionDeps = {
-  publications: PublicationRepository;
+export type CollectionDeps = PersonalListDeps & {
   collectionItems: CollectionItemRepository;
   /** Para tirar os desejos que uma capa marcada atende. */
   wishlistItems: WishlistItemRepository;
   /** Para o desfazer devolver esses desejos, com as regras da Wishlist. */
   wishlist: Pick<WishlistService, "restore">;
-  /** Relógio injetável para os testes. */
-  now?: () => Date;
 };
 
 /**
  * A Collection de um User (ver GLOSSARY.md): marcar e tirar as capas que
  * ele tem. Cada capa é um item; toda escrita devolve o que mudou.
  */
-export class CollectionService {
-  constructor(private readonly deps: CollectionDeps) {}
-
+export class CollectionService extends PersonalListService<CollectionDeps> {
   /**
-   * Marca a capa principal da Publication como do usuário. Marcar de novo
-   * não muda nada; uma capa tirada volta com `addedAt` novo. Tira os
-   * desejos que a capa atende, o dela e o "qualquer capa" da Publication,
-   * e os devolve em `removedWishes`; o desejo por outra capa continua.
+   * Marca a capa da Publication (o SKU da principal ou de uma Variant; com
+   * `null`, a principal) como do usuário: cada capa é um item. Uma capa que
+   * não é da Publication dá `cover_not_found`. Marcar de novo não muda
+   * nada; uma capa tirada volta com `addedAt` novo. Tira os desejos que a
+   * capa atende, o dela e o "qualquer capa" da Publication, e os devolve
+   * em `removedWishes`; o desejo por outra capa continua.
    */
   async add(
     userId: ObjectId,
     publicationId: string,
+    coverSku: string | null = null,
   ): Promise<CollectionChange> {
     const publication = await this.findPublication(publicationId);
+    const cover = coverSku ?? publication.source.sku;
+    CollectionService.checkCover(publication, cover);
     const { item, marked } = await this.deps.collectionItems.mark(
-      {
-        userId,
-        publicationId: publication._id,
-        coverSku: publication.source.sku,
-      },
+      { userId, publicationId: publication._id, coverSku: cover },
       this.now(),
     );
     const added = [];
@@ -138,27 +135,5 @@ export class CollectionService {
     // por último: o item do "comprei" já saiu, e o desejo pode voltar
     await this.deps.wishlist.restore(userId, change.removedWishes);
     return CollectionChangeSchema.parse({ added, removed, removedWishes });
-  }
-
-  /** A Publication, ou `publication_not_found` se o id é inválido, não existe ou foi apagada. */
-  private async findPublication(publicationId: string): Promise<Publication> {
-    let publication = null;
-    if (RegexUtils.OBJECT_ID_HEX.test(publicationId)) {
-      publication = await this.deps.publications.findById(
-        new ObjectId(publicationId),
-      );
-    }
-    if (!publication) {
-      throw new NotFoundError(
-        "publication_not_found",
-        `Publication ${publicationId} not found`,
-        { context: { publicationId } },
-      );
-    }
-    return publication;
-  }
-
-  private now(): Date {
-    return this.deps.now?.() ?? new Date();
   }
 }

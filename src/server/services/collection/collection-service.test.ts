@@ -87,6 +87,55 @@ describe("add", () => {
     expect(change.added).toEqual([]);
     expect(await ownedCovers(owner, pub._id)).toEqual([pub.source.sku]);
   });
+
+  it("com a capa de uma Variant marca a Variant; a principal e a Variant são dois itens", async () => {
+    const pub = await repos.publications.create(publication());
+    const id = pub._id.toHexString();
+    const variant = pub.variants[0]?.sku ?? "";
+
+    const main = await services.collection.add(owner, id);
+    const other = await services.collection.add(owner, id, variant);
+
+    expect(main.added).toHaveLength(1);
+    expect(other.added).toHaveLength(1);
+    expect(other.added).not.toEqual(main.added);
+    expect(await ownedCovers(owner, pub._id)).toEqual(
+      [pub.source.sku, variant].sort(),
+    );
+  });
+
+  it("dá cover_not_found para um SKU que não é capa da Publication", async () => {
+    const [pub, outra] = await repos.publications.createMany([
+      publication(),
+      publication(),
+    ]);
+    if (!pub || !outra) throw new Error("seed");
+
+    await expect(
+      services.collection.add(owner, pub._id.toHexString(), outra.source.sku),
+    ).rejects.toMatchObject({ code: "cover_not_found" });
+    expect(await ownedCovers(owner, pub._id)).toEqual([]);
+  });
+
+  it("depois da assunção pela capa principal, o item da Variant antiga continua na mesma capa", async () => {
+    // só a Variant foi importada: o SKU dela fica como `source.sku`
+    const pub = await repos.publications.create(publication({ variants: [] }));
+    const id = pub._id.toHexString();
+    const variantSku = pub.source.sku;
+    await services.collection.add(owner, id);
+
+    // a capa principal chega e assume a Publication; a Variant vai para `variants`
+    await repos.publications.update(pub._id, {
+      source: { ...pub.source, sku: `${variantSku}P` },
+      variants: [{ sku: variantSku, coverUrl: null }],
+    });
+
+    const detail = await services.catalog.getPublication(id, owner);
+    expect(detail?.mainCoverSku).toBe(`${variantSku}P`);
+    expect(detail?.ownedCovers).toEqual([variantSku]);
+    await services.collection.remove(owner, id, variantSku);
+    expect(await ownedCovers(owner, pub._id)).toEqual([]);
+  });
 });
 
 describe("add, com o item tirado antes", () => {
