@@ -171,7 +171,7 @@ Raio 8px, padding 3px × 8px, texto 11px/600.
 
 ### Toast
 
-- O retorno de uma ação que não muda de tela (ex.: "Completar pela loja"). Fica no canto inferior direito; no celular, embaixo, na largura da tela. Some sozinho depois de alguns segundos, e o tempo para com o ponteiro em cima.
+- O retorno de uma ação que não muda de tela (ex.: "Completar pela loja"). Fica no canto superior direito; no celular, em cima, na largura da tela. Some sozinho depois de alguns segundos, e o tempo para com o ponteiro em cima.
 - Um cartão `popover` com borda `border`, raio 16px e `shadow-card`, texto em 14px. Só o ícone de 16px muda com o tipo: sucesso (`CircleCheck`, em `primary`), atenção (`TriangleAlert`, em `pending-foreground`), erro (`OctagonX`, em `destructive`) e informação (`Info`, em `muted-foreground`).
 - **Desfazer:** quando a ação pode ser desfeita (tirar da coleção), o toast traz à direita um botão `primary` de 36px, raio 12px, texto 14px/500: "Desfazer". Tirar não pede confirmação; o toast é a saída.
 - Componente: `Toaster` (Sonner, em `src/components/ui/sonner.tsx`), uma vez no layout; dispara com `toast.success`, `toast.warning`, `toast.error` ou `toast.info`.
