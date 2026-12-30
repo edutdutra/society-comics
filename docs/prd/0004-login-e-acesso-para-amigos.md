@@ -1,7 +1,7 @@
 # PRD 0004: Login e acesso para amigos
 
 **Status:** aprovado
-**Spec:** –
+**Spec:** [0004](../specs/0004-login-e-acesso-para-amigos.md)
 **Issues:** –
 
 ## Problema
@@ -18,7 +18,7 @@ O app passa a ter três níveis de acesso:
 
 Entra-se com a conta Google, e só quem tem **Invite** vira User. Quem entra com Google sem convite continua Visitor e gera um **Access Request**, que um Admin aprova ou dispensa. Os convites, os pedidos de acesso e os Admins ficam numa página "Pessoas", só para Admin.
 
-Eu sou o primeiro Admin: meu e-mail vem da configuração do app, e na primeira entrada herdo a Collection e a Wishlist que já marquei.
+Eu sou o primeiro Admin: um comando no terminal libera o meu e-mail como Admin, e eu herdo a Collection e a Wishlist que já marquei.
 
 As capas continuam vindo direto da Panini e aparecem para todos, inclusive para o Visitor. A sinopse continua sem aparecer para ninguém.
 
@@ -72,8 +72,8 @@ As capas continuam vindo direto da Panini e aparecem para todos, inclusive para 
 
 ### O dono
 
-32. Como dono do app, quero que o meu e-mail, definido na configuração do app, já tenha Invite e seja Admin, para começar sem depender de ninguém.
-33. Como dono do app, quero, na minha primeira entrada, herdar a Collection e a Wishlist que marquei antes do login, sem migrar nada à mão.
+32. Como dono do app, quero liberar o meu e-mail como Admin por um comando no terminal, para começar sem depender de ninguém, e usar o mesmo comando se o app ficar sem Admin que consiga entrar.
+33. Como dono do app, quero que esse comando me faça herdar a Collection e a Wishlist que marquei antes do login, sem migrar nada à mão.
 
 ### Permissões
 
