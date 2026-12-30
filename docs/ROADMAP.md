@@ -9,16 +9,16 @@ Ordem planejada das funcionalidades. Cada item vira um PRD (`/prd`) quando chega
 | 3 | Collection e Wishlist | em andamento | [0003](prd/0003-collection-e-wishlist.md) |
 | 4 | Corrections (resolve as Pending Publications; vem antes da cronologia, que depende de Issues certas) | a fazer | – |
 | 5 | Cronologia baseada em Issues | a fazer | – |
-| 6 | Login e acesso para amigos (o Backfill, "Completar pela loja", passa a ser só de administradores; substitui o User provisório, [#66](https://github.com/edutdutra/society-comics/issues/66)) | a fazer | – |
-| 7 | Atualizar Publications já importadas, respeitando as Corrections (datas de pré-venda, histórico de preço) | a fazer | – |
+| 6 | Login e acesso para amigos (o Backfill, "Completar pela loja", passa a ser só de administradores; substitui o User provisório, [#66](https://github.com/edutdutra/society-comics/issues/66)) | em andamento | [0004](prd/0004-login-e-acesso-para-amigos.md) |
+| 7 | Deploy (colocar o app no ar para os amigos entrarem) | a fazer | – |
+| 8 | Atualizar Publications já importadas, respeitando as Corrections (datas de pré-venda, histórico de preço) | a fazer | – |
+| 9 | Recursos sociais entre Users (ideias para discutir: ver a Collection de um amigo, compartilhar a Lista de desejos, ver quais amigos têm uma Publication) | a fazer | – |
 
 Status: `a fazer` → `em PRD` → `em andamento` → `feito`.
 
 ## Fora do roadmap por enquanto
 
-- Deploy (roda só local).
 - Importar a base do Notion: avaliar depois de ver a exportação.
-- Exibir sinopses e capas da Panini para outros usuários (restrição dos termos da Panini).
 
 ## Notas para a spec do importador
 

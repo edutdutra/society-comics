@@ -66,9 +66,29 @@ _Evitar_: incompleta, com erro
 ## Pessoal
 
 **User**:
-Uma pessoa que usa o app, com a própria Collection e Wishlist. Até existir login, há um só: o dono do app.
+Uma pessoa que entrou no app com um Invite, com a própria Collection e Wishlist. Vê só as próprias listas.
 _Na interface_: não aparece
 _Evitar_: conta, perfil, membro
+
+**Admin**:
+Um User que, além do que todo User faz, cuida do app: completa Publications pela loja (Backfill), convida e remove pessoas e, no futuro, faz Corrections. O app tem sempre pelo menos um.
+_Na interface_: Administrador
+_Evitar_: dono, moderador, superusuário
+
+**Invite**:
+O e-mail que um Admin autorizou a entrar no app. Só quem tem Invite vira User; remover o Invite tira o acesso, mas não apaga a Collection nem a Wishlist.
+_Na interface_: Convite
+_Evitar_: autorização, permissão, cadastro
+
+**Access Request**:
+O registro de alguém que entrou com a conta Google sem ter Invite. Fica esperando um Admin aprovar, o que cria o Invite daquele e-mail, ou dispensar.
+_Na interface_: Pedido de acesso
+_Evitar_: solicitação, cadastro pendente, fila de espera
+
+**Visitor**:
+Quem navega no app sem ter entrado. Só lê o Catalog: não tem Collection, Wishlist nem ações.
+_Na interface_: não aparece
+_Evitar_: anônimo, convidado (confunde com Invite)
 
 **Collection**:
 As Publications que um usuário possui, cada uma com a capa que ele tem: a principal ou uma Variant. Só entra o que está no Catalog.

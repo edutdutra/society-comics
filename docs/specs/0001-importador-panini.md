@@ -359,7 +359,7 @@ Chave da Series: `Batman/Superman: World’s Finest` (2022) → `batman/superman
 ## Fora de escopo
 
 - Corrections, criar Series Alias e fundir Series (item 4 do roadmap).
-- Atualizar Publications já importadas, inclusive histórico de preço e datas de pré-venda (item 7).
+- Atualizar Publications já importadas, inclusive histórico de preço e datas de pré-venda (item 8).
 - Ler a página HTML do produto como plano B para atributos que a API não entrega.
 - Rotas HTTP e páginas para importar.
 - Guardar que uma Issue aparece só em parte numa Publication.
