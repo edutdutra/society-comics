@@ -117,15 +117,28 @@ export class WishlistService extends PersonalListService<WishlistDeps> {
       const wish = await wishlistItems.removeOwn(userId, id);
       if (wish) removed.push(wish._id.toHexString());
     }
-    const added: string[] = [];
-    for (const id of PersonalItemRepository.validIds(change.removed)) {
+    const added = await this.restore(userId, change.removed);
+    return WishlistChangeSchema.parse({ added, removed });
+  }
+
+  /**
+   * Devolve os desejos tirados do usuário, com o `addedAt` que tinham, e
+   * só os que não ferem as regras da Wishlist (ver `canRestore`): é o
+   * desfazer da Wishlist e também o da Collection, para os desejos que uma
+   * capa marcada tinha atendido. Ignora ids inválidos, de outro usuário ou
+   * de desejos ativos, e devolve os que voltaram.
+   */
+  async restore(userId: ObjectId, ids: string[]): Promise<string[]> {
+    const { wishlistItems } = this.deps;
+    const restored: string[] = [];
+    for (const id of PersonalItemRepository.validIds(ids)) {
       const filter = { _id: id, userId };
       const wish = await wishlistItems.findOne(filter, { withDeleted: true });
       if (!wish || !(await this.canRestore(wish))) continue;
-      const restored = await wishlistItems.restoreOwn(userId, id);
-      if (restored) added.push(restored._id.toHexString());
+      const item = await wishlistItems.restoreOwn(userId, id);
+      if (item) restored.push(item._id.toHexString());
     }
-    return WishlistChangeSchema.parse({ added, removed });
+    return restored;
   }
 
   /**

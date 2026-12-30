@@ -122,6 +122,7 @@
     "own": "Tenho",
     "ownVariant": "Tenho a capa variante {number}",
     "removed": "Removida da sua coleção",
+    "moved": "Movida para sua coleção",
     "hint": {
       "off": "Adicionar à coleção",
       "on": "Tirar da coleção"

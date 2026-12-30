@@ -153,3 +153,57 @@ test("tirar o último desejo da Lista de desejos e desfazer o traz de volta", as
     "true",
   );
 });
+
+/** Toca em "Tenho" no cartão da Lista de desejos e espera a resposta da API. */
+async function buy(page: Page, title: string) {
+  await Promise.all([
+    page.waitForResponse((response) =>
+      response.url().includes("/api/collection"),
+    ),
+    card(page, WISHLIST, title).getByRole("button", { name: "Tenho" }).click(),
+  ]);
+}
+
+test('"Tenho" no cartão da Lista de desejos move a Publication para "Minha coleção"', async ({
+  page,
+}) => {
+  await page.goto("/");
+  await want(page, "Liga Estelar 01");
+  await page.goto("/lista-de-desejos");
+
+  await buy(page, "Liga Estelar 01");
+
+  await expect(page.getByText("Movida para sua coleção")).toBeVisible();
+  await expect(page.getByText("Sua lista de desejos está vazia")).toBeVisible();
+  await page.goto("/minha-colecao");
+  await expect(
+    card(page, "Itens da sua coleção", "Liga Estelar 01").getByRole("button", {
+      name: "Tenho",
+    }),
+  ).toHaveAttribute("aria-pressed", "true");
+});
+
+test('"Desfazer" do "Tenho" na Lista de desejos devolve o desejo e tira da coleção', async ({
+  page,
+}) => {
+  await page.goto("/");
+  await want(page, "Liga Estelar 01");
+  await page.goto("/lista-de-desejos");
+  await buy(page, "Liga Estelar 01");
+  await expect(page.getByText("Sua lista de desejos está vazia")).toBeVisible();
+
+  await Promise.all([
+    page.waitForResponse((response) =>
+      response.url().includes("/api/collection/undo"),
+    ),
+    page.getByRole("button", { name: "Desfazer" }).click(),
+  ]);
+
+  await expect(
+    card(page, WISHLIST, "Liga Estelar 01").getByRole("button", {
+      name: "Quero",
+    }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.goto("/minha-colecao");
+  await expect(page.getByText("Sua coleção está vazia")).toBeVisible();
+});

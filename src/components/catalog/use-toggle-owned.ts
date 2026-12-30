@@ -10,7 +10,9 @@ import { CollectionChangeSchema } from "@/server/schemas/collection/collection-c
  * uma variante na página da Publication). Sem ela, marcar vale para a capa
  * principal e tirar leva todas as capas da Publication. Otimista, como
  * todo botão de alternância (`useOptimisticToggle`). Tirar não pede
- * confirmação: o toast "Removida da sua coleção" traz o "Desfazer".
+ * confirmação: o toast "Removida da sua coleção" traz o "Desfazer". Marcar
+ * uma capa que atende um desejo é o "comprei": o toast "Movida para sua
+ * coleção" traz o "Desfazer", que tira o item e devolve o desejo.
  */
 export function useToggleOwned(
   publicationId: string,
@@ -33,10 +35,13 @@ export function useToggleOwned(
       if (coverSku !== null) path += `/${encodeURIComponent(coverSku)}`;
       return ApiClient.delete(path, CollectionChangeSchema);
     },
-    // só tirar oferece o "Desfazer": marcar também pode tirar itens (o
-    // "qualquer capa" troca as capas específicas), mas não é uma remoção
+    // marcar sem atender desejo nenhum não mostra toast: o botão
+    // preenchido já diz que deu certo
     onSuccess: (change, own) => {
       if (!own && change.removed.length > 0) offerUndo(t("removed"), change);
+      if (own && change.removedWishes.length > 0) {
+        offerUndo(t("moved"), change);
+      }
     },
   });
 }
