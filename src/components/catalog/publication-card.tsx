@@ -5,10 +5,13 @@ import { PublicationBadges } from "@/components/catalog/publication-badges";
 import { PublicationCover } from "@/components/catalog/publication-cover";
 import { WantButton } from "@/components/catalog/want-button";
 import { Badge } from "@/components/ui/badge";
+import type { CatalogScope } from "@/server/schemas/catalog/catalog-query";
 import type { PublicationSummary } from "@/server/schemas/catalog/publication-summary";
 
 type PublicationCardProps = {
   publication: PublicationSummary;
+  /** A lista do cartão; fora de uma lista ("Mais da coleção"), o Catalog. */
+  scope?: CatalogScope;
 };
 
 /**
@@ -20,9 +23,16 @@ type PublicationCardProps = {
  * cartão todo leva à Publication, e os botões, que ficam por cima, não estão
  * dentro do link (um botão dentro de um link é HTML inválido).
  */
-export function PublicationCard({ publication }: PublicationCardProps) {
+export function PublicationCard({
+  publication,
+  scope = "catalog",
+}: PublicationCardProps) {
   const t = useTranslations("Catalog");
   const number = publication.publisherCollection?.number;
+  // o "Tenho" tira só a capa do cartão em "Minha coleção"; na Lista de
+  // desejos, o `coverSku` é a capa desejada, não um item da Collection
+  let ownedCoverSku: string | null = null;
+  if (scope === "collection") ownedCoverSku = publication.coverSku;
 
   return (
     <article className="group relative flex h-full flex-col gap-2.5 rounded-xl bg-card p-2.5 shadow-card transition-shadow hover:shadow-md has-[a:focus-visible]:shadow-md has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
@@ -52,7 +62,7 @@ export function PublicationCard({ publication }: PublicationCardProps) {
           <OwnButton
             publicationId={publication.id}
             owned={publication.owned}
-            coverSku={publication.coverSku}
+            coverSku={ownedCoverSku}
           />
         </div>
       </div>

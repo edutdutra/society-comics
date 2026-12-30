@@ -2,7 +2,7 @@ import { io } from "next/cache";
 import { BeyondEndNotice } from "@/components/catalog/beyond-end-notice";
 import { CatalogFilters } from "@/components/catalog/catalog-filters";
 import { EmptyCatalogNotice } from "@/components/catalog/empty-catalog-notice";
-import { EmptyCollectionNotice } from "@/components/catalog/empty-collection-notice";
+import { EmptyListNotice } from "@/components/catalog/empty-list-notice";
 import { NoResultsNotice } from "@/components/catalog/no-results-notice";
 import { PublicationGrid } from "@/components/catalog/publication-grid";
 import { PublicationTotal } from "@/components/catalog/publication-total";
@@ -49,8 +49,8 @@ export async function PublicationResults({
   const hrefFor = (page: number) => pageHref(path, params, page);
 
   if (result.total === 0 && !searched) {
-    if (scope === "collection") return <EmptyCollectionNotice />;
-    return <EmptyCatalogNotice />;
+    if (scope === "catalog") return <EmptyCatalogNotice />;
+    return <EmptyListNotice scope={scope} />;
   }
 
   return (

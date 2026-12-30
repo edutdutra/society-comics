@@ -11,7 +11,8 @@
     "nav": {
       "label": "Principal",
       "catalog": "Publicações",
-      "collection": "Minha coleção"
+      "collection": "Minha coleção",
+      "wishlist": "Lista de desejos"
     }
   },
   "Catalog": {
@@ -135,6 +136,16 @@
     "empty": {
       "title": "Sua coleção está vazia",
       "description": "Toque em “Tenho” no cartão de uma publicação para trazê-la para cá.",
+      "action": "Ver publicações"
+    }
+  },
+  "MyWishlist": {
+    "title": "Lista de desejos",
+    "total": "<strong>{count, number}</strong> {count, plural, one {item} other {itens}}",
+    "listLabel": "Itens da sua lista de desejos",
+    "empty": {
+      "title": "Sua lista de desejos está vazia",
+      "description": "Toque em “Quero” no cartão de uma publicação para trazê-la para cá.",
       "action": "Ver publicações"
     }
   },

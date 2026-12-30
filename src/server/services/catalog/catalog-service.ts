@@ -6,13 +6,14 @@ import { CollectionItemRepository } from "@/server/repositories/collection-item-
 import type { IssueRepository } from "@/server/repositories/issue-repository";
 import type { PublicationRepository } from "@/server/repositories/publication-repository";
 import type { SeriesRepository } from "@/server/repositories/series-repository";
-import type { WishlistItemRepository } from "@/server/repositories/wishlist-item-repository";
+import { WishlistItemRepository } from "@/server/repositories/wishlist-item-repository";
 import {
   type CatalogQuery,
   type CatalogQueryInput,
   CatalogQuerySchema,
   type CatalogScope,
   type CatalogSort,
+  type PersonalScope,
 } from "@/server/schemas/catalog/catalog-query";
 import {
   type FilterOptions,
@@ -97,11 +98,9 @@ export class CatalogService {
   private static readonly LIST_ITEM = "listItem";
 
   /** A coleção do Mongo de cada lista pessoal. */
-  private static readonly LIST_COLLECTIONS: Record<
-    Exclude<CatalogScope, "catalog">,
-    string
-  > = {
+  private static readonly LIST_COLLECTIONS: Record<PersonalScope, string> = {
     collection: CollectionItemRepository.COLLECTION,
+    wishlist: WishlistItemRepository.COLLECTION,
   };
 
   /** Palavras da busca que contam; as seguintes são ignoradas. */
@@ -176,13 +175,12 @@ export class CatalogService {
     scope: CatalogScope,
     userId: ObjectId,
   ): Promise<FilterOptions> {
-    const { publications, collectionItems } = this.deps;
     let filter: Filter<Publication> = {};
-    if (scope === "collection") {
-      const ids = await collectionItems.publicationIdsOf(userId);
+    if (scope !== "catalog") {
+      const ids = await this.listItemsOf(scope).publicationIdsOf(userId);
       filter = { _id: { $in: ids } };
     }
-    const publisherCollections = await publications.distinct(
+    const publisherCollections = await this.deps.publications.distinct(
       "publisherCollection",
       filter,
     );
@@ -305,6 +303,15 @@ export class CatalogService {
       },
       { $unwind: `$${CatalogService.LIST_ITEM}` },
     ];
+  }
+
+  /** O repositório dos itens de uma lista pessoal. */
+  private listItemsOf(
+    scope: PersonalScope,
+  ): CollectionItemRepository | WishlistItemRepository {
+    const { collectionItems, wishlistItems } = this.deps;
+    if (scope === "collection") return collectionItems;
+    return wishlistItems;
   }
 
   /** Quantas linhas a busca tem: Publications no Catalog, itens numa lista pessoal. */
