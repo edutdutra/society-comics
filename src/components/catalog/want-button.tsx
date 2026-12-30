@@ -2,7 +2,7 @@
 
 import { BookHeartIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { CardToggleButton } from "@/components/catalog/card-toggle-button";
+import { ToggleButton } from "@/components/catalog/toggle-button";
 import { useToggleWanted } from "@/components/catalog/use-toggle-wanted";
 
 type WantButtonProps = {
@@ -20,7 +20,7 @@ export function WantButton({ publicationId, wanted }: WantButtonProps) {
   const t = useTranslations("Wishlist");
   const toggle = useToggleWanted(publicationId, wanted);
   return (
-    <CardToggleButton
+    <ToggleButton
       icon={BookHeartIcon}
       label={t("want")}
       hints={{ off: t("hint.off"), on: t("hint.on") }}

@@ -28,22 +28,22 @@ export class CollectionService {
   constructor(private readonly deps: CollectionDeps) {}
 
   /**
-   * Marca a capa principal da Publication como do usuário. Marcar de novo
-   * não muda nada; uma capa tirada volta com `addedAt` novo. Tira os
-   * desejos que a capa atende, o dela e o "qualquer capa" da Publication,
-   * e os devolve em `removedWishes`; o desejo por outra capa continua.
+   * Marca a capa da Publication (o SKU da principal ou de uma Variant; sem
+   * ela, a principal) como do usuário: cada capa é um item. Uma capa que
+   * não é da Publication dá `cover_not_found`. Marcar de novo não muda
+   * nada; uma capa tirada volta com `addedAt` novo. Tira os desejos que a
+   * capa atende, o dela e o "qualquer capa" da Publication, e os devolve
+   * em `removedWishes`; o desejo por outra capa continua.
    */
   async add(
     userId: ObjectId,
     publicationId: string,
+    coverSku?: string,
   ): Promise<CollectionChange> {
     const publication = await this.findPublication(publicationId);
+    const cover = CollectionService.coverOf(publication, coverSku);
     const { item, marked } = await this.deps.collectionItems.mark(
-      {
-        userId,
-        publicationId: publication._id,
-        coverSku: publication.source.sku,
-      },
+      { userId, publicationId: publication._id, coverSku: cover },
       this.now(),
     );
     const added = [];
@@ -131,6 +131,24 @@ export class CollectionService {
       removedWishes.push(...(await this.removeFulfilledWishes(item)));
     }
     return CollectionChangeSchema.parse({ added, removed, removedWishes });
+  }
+
+  /**
+   * O SKU da capa: o dado, se é da principal ou de uma Variant da
+   * Publication; sem ele, o da principal. Senão, `cover_not_found`.
+   */
+  private static coverOf(publication: Publication, coverSku?: string): string {
+    if (coverSku === undefined) return publication.source.sku;
+    const skus = [
+      publication.source.sku,
+      ...publication.variants.map((v) => v.sku),
+    ];
+    if (skus.includes(coverSku)) return coverSku;
+    throw new NotFoundError(
+      "cover_not_found",
+      `Cover ${coverSku} is not a cover of publication ${publication._id.toHexString()}`,
+      { context: { publicationId: publication._id.toHexString(), coverSku } },
+    );
   }
 
   /** A Publication, ou `publication_not_found` se o id é inválido, não existe ou foi apagada. */

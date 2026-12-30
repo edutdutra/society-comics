@@ -5,9 +5,10 @@ import { ApiClient } from "@/lib/api-client";
 import { CollectionChangeSchema } from "@/server/schemas/collection/collection-change";
 
 /**
- * Marca ou tira a Publication da Collection de quem usa, pela API: marcar
- * vale para a capa principal; tirar leva a capa dada (`coverSku`, o item de
- * um cartão de "Minha coleção") ou, sem ela, todas as capas. Otimista, como
+ * Marca ou tira da Collection de quem usa, pela API, a capa dada
+ * (`coverSku`: o item de um cartão de "Minha coleção", ou a principal ou
+ * uma variante na página da Publication). Sem ela, marcar vale para a capa
+ * principal e tirar leva todas as capas da Publication. Otimista, como
  * todo botão de alternância (`useOptimisticToggle`). Tirar não pede
  * confirmação: o toast "Removida da sua coleção" traz o "Desfazer".
  */
@@ -23,9 +24,11 @@ export function useToggleOwned(
     value: owned,
     mutationFn: (own) => {
       if (own) {
-        return ApiClient.post("/collection", CollectionChangeSchema, {
+        const body: { publicationId: string; coverSku?: string } = {
           publicationId,
-        });
+        };
+        if (coverSku !== null) body.coverSku = coverSku;
+        return ApiClient.post("/collection", CollectionChangeSchema, body);
       }
       let path = `/collection/${publicationId}`;
       if (coverSku !== null) path += `/${encodeURIComponent(coverSku)}`;
