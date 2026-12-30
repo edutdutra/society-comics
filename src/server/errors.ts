@@ -12,6 +12,10 @@ export const ERROR_CODES = [
   "internal_error",
   "record_not_found",
   "record_conflict",
+  // acesso
+  "unauthenticated",
+  "forbidden",
+  "user_not_found",
   // Catalog
   "publication_not_found",
   "cover_not_found",
@@ -30,7 +34,7 @@ export const ERROR_CODES = [
 /** Um dos `ERROR_CODES`. */
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
-export type ErrorStatus = 400 | 404 | 409 | 500 | 503;
+export type ErrorStatus = 400 | 401 | 403 | 404 | 409 | 500 | 503;
 
 type AppErrorOptions = {
   /** Erro original que causou este (aparece no log, nunca na resposta). */
@@ -75,6 +79,16 @@ export class ValidationError extends AppError {
 /** O pedido não pode ser atendido como veio (ex.: URL de uma fonte desconhecida). */
 export class BadRequestError extends AppError {
   readonly status = 400;
+}
+
+/** Pede estar logado: não há sessão, ou ela terminou. */
+export class UnauthorizedError extends AppError {
+  readonly status = 401;
+}
+
+/** Quem pede não pode fazer isso (ex.: uma escrita vinda de outro site). */
+export class ForbiddenError extends AppError {
+  readonly status = 403;
 }
 
 export class NotFoundError extends AppError {

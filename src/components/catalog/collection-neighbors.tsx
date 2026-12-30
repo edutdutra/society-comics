@@ -3,8 +3,9 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { PublicationCard } from "@/components/catalog/publication-card";
 import { PUBLICATION_GRID } from "@/components/catalog/publication-grid";
+import { Session } from "@/lib/session";
 import { UrlUtils } from "@/lib/url-utils";
-import { getCurrentUserId, getServices } from "@/server/services";
+import { getServices } from "@/server/services";
 
 type CollectionNeighborsProps = {
   publicationId: string;
@@ -23,7 +24,7 @@ export async function CollectionNeighbors({
 }: CollectionNeighborsProps) {
   const [{ catalog }, userId] = await Promise.all([
     getServices(),
-    getCurrentUserId(),
+    Session.currentUserId(),
   ]);
   const neighbors = await catalog.collectionNeighbors(publicationId, userId);
   if (neighbors.length === 0) return null;

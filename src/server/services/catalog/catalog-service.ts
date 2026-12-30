@@ -1,7 +1,7 @@
 import { type Document, type Filter, ObjectId, type Sort } from "mongodb";
 import { RegexUtils } from "@/lib/regex-utils";
 import { TextUtils } from "@/lib/text-utils";
-import { validate } from "@/server/errors";
+import { UnauthorizedError, validate } from "@/server/errors";
 import { CollectionItemRepository } from "@/server/repositories/collection-item-repository";
 import type { IssueRepository } from "@/server/repositories/issue-repository";
 import type { PublicationRepository } from "@/server/repositories/publication-repository";
@@ -31,8 +31,10 @@ import {
   type PublicationSummary,
   PublicationSummaryFromDocumentSchema,
 } from "@/server/schemas/catalog/publication-summary";
+import type { CollectionItem } from "@/server/schemas/models/collection-item";
 import type { Publication } from "@/server/schemas/models/publication";
 import type { Series } from "@/server/schemas/models/series";
+import type { WishlistItem } from "@/server/schemas/models/wishlist-item";
 import {
   type IssueCandidate,
   OriginalContentParser,
@@ -131,9 +133,13 @@ export class CatalogService {
    */
   async searchPublications(
     input: CatalogQueryInput,
-    userId: ObjectId,
+    userId: ObjectId | null,
   ): Promise<PublicationPage> {
     const query = validate(CatalogQuerySchema, input);
+    let viewer: ObjectId | null = null;
+    if (query.scope !== "catalog" || query.owned !== undefined) {
+      viewer = CatalogService.signedIn(userId);
+    }
     // cada palavra vira uma regex no banco: as repetidas e as excedentes saem
     const words = [...new Set(TextUtils.toSearchWords(query.text ?? ""))].slice(
       0,
@@ -149,8 +155,8 @@ export class CatalogService {
     const ranking = CatalogService.rankByRelevance(words, issueIds);
     // o que depende das listas de quem vê: filtra (ou multiplica) as linhas
     const personal = [
-      ...CatalogService.ownedFilter(query.owned, userId),
-      ...CatalogService.listItems(query.scope, userId),
+      ...CatalogService.ownedFilter(query.owned, viewer),
+      ...CatalogService.listItems(query.scope, viewer),
     ];
     const order = CatalogService.orderOf(query, ranking.length > 0);
 
@@ -181,11 +187,12 @@ export class CatalogService {
    */
   async filterOptions(
     scope: CatalogScope,
-    userId: ObjectId,
+    userId: ObjectId | null,
   ): Promise<FilterOptions> {
     let filter: Filter<Publication> = {};
     if (scope !== "catalog") {
-      const ids = await this.listItemsOf(scope).publicationIdsOf(userId);
+      const viewer = CatalogService.signedIn(userId);
+      const ids = await this.listItemsOf(scope).publicationIdsOf(viewer);
       filter = { _id: { $in: ids } };
     }
     const publisherCollections = await this.deps.publications.distinct(
@@ -201,16 +208,20 @@ export class CatalogService {
    */
   async getPublication(
     id: string,
-    userId: ObjectId,
+    userId: ObjectId | null,
   ): Promise<PublicationDetail | null> {
     if (!RegexUtils.OBJECT_ID_HEX.test(id)) return null;
     const doc = await this.deps.publications.findById(new ObjectId(id));
     if (!doc) return null;
     const { collectionItems, wishlistItems } = this.deps;
-    const [owned, wishes] = await Promise.all([
-      collectionItems.activeOf(userId, doc._id),
-      wishlistItems.activeOf(userId, doc._id),
-    ]);
+    let owned: CollectionItem[] = [];
+    let wishes: WishlistItem[] = [];
+    if (userId !== null) {
+      [owned, wishes] = await Promise.all([
+        collectionItems.activeOf(userId, doc._id),
+        wishlistItems.activeOf(userId, doc._id),
+      ]);
+    }
     const wantedCovers: string[] = [];
     for (const wish of wishes) {
       if (wish.coverSku !== null) wantedCovers.push(wish.coverSku);
@@ -233,7 +244,7 @@ export class CatalogService {
    */
   async collectionNeighbors(
     id: string,
-    userId: ObjectId,
+    userId: ObjectId | null,
   ): Promise<PublicationSummary[]> {
     if (!RegexUtils.OBJECT_ID_HEX.test(id)) return [];
     const doc = await this.deps.publications.findById(new ObjectId(id));
@@ -279,12 +290,20 @@ export class CatalogService {
   /**
    * As Publications com o estado das listas de quem vê (`owned` e
    * `wanted`). Uma consulta em cada lista para a página inteira (no máximo
-   * `PAGE_SIZE` ids), pelo índice único dela; o resto é em memória.
+   * `PAGE_SIZE` ids), pelo índice único dela; o resto é em memória. Sem
+   * User, tudo falso, sem consulta.
    */
   private async withPersonalState<P extends Identified>(
     publications: P[],
-    userId: ObjectId,
+    userId: ObjectId | null,
   ): Promise<WithPersonalState<P>[]> {
+    if (userId === null) {
+      return publications.map((pub) => ({
+        ...pub,
+        owned: false,
+        wanted: false,
+      }));
+    }
     const ids = publications.map((pub) => pub._id);
     const [owned, wanted] = await Promise.all([
       this.deps.collectionItems.publicationIdsAmong(userId, ids),
@@ -317,8 +336,11 @@ export class CatalogService {
    * Publication são duas linhas (ADR 0006). O `$lookup` usa o prefixo
    * `(userId, publicationId)` do índice único da lista. No Catalog, nada.
    */
-  private static listItems(scope: CatalogScope, userId: ObjectId): Document[] {
-    if (scope === "catalog") return [];
+  private static listItems(
+    scope: CatalogScope,
+    userId: ObjectId | null,
+  ): Document[] {
+    if (scope === "catalog" || userId === null) return [];
     return [
       {
         $lookup: {
@@ -341,9 +363,9 @@ export class CatalogService {
    */
   private static ownedFilter(
     owned: boolean | undefined,
-    userId: ObjectId,
+    userId: ObjectId | null,
   ): Document[] {
-    if (owned === undefined) return [];
+    if (owned === undefined || userId === null) return [];
     const item = CatalogService.OWNED_ITEM;
     return [
       {
@@ -362,6 +384,20 @@ export class CatalogService {
       { $match: { [`${item}.0`]: { $exists: owned } } },
       { $unset: item },
     ];
+  }
+
+  /**
+   * O User de uma leitura pessoal (uma lista ou o filtro `owned`), ou
+   * `unauthenticated` para o Visitor.
+   */
+  private static signedIn(userId: ObjectId | null): ObjectId {
+    if (userId === null) {
+      throw new UnauthorizedError(
+        "unauthenticated",
+        "A personal read needs a signed-in User",
+      );
+    }
+    return userId;
   }
 
   /** O repositório dos itens de uma lista pessoal. */

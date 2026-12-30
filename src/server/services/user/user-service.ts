@@ -1,5 +1,4 @@
-import type { ObjectId } from "mongodb";
-import { validate } from "@/server/errors";
+import { ConflictError, NotFoundError, validate } from "@/server/errors";
 import type { UserRepository } from "@/server/repositories/user-repository";
 import type { User, UserStatus } from "@/server/schemas/models/user";
 import {
@@ -9,32 +8,130 @@ import {
   type GrantAdminResult,
   GrantAdminResultFromDocumentSchema,
 } from "@/server/schemas/user/grant-admin";
+import {
+  type SignInIdentity,
+  SignInIdentitySchema,
+  type SignInResult,
+  SignInResultSchema,
+} from "@/server/schemas/user/sign-in";
 
 export type UserDeps = {
   users: UserRepository;
+  /** Relógio injetável para os testes. */
+  now?: () => Date;
 };
 
 /** Os Users do app e o acesso a ele (ver GLOSSARY.md e a spec 0004). */
 export class UserService {
+  /** Quantas vezes `signIn` tenta de novo quando outra entrada cria o mesmo pedido. */
+  private static readonly MAX_SIGN_IN_ATTEMPTS = 3;
+
   constructor(private readonly deps: UserDeps) {}
 
   /**
-   * O id do dono do app, criado na primeira vez.
+   * Quem entrou com Google. Procura pela conta Google e depois pelo
+   * e-mail, inclusive entre os apagados. Um Invite ou um User ativo, não
+   * apagado, é concedido: vira `active` com a conta, o e-mail, o nome e a
+   * foto atuais (quem muda o e-mail no Google continua o mesmo User).
+   * Qualquer outro caso vira um Access Request (`requested`), restaurando
+   * o documento apagado com o papel de antes. Um e-mail não verificado dá
+   * `validation_failed`.
    *
-   * PROVISÓRIO até o login (issue #73).
+   * Um e-mail já ligado a outra conta Google não é entregue a esta
+   * (`record_conflict`): seria o caso de um e-mail de empresa repassado a
+   * outra pessoa, que entraria com a Collection de quem saiu.
    */
-  async ownerId(): Promise<ObjectId> {
-    return (await this.deps.users.owner())._id;
+  async signIn(input: SignInIdentity): Promise<SignInResult> {
+    const identity = validate(SignInIdentitySchema, input);
+    const { users } = this.deps;
+
+    for (let attempt = 1; ; attempt++) {
+      const byGoogle = await users.findByGoogleId(identity.googleId);
+      const found = byGoogle ?? (await users.findByEmail(identity.email));
+      if (!byGoogle && found?.googleId) {
+        throw new ConflictError(
+          "record_conflict",
+          `${identity.email} is linked to another Google account`,
+          { context: { userId: found._id.toHexString() } },
+        );
+      }
+      const profile = {
+        googleId: identity.googleId,
+        email: await this.emailFor(identity.email, found),
+        name: identity.name,
+        avatarUrl: identity.avatarUrl,
+      };
+
+      try {
+        const result = await this.saveSignIn(profile, found);
+        if (result) return result;
+      } catch (error) {
+        // outra escrita apagou ou restaurou o documento entre a leitura e
+        // aqui: lê de novo
+        if (!(error instanceof NotFoundError)) throw error;
+      }
+      // outra entrada criou o mesmo pedido ao mesmo tempo: segue com ele
+      if (attempt >= UserService.MAX_SIGN_IN_ATTEMPTS) {
+        throw new Error(`Sign-in for ${identity.email} kept colliding`);
+      }
+    }
+  }
+
+  /**
+   * Grava a entrada no documento achado (ou num pedido novo). Devolve
+   * `null` se outra entrada criou o mesmo pedido ao mesmo tempo.
+   */
+  private async saveSignIn(
+    profile: Pick<User, "googleId" | "email" | "name" | "avatarUrl">,
+    found: User | null,
+  ): Promise<SignInResult | null> {
+    const { users } = this.deps;
+    if (found && UserService.hasGrant(found)) {
+      const granted = await users.update(found._id, {
+        ...profile,
+        status: "active",
+      });
+      return SignInResultSchema.parse({
+        result: "granted",
+        userId: granted._id.toHexString(),
+      });
+    }
+
+    const request = {
+      ...profile,
+      status: "requested",
+      lastAttemptAt: this.now(),
+    } as const;
+    let saved: User | null;
+    if (found?.deletedAt) saved = await users.restore(found._id, request);
+    else if (found) saved = await users.update(found._id, request);
+    else
+      saved = await users.createUnlessDuplicate({ ...request, role: "member" });
+    if (!saved) return null;
+    return SignInResultSchema.parse({
+      result: "requested",
+      email: saved.email,
+    });
+  }
+
+  /**
+   * O e-mail que o documento guarda depois de entrar: o atual da conta
+   * Google, salvo se ele já é de outro documento (um Invite feito depois de
+   * a pessoa trocar o e-mail); aí fica o antigo, e o índice único não
+   * recusa a entrada.
+   */
+  private async emailFor(email: string, found: User | null): Promise<string> {
+    if (!found || found.email === email) return email;
+    const owner = await this.deps.users.findByEmail(email);
+    if (owner && !owner._id.equals(found._id)) return found.email;
+    return email;
   }
 
   /**
    * O comando do primeiro Admin, que também serve de socorro se o app
-   * ficar sem Admin que consiga entrar. O e-mail vira Admin:
-   * 1. se já tem documento, inclusive apagado, ele volta e vira Admin;
-   * 2. senão, se o dono provisório ainda não tem e-mail, o e-mail fica com
-   *    ele, e com a Collection e a Wishlist dele (sem dono, ele é criado
-   *    com o e-mail);
-   * 3. senão (o dono já é de outro e-mail), entra um Admin novo, convidado.
+   * ficar sem Admin que consiga entrar. O e-mail vira Admin: se já tem
+   * documento, inclusive apagado, ele volta e vira Admin; senão, entra um
+   * Admin novo, convidado.
    *
    * Nunca deixa dois documentos para o mesmo e-mail: se outra chamada criou
    * o mesmo e-mail ao mesmo tempo, segue com o documento dela.
@@ -46,18 +143,7 @@ export class UserService {
     const existing = await users.findByEmail(email);
     if (existing) return this.makeAdmin(existing);
 
-    // o dono continua `isOwner` até o login: o app segue usando-o. Num
-    // banco novo, o dono nasce aqui, já com o e-mail, para os dados que
-    // forem marcados depois serem desse Admin
-    const adopted = await users.adoptOwner(email);
-    if (adopted) {
-      let outcome: GrantAdminOutcome = "adopted";
-      if (adopted.created) outcome = "created";
-      return UserService.resultOf(adopted.user, outcome);
-    }
-
     const created = await users.createUnlessDuplicate({
-      isOwner: false,
       email,
       status: "invited",
       role: "admin",
@@ -89,6 +175,11 @@ export class UserService {
     );
   }
 
+  /** Se o documento dá acesso: um Invite ou um User ativo, não apagado. */
+  private static hasGrant(user: User): boolean {
+    return user.deletedAt === null && user.status !== "requested";
+  }
+
   /**
    * Conceder o acesso como Admin: `active` se a conta Google já entrou
    * alguma vez (tem `googleId`), `invited` se ainda não.
@@ -107,5 +198,9 @@ export class UserService {
     outcome: GrantAdminOutcome,
   ): GrantAdminResult {
     return GrantAdminResultFromDocumentSchema.parse({ ...user, outcome });
+  }
+
+  private now(): Date {
+    return this.deps.now?.() ?? new Date();
   }
 }

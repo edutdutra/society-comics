@@ -13,14 +13,11 @@ export const GrantAdminInputSchema = z.object({ email: EmailSchema });
 
 /**
  * O que `grantAdmin` fez:
- * - `adopted`: o e-mail ficou com o dono provisório, e com a Collection e
- *   a Wishlist dele;
  * - `created`: um Admin novo, convidado;
  * - `restored`: um e-mail apagado voltou, como Admin;
  * - `granted`: um e-mail que já existia virou Admin (ou continuou).
  */
 export const GrantAdminOutcomeSchema = z.enum([
-  "adopted",
   "created",
   "restored",
   "granted",

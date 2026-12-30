@@ -1,9 +1,9 @@
-import { type Db, ObjectId } from "mongodb";
+import type { Db } from "mongodb";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { startTestMongo } from "@/server/db/test-db";
 import { createRepositories, type Repositories } from "@/server/repositories";
-import type { NewPublication } from "@/server/repositories/publication-repository";
 import type { NewUser } from "@/server/repositories/user-repository";
+import type { SignInIdentity } from "@/server/schemas/user/sign-in";
 import { createServices, type Services } from "@/server/services";
 
 let mongo: Awaited<ReturnType<typeof startTestMongo>>;
@@ -26,39 +26,9 @@ beforeEach(async () => {
   services = await createServices(db);
 });
 
-/** Uma Publication mínima, inventada. */
-function publication(code: string): NewPublication {
-  return {
-    source: {
-      name: "fake",
-      code,
-      sku: code,
-      kind: "regular",
-      url: `https://fake.test/${code.toLowerCase()}`,
-    },
-    publisherCollection: null,
-    isbn: null,
-    title: `Publicação ${code}`,
-    pages: null,
-    binding: null,
-    releaseDate: "2026-01-01",
-    authors: [],
-    editorial: null,
-    isPreSale: false,
-    coverUrl: null,
-    variants: [],
-    prices: [],
-    contents: [],
-    originalContent: { text: null, unparsed: [] },
-    pending: false,
-    missingFields: [],
-  };
-}
-
-/** Um documento de `users` com o e-mail dado, como o login os deixará. */
+/** Um documento de `users` com o e-mail dado, por padrão um User ativo. */
 function user(email: string, overrides: Partial<NewUser> = {}): NewUser {
   return {
-    isOwner: false,
     email,
     status: "active",
     role: "member",
@@ -70,166 +40,206 @@ function user(email: string, overrides: Partial<NewUser> = {}): NewUser {
   };
 }
 
-/** Quantas Publications o User tem na Collection, e quantas quer. */
-async function listsOf(userId: ObjectId) {
-  const query = { sort: "added", page: 1 } as const;
-  const [collection, wishlist] = await Promise.all([
-    services.catalog.searchPublications(
-      { ...query, scope: "collection" },
-      userId,
-    ),
-    services.catalog.searchPublications(
-      { ...query, scope: "wishlist" },
-      userId,
-    ),
-  ]);
-  return { collection: collection.total, wishlist: wishlist.total };
+/** A identidade que o Google devolve, inventada. */
+function identity(overrides: Partial<SignInIdentity> = {}): SignInIdentity {
+  return {
+    googleId: "g-ana",
+    email: "ana@example.com",
+    emailVerified: true,
+    name: "Ana",
+    avatarUrl: "https://example.com/ana.png",
+    ...overrides,
+  };
 }
 
 /** Os documentos de `users` com o e-mail, inclusive os apagados. */
 const documentsOf = (email: string) =>
   repos.users.find({ email }, { withDeleted: true });
 
-describe("ownerId com o dono gravado antes do login", () => {
-  const legacyOwner = (deletedAt: Date | null) => ({
-    _id: new ObjectId(),
-    isOwner: true,
-    name: null,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-    deletedAt,
-  });
+describe("signIn de quem tem acesso", () => {
+  it("de um convidado o torna ativo, com o googleId, o nome e a foto", async () => {
+    const invited = await repos.users.create(
+      user("ana@example.com", { status: "invited", role: "admin" }),
+    );
 
-  it.each([
-    ["ativo", null],
-    ["apagado", new Date()],
-  ])("um dono %s ganha os campos do acesso e segue sendo o User do app", async (_name, deletedAt) => {
-    const legacy = legacyOwner(deletedAt);
-    await db.collection("users").insertOne(legacy);
+    const result = await services.users.signIn(identity());
 
-    expect(await services.users.ownerId()).toEqual(legacy._id);
-    expect(await repos.users.findById(legacy._id)).toMatchObject({
-      email: null,
+    expect(result).toEqual({
+      result: "granted",
+      userId: invited._id.toHexString(),
+    });
+    const [doc] = await documentsOf("ana@example.com");
+    expect(doc).toMatchObject({
       status: "active",
       role: "admin",
-      googleId: null,
-      avatarUrl: null,
-      lastAttemptAt: null,
+      googleId: "g-ana",
+      name: "Ana",
+      avatarUrl: "https://example.com/ana.png",
+    });
+  });
+
+  it("de um ativo atualiza o nome e a foto", async () => {
+    await repos.users.create(
+      user("ana@example.com", { googleId: "g-ana", name: "Ana Antiga" }),
+    );
+
+    await services.users.signIn(identity({ avatarUrl: null }));
+
+    const [doc] = await documentsOf("ana@example.com");
+    expect(doc).toMatchObject({ name: "Ana", avatarUrl: null });
+  });
+
+  it("reconhece o User pelo googleId mesmo com outro e-mail, e atualiza o e-mail", async () => {
+    const active = await repos.users.create(
+      user("ana@example.com", { googleId: "g-ana" }),
+    );
+
+    const result = await services.users.signIn(
+      identity({ email: "ana.nova@example.com" }),
+    );
+
+    expect(result).toEqual({
+      result: "granted",
+      userId: active._id.toHexString(),
+    });
+    expect(await documentsOf("ana@example.com")).toHaveLength(0);
+    expect(await documentsOf("ana.nova@example.com")).toHaveLength(1);
+  });
+
+  it("se o e-mail novo da conta Google já é de outro documento, entra pela conta e mantém o e-mail antigo", async () => {
+    const active = await repos.users.create(
+      user("ana@example.com", { googleId: "g-ana" }),
+    );
+    await repos.users.create(
+      user("ana.nova@example.com", { status: "invited" }),
+    );
+
+    const result = await services.users.signIn(
+      identity({ email: "ana.nova@example.com" }),
+    );
+
+    expect(result).toEqual({
+      result: "granted",
+      userId: active._id.toHexString(),
+    });
+    expect(await documentsOf("ana@example.com")).toHaveLength(1);
+  });
+
+  it("um e-mail ligado a outra conta Google não é entregue a esta: a entrada falha", async () => {
+    await repos.users.create(
+      user("ana@example.com", { googleId: "g-outra-pessoa" }),
+    );
+
+    await expect(services.users.signIn(identity())).rejects.toMatchObject({
+      code: "record_conflict",
+    });
+    const [doc] = await documentsOf("ana@example.com");
+    expect(doc?.googleId).toBe("g-outra-pessoa");
+  });
+
+  it("trata o e-mail sem diferença de maiúsculas", async () => {
+    await repos.users.create(user("ana@example.com", { status: "invited" }));
+
+    const result = await services.users.signIn(
+      identity({ email: "Ana@Example.com" }),
+    );
+
+    expect(result.result).toBe("granted");
+  });
+});
+
+describe("signIn de quem não tem acesso", () => {
+  it("sem documento, cria um Access Request; de novo, atualiza o mesmo pedido", async () => {
+    const first = new Date();
+    const result = await services.users.signIn(identity());
+    await services.users.signIn(identity({ name: "Ana Maria" }));
+
+    expect(result).toEqual({ result: "requested", email: "ana@example.com" });
+    const docs = await documentsOf("ana@example.com");
+    expect(docs).toHaveLength(1);
+    expect(docs[0]).toMatchObject({
+      status: "requested",
+      role: "member",
+      googleId: "g-ana",
+      name: "Ana Maria",
+    });
+    expect(docs[0]?.lastAttemptAt?.getTime()).toBeGreaterThanOrEqual(
+      first.getTime(),
+    );
+  });
+
+  it.each<[string, Partial<NewUser>]>([
+    ["um pedido dispensado", { status: "requested", googleId: "g-ana" }],
+    ["quem teve o acesso removido", { status: "active", googleId: "g-ana" }],
+    ["um convite removido", { status: "invited" }],
+  ])("restaura %s como Access Request, sem acesso e com o papel de antes", async (_name, overrides) => {
+    const removed = await repos.users.create(
+      user("ana@example.com", { role: "admin", ...overrides }),
+    );
+    await repos.users.softDelete(removed._id);
+
+    const result = await services.users.signIn(identity());
+
+    expect(result).toEqual({ result: "requested", email: "ana@example.com" });
+    const docs = await documentsOf("ana@example.com");
+    expect(docs).toHaveLength(1);
+    expect(docs[0]).toMatchObject({
+      _id: removed._id,
+      status: "requested",
+      role: "admin",
       deletedAt: null,
     });
+  });
+
+  it("com o e-mail não verificado, falha com validation_failed e não grava nada", async () => {
+    await expect(
+      services.users.signIn(identity({ emailVerified: false })),
+    ).rejects.toMatchObject({ code: "validation_failed" });
+    expect(await repos.users.count({}, { withDeleted: true })).toBe(0);
+  });
+
+  it("duas entradas ao mesmo tempo de quem foi removido restauram o pedido, sem falhar", async () => {
+    const removed = await repos.users.create(
+      user("ana@example.com", { googleId: "g-ana" }),
+    );
+    await repos.users.softDelete(removed._id);
+
+    const results = await Promise.all([
+      services.users.signIn(identity()),
+      services.users.signIn(identity()),
+    ]);
+
+    expect(results.map((result) => result.result)).toEqual([
+      "requested",
+      "requested",
+    ]);
+    expect(await documentsOf("ana@example.com")).toHaveLength(1);
+  });
+
+  it("duas entradas ao mesmo tempo deixam um pedido só", async () => {
+    await Promise.all([
+      services.users.signIn(identity()),
+      services.users.signIn(identity()),
+    ]);
+
+    expect(await documentsOf("ana@example.com")).toHaveLength(1);
   });
 });
 
 describe("grantAdmin", () => {
-  it("adota o dono provisório: o e-mail passa a ter a Collection e a Wishlist dele, como Admin convidado", async () => {
-    const owner = await services.users.ownerId();
-    const [owned, wanted] = await repos.publications.createMany([
-      publication("ADM001"),
-      publication("ADM002"),
-    ]);
-    if (!owned || !wanted) throw new Error("Publications not seeded");
-    await services.collection.add(owner, owned._id.toHexString());
-    await services.wishlist.add(owner, wanted._id.toHexString());
-
-    const result = await services.users.grantAdmin({
-      email: "eu@example.com",
-    });
-
-    expect(result).toEqual({
-      userId: owner.toHexString(),
-      email: "eu@example.com",
-      status: "invited",
-      outcome: "adopted",
-    });
-    expect(await listsOf(owner)).toEqual({ collection: 1, wishlist: 1 });
-    const [adopted] = await documentsOf("eu@example.com");
-    expect(adopted).toMatchObject({ status: "invited", role: "admin" });
-  });
-
-  it("adota o dono gravado antes do login, sem os campos novos", async () => {
-    const legacy = {
-      _id: new ObjectId(),
-      isOwner: true,
-      name: null,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      deletedAt: null,
-    };
-    await db.collection("users").insertOne(legacy);
-
-    const result = await services.users.grantAdmin({
-      email: "eu@example.com",
-    });
-
-    expect(result).toEqual({
-      userId: legacy._id.toHexString(),
-      email: "eu@example.com",
-      status: "invited",
-      outcome: "adopted",
-    });
-    expect(await services.users.ownerId()).toEqual(legacy._id);
-  });
-
-  it("depois da adoção, o app segue usando o mesmo User", async () => {
-    const owner = await services.users.ownerId();
-
-    await services.users.grantAdmin({ email: "eu@example.com" });
-
-    expect(await services.users.ownerId()).toEqual(owner);
-  });
-
-  it("sem dono provisório, cria um Admin convidado", async () => {
+  it("de um e-mail novo, cria um Admin convidado", async () => {
     const result = await services.users.grantAdmin({
       email: "nova@example.com",
     });
 
-    expect(result).toMatchObject({ status: "invited", outcome: "created" });
+    expect(result).toMatchObject({
+      email: "nova@example.com",
+      status: "invited",
+      outcome: "created",
+    });
     const docs = await documentsOf("nova@example.com");
     expect(docs).toHaveLength(1);
-    expect(docs[0]).toMatchObject({
-      _id: new ObjectId(result.userId),
-      status: "invited",
-      role: "admin",
-    });
-  });
-
-  it("num banco novo, antes de alguém usar o app, o Admin criado é o User que o app passa a usar", async () => {
-    const result = await services.users.grantAdmin({ email: "eu@example.com" });
-
-    expect(result.outcome).toBe("created");
-    expect((await services.users.ownerId()).toHexString()).toBe(result.userId);
-    expect(await repos.users.count({}, { withDeleted: true })).toBe(1);
-  });
-
-  it("duas chamadas ao mesmo tempo com e-mails diferentes: só uma adota o dono, e cada e-mail fica com o seu documento", async () => {
-    const owner = await services.users.ownerId();
-
-    const results = await Promise.all([
-      services.users.grantAdmin({ email: "a@example.com" }),
-      services.users.grantAdmin({ email: "b@example.com" }),
-    ]);
-
-    expect(results.map((result) => result.outcome).sort()).toEqual([
-      "adopted",
-      "created",
-    ]);
-    const adopted = results.find((result) => result.outcome === "adopted");
-    expect(adopted?.userId).toBe(owner.toHexString());
-    expect(await documentsOf("a@example.com")).toHaveLength(1);
-    expect(await documentsOf("b@example.com")).toHaveLength(1);
-  });
-
-  it("um dono provisório já adotado não é adotado de novo: outro e-mail vira outro Admin", async () => {
-    const owner = await services.users.ownerId();
-    await services.users.grantAdmin({ email: "eu@example.com" });
-
-    const result = await services.users.grantAdmin({
-      email: "outra@example.com",
-    });
-
-    expect(result.outcome).toBe("created");
-    expect(result.userId).not.toBe(owner.toHexString());
-    expect(await documentsOf("eu@example.com")).toHaveLength(1);
+    expect(docs[0]).toMatchObject({ status: "invited", role: "admin" });
   });
 
   it.each<[string, Partial<NewUser>, "active" | "invited"]>([
@@ -241,7 +251,6 @@ describe("grantAdmin", () => {
       "active",
     ],
   ])("torna Admin %s, sem criar outro documento", async (_name, overrides, status) => {
-    await services.users.ownerId();
     const existing = await repos.users.create(
       user("amiga@example.com", overrides),
     );

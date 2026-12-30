@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { useApiErrorToast } from "@/components/use-api-error-toast";
 import { ApiClient, type ApiError } from "@/lib/api-client";
 import {
   type BackfillResult,
@@ -16,7 +17,7 @@ import {
  */
 export function useBackfill(publicationId: string) {
   const t = useTranslations("Publication.backfill");
-  const tErrors = useTranslations("Errors");
+  const showError = useApiErrorToast();
   const format = useFormatter();
   const router = useRouter();
 
@@ -39,8 +40,6 @@ export function useBackfill(publicationId: string) {
       }
       router.refresh();
     },
-    onError: (error) => {
-      toast.error(tErrors(error.code));
-    },
+    onError: showError,
   });
 }

@@ -1,4 +1,5 @@
 import { io } from "next/cache";
+import { redirect } from "next/navigation";
 import { BeyondEndNotice } from "@/components/catalog/beyond-end-notice";
 import { CatalogFilters } from "@/components/catalog/catalog-filters";
 import { EmptyCatalogNotice } from "@/components/catalog/empty-catalog-notice";
@@ -9,9 +10,10 @@ import { PublicationTotal } from "@/components/catalog/publication-total";
 import { Pagination } from "@/components/pagination/pagination";
 import { LIST_PARAMS, LIST_QUERY_SCHEMAS } from "@/config/list-params";
 import { LIST_SCOPES } from "@/config/list-scopes";
+import { Session } from "@/lib/session";
 import { type UrlParams, UrlUtils } from "@/lib/url-utils";
 import type { CatalogScope } from "@/server/schemas/catalog/catalog-query";
-import { getCurrentUserId, getServices } from "@/server/services";
+import { getServices } from "@/server/services";
 
 type PublicationResultsProps = {
   searchParams: Promise<UrlParams>;
@@ -22,7 +24,8 @@ type PublicationResultsProps = {
 /**
  * Os filtros, o total com a ordem, a grade e a paginação das Publications
  * da lista pedidas no endereço. Lê o banco a cada visita: fica dentro de
- * `<Suspense>` na página.
+ * `<Suspense>` na página. Numa lista pessoal, o Visitor é levado a
+ * `/entrar`, que o traz de volta a este endereço depois de entrar.
  */
 export async function PublicationResults({
   searchParams,
@@ -35,9 +38,16 @@ export async function PublicationResults({
   await io();
   const [{ catalog }, userId] = await Promise.all([
     getServices(),
-    getCurrentUserId(),
+    Session.currentUserId(),
   ]);
-  const query = LIST_QUERY_SCHEMAS[scope].parse(params);
+  const { path } = LIST_SCOPES[scope];
+  if (scope !== "catalog" && userId === null) {
+    const back = UrlUtils.href(path, params);
+    redirect(UrlUtils.href("/entrar", { voltar: back }));
+  }
+  let query = LIST_QUERY_SCHEMAS[scope].parse(params);
+  // o filtro "Tenho / Não tenho" lê a Collection de quem vê: sem User, sai
+  if (userId === null) query = { ...query, owned: undefined };
   const [options, result] = await Promise.all([
     catalog.filterOptions(scope, userId),
     catalog.searchPublications(query, userId),
@@ -45,7 +55,6 @@ export async function PublicationResults({
   const { scope: _scope, sort: _sort, page: _page, ...criteria } = query;
   const searched = Object.values(criteria).some((value) => value !== undefined);
   const found = result.items.length > 0;
-  const { path } = LIST_SCOPES[scope];
   const hrefFor = (page: number) => pageHref(path, params, page);
 
   if (result.total === 0 && !searched) {

@@ -1,8 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
 import { useTransition } from "react";
-import { toast } from "sonner";
+import { useApiErrorToast } from "@/components/use-api-error-toast";
 import type { ApiError } from "@/lib/api-client";
 
 type OptimisticToggleOptions<TData> = {
@@ -29,7 +28,7 @@ export function useOptimisticToggle<TData>({
   mutationFn,
   onSuccess,
 }: OptimisticToggleOptions<TData>) {
-  const tErrors = useTranslations("Errors");
+  const showError = useApiErrorToast();
   const router = useRouter();
   const [isRefreshing, startTransition] = useTransition();
 
@@ -39,9 +38,7 @@ export function useOptimisticToggle<TData>({
       onSuccess?.(data, next);
       startTransition(() => router.refresh());
     },
-    onError: (error) => {
-      toast.error(tErrors(error.code));
-    },
+    onError: showError,
   });
 
   const isPending = mutation.isPending || isRefreshing;

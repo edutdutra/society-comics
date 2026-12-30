@@ -12,7 +12,8 @@ import { PublicationFacts } from "@/components/catalog/publication-facts";
 import { PublicationIssues } from "@/components/catalog/publication-issues";
 import { PublicationVariants } from "@/components/catalog/publication-variants";
 import { WantButton } from "@/components/catalog/want-button";
-import { getCurrentUserId, getServices } from "@/server/services";
+import { Session } from "@/lib/session";
+import { getServices } from "@/server/services";
 
 type PublicationDetailsProps = {
   params: Promise<{ id: string }>;
@@ -32,7 +33,7 @@ export async function PublicationDetails({ params }: PublicationDetailsProps) {
   await io();
   const [{ catalog }, userId] = await Promise.all([
     getServices(),
-    getCurrentUserId(),
+    Session.currentUserId(),
   ]);
   const publication = await catalog.getPublication(id, userId);
   if (!publication) notFound();

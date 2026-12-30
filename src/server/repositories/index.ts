@@ -3,6 +3,7 @@ import { CollectionItemRepository } from "@/server/repositories/collection-item-
 import { IssueRepository } from "@/server/repositories/issue-repository";
 import { PublicationRepository } from "@/server/repositories/publication-repository";
 import { SeriesRepository } from "@/server/repositories/series-repository";
+import { SessionRepository } from "@/server/repositories/session-repository";
 import { UserRepository } from "@/server/repositories/user-repository";
 import { WishlistItemRepository } from "@/server/repositories/wishlist-item-repository";
 
@@ -11,6 +12,7 @@ export type Repositories = {
   issues: IssueRepository;
   publications: PublicationRepository;
   users: UserRepository;
+  sessions: SessionRepository;
   collectionItems: CollectionItemRepository;
   wishlistItems: WishlistItemRepository;
 };
@@ -22,6 +24,7 @@ export async function createRepositories(db: Db): Promise<Repositories> {
     issues: new IssueRepository(db),
     publications: new PublicationRepository(db),
     users: new UserRepository(db),
+    sessions: new SessionRepository(db),
     collectionItems: new CollectionItemRepository(db),
     wishlistItems: new WishlistItemRepository(db),
   };

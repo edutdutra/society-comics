@@ -171,6 +171,12 @@ Raio 8px, padding 3px × 8px, texto 11px/600.
 - **Vazio** (Catalog vazio, Minha coleção ou Lista de desejos vazia, busca sem resultado, página além do fim): um bloco centralizado com ícone de 40px em `muted-foreground`, um título (18px/600), uma frase de explicação e, quando houver ação, um botão `primary` ("Limpar busca e filtros", "Ir para a primeira página", "Ver publicações").
 - **Erro:** o mesmo bloco, com o ícone em `destructive` e o botão "Tentar de novo".
 
+### Entrar
+
+- A página `/entrar`, centralizada como a de não encontrada: o título "Entrar" (24px/700), a frase "Entre com a sua conta Google para marcar o que você tem e o que quer." em `muted-foreground` e o botão `primary` "Entrar com Google", um link que leva ao Google (com o destino em `voltar`).
+- **Pedido pendente:** acima da frase, uma caixa `card` com borda `border`, raio 12px, padding 16px e texto 14px: "Seu acesso ainda não foi liberado." (600), "Quem administra o app já pode ver seu pedido." e "Você tentou entrar com **e-mail**." em `muted-foreground`. É um `<output>`, anunciado pelos leitores de tela.
+- **Falha:** a mesma caixa, com a borda em `destructive` a 40% e `role="alert"`: "Não deu para entrar." e "A entrada com Google não terminou. Você continua navegando sem entrar."; o botão vira "Tentar de novo".
+
 ### Toast
 
 - O retorno de uma ação que não muda de tela (ex.: "Completar pela loja"). Fica no canto superior direito; no celular, em cima, na largura da tela. Some sozinho depois de alguns segundos, e o tempo para com o ponteiro em cima.

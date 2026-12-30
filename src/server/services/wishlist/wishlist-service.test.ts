@@ -24,7 +24,17 @@ beforeEach(async () => {
   await db.dropDatabase();
   repos = await createRepositories(db);
   services = await createServices(db);
-  owner = await services.users.ownerId();
+  owner = (
+    await repos.users.create({
+      email: "eu@example.com",
+      status: "active",
+      role: "admin",
+      googleId: "g-eu",
+      name: "Eu",
+      avatarUrl: null,
+      lastAttemptAt: null,
+    })
+  )._id;
 });
 
 let nextCode = 1;
@@ -114,7 +124,6 @@ describe("add", () => {
   it("a capa de outro usuário não impede o desejo", async () => {
     const other = (
       await repos.users.create({
-        isOwner: false,
         email: "outra@example.com",
         status: "active",
         role: "member",
@@ -355,7 +364,6 @@ describe("undo", () => {
   it("ignora ids de outro usuário, inválidos ou já desfeitos", async () => {
     const other = (
       await repos.users.create({
-        isOwner: false,
         email: "outra@example.com",
         status: "active",
         role: "member",

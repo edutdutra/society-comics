@@ -174,12 +174,30 @@
     "description": "O endereço que você tentou acessar não existe.",
     "backHome": "Voltar ao início"
   },
+  "SignIn": {
+    "title": "Entrar",
+    "description": "Entre com a sua conta Google para marcar o que você tem e o que quer.",
+    "google": "Entrar com Google",
+    "retry": "Tentar de novo",
+    "pending": {
+      "title": "Seu acesso ainda não foi liberado.",
+      "description": "Quem administra o app já pode ver seu pedido.",
+      "email": "Você tentou entrar com <strong>{email}</strong>."
+    },
+    "failed": {
+      "title": "Não deu para entrar.",
+      "description": "A entrada com Google não terminou. Você continua navegando sem entrar."
+    }
+  },
   "Errors": {
     "validation_failed": "Alguns dados estão inválidos.",
     "route_not_found": "Endereço não encontrado.",
     "internal_error": "Algo deu errado do nosso lado.",
     "record_not_found": "O registro não foi encontrado.",
     "record_conflict": "O registro foi alterado ao mesmo tempo por outra ação. Tente de novo.",
+    "unauthenticated": "Sua sessão terminou. Entre de novo.",
+    "forbidden": "Você não pode fazer isso.",
+    "user_not_found": "Esta pessoa não tem mais acesso ao app.",
     "publication_not_found": "Esta publicação não existe mais.",
     "cover_not_found": "Esta capa não existe mais nesta publicação.",
     "wish_cover_owned": "Você já tem esta capa.",

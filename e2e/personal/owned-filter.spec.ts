@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { clearPersonalData } from "../support/catalog";
+import { startSignedIn } from "../support/catalog";
 
-test.beforeEach(clearPersonalData);
+test.beforeEach(startSignedIn);
 
 const items = (page: Page) =>
   page

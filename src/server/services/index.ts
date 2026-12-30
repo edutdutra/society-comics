@@ -1,4 +1,4 @@
-import type { Db, ObjectId } from "mongodb";
+import type { Db } from "mongodb";
 import { closeDb, getDb } from "@/server/db/client";
 import { createRepositories } from "@/server/repositories";
 import { CatalogService } from "@/server/services/catalog/catalog-service";
@@ -9,6 +9,7 @@ import type {
   ImporterService,
 } from "@/server/services/importer/importer-service";
 import { PaniniImporterService } from "@/server/services/importer/panini-importer-service";
+import { SessionService } from "@/server/services/session/session-service";
 import { UserService } from "@/server/services/user/user-service";
 import { WishlistService } from "@/server/services/wishlist/wishlist-service";
 
@@ -19,8 +20,10 @@ export type Services = {
   catalog: CatalogService;
   /** Completa pela fonte os campos que faltam numa Publication. */
   backfill: BackfillService;
-  /** Os Users; até o login, só o dono. */
+  /** Os Users e o acesso ao app. */
   users: UserService;
+  /** As sessões de quem entrou com Google. */
+  sessions: SessionService;
   /** A Collection de cada User. */
   collection: CollectionService;
   /** A Wishlist de cada User. */
@@ -39,6 +42,7 @@ export async function createServices(db: Db): Promise<Services> {
     issues,
     publications,
     users,
+    sessions,
     collectionItems,
     wishlistItems,
   } = await createRepositories(db);
@@ -60,6 +64,7 @@ export async function createServices(db: Db): Promise<Services> {
     }),
     backfill: new BackfillService({ publications, importers }),
     users: new UserService({ users }),
+    sessions: new SessionService({ sessions, users }),
     collection: new CollectionService({
       publications,
       collectionItems,
@@ -83,22 +88,6 @@ export function getServices(): Promise<Services> {
     });
   }
   return services;
-}
-
-/**
- * O id do User que está usando o app. Páginas e rotas passam o id para os
- * services.
- *
- * PROVISÓRIO até o login (issue #66): hoje é sempre o dono, criado na
- * primeira chamada; com o login, virá da sessão e esta função sai.
- *
- * Não fica guardado no processo: o Next carrega este módulo uma vez para as
- * páginas e outra para as rotas, e duas cópias do id podiam divergir (se o
- * dono fosse recriado, por exemplo). A busca é uma consulta indexada.
- */
-export async function getCurrentUserId(): Promise<ObjectId> {
-  const { users } = await getServices();
-  return users.ownerId();
 }
 
 /** Libera a conexão usada por `getServices()` (processos curtos, como o CLI). */

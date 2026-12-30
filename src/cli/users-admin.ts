@@ -1,8 +1,7 @@
 /**
  * `pnpm users:admin <email>`: torna o e-mail Admin (spec 0004, "Comando do
- * primeiro Admin"). Na primeira vez, o e-mail fica com o dono provisório,
- * com a Collection e a Wishlist dele; depois, serve de socorro se o app
- * ficar sem Admin que consiga entrar. É apresentação: os textos ficam aqui
+ * primeiro Admin"). Serve para liberar o primeiro Admin e de socorro, se o
+ * app ficar sem Admin que consiga entrar. É apresentação: os textos ficam aqui
  * mesmo, e só os erros vêm traduzidos do `pt-BR.json`, pelo `code`.
  */
 import { createTranslator } from "next-intl";
@@ -22,8 +21,6 @@ const tError = createTranslator({
 
 /** O que o comando fez, por resultado do `grantAdmin`. */
 const DONE: Record<GrantAdminOutcome, (email: string) => string> = {
-  adopted: (email) =>
-    `${email} agora é Admin e ficou com a coleção e a lista de desejos que já estavam no app.`,
   created: (email) => `${email} agora é Admin.`,
   restored: (email) => `${email} tinha sido removido e voltou como Admin.`,
   granted: (email) => `${email} agora é Admin.`,

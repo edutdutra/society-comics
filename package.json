@@ -27,6 +27,7 @@
     "mongodb": "^7.10.0",
     "next": "16.5.1",
     "next-intl": "^4.17.2",
+    "openid-client": "^6.9.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-hook-form": "^7.94.0",
