@@ -903,8 +903,18 @@ describe("getPublication", () => {
     await services.collection.add(viewer, id, "TSTOW1");
     await services.collection.add(viewer, id, "TSTOW2");
     await services.collection.remove(viewer, id, "TSTOW2");
-    const other = (await repos.users.create({ isOwner: false, name: "Outra" }))
-      ._id;
+    const other = (
+      await repos.users.create({
+        isOwner: false,
+        email: "outra@example.com",
+        status: "active",
+        role: "member",
+        googleId: null,
+        name: "Outra",
+        avatarUrl: null,
+        lastAttemptAt: null,
+      })
+    )._id;
     await services.collection.add(other, id, "TSTOW2");
 
     const detail = await catalog.getPublication(id);
@@ -1089,8 +1099,18 @@ describe("owned: se quem vê tem alguma capa", () => {
 
   it("os itens de outro usuário não contam", async () => {
     const [pub] = await seed(publication({ title: "Dela" }));
-    const other = (await repos.users.create({ isOwner: false, name: "Outra" }))
-      ._id;
+    const other = (
+      await repos.users.create({
+        isOwner: false,
+        email: "outra@example.com",
+        status: "active",
+        role: "member",
+        googleId: null,
+        name: "Outra",
+        avatarUrl: null,
+        lastAttemptAt: null,
+      })
+    )._id;
     await services.collection.add(other, hex(pub));
 
     const { items } = await catalog.searchPublications({
@@ -1146,8 +1166,18 @@ describe('filtro owned: "Tenho / Não tenho"', () => {
     await services.collection.add(viewer, saga2._id.toHexString());
     await services.collection.add(viewer, tirada._id.toHexString());
     await services.collection.remove(viewer, tirada._id.toHexString());
-    const other = (await repos.users.create({ isOwner: false, name: "Outra" }))
-      ._id;
+    const other = (
+      await repos.users.create({
+        isOwner: false,
+        email: "outra@example.com",
+        status: "active",
+        role: "member",
+        googleId: null,
+        name: "Outra",
+        avatarUrl: null,
+        lastAttemptAt: null,
+      })
+    )._id;
     await services.collection.add(other, avulsa._id.toHexString());
   });
 
@@ -1316,8 +1346,18 @@ describe("escopo collection: Minha coleção", () => {
     );
     await mark(tirada, tirada.source.sku);
     await services.collection.remove(viewer, tirada._id.toHexString());
-    const other = (await repos.users.create({ isOwner: false, name: "Outra" }))
-      ._id;
+    const other = (
+      await repos.users.create({
+        isOwner: false,
+        email: "outra@example.com",
+        status: "active",
+        role: "member",
+        googleId: null,
+        name: "Outra",
+        avatarUrl: null,
+        lastAttemptAt: null,
+      })
+    )._id;
     await mark(dela, dela.source.sku, new Date(), other);
 
     const page = await mine();
@@ -1394,8 +1434,18 @@ describe("wanted: se quem vê quer alguma capa", () => {
     await services.wishlist.add(viewer, first._id.toHexString());
     await services.wishlist.add(viewer, last._id.toHexString());
     await services.wishlist.remove(viewer, last._id.toHexString());
-    const other = (await repos.users.create({ isOwner: false, name: "Outra" }))
-      ._id;
+    const other = (
+      await repos.users.create({
+        isOwner: false,
+        email: "outra@example.com",
+        status: "active",
+        role: "member",
+        googleId: null,
+        name: "Outra",
+        avatarUrl: null,
+        lastAttemptAt: null,
+      })
+    )._id;
     await services.wishlist.add(other, middle._id.toHexString());
 
     const { items } = await catalog.searchPublications({

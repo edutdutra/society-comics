@@ -231,8 +231,18 @@ describe("remove", () => {
   });
 
   it("não mexe nos itens de outro usuário", async () => {
-    const other = (await repos.users.create({ isOwner: false, name: "Outra" }))
-      ._id;
+    const other = (
+      await repos.users.create({
+        isOwner: false,
+        email: "outra@example.com",
+        status: "active",
+        role: "member",
+        googleId: null,
+        name: "Outra",
+        avatarUrl: null,
+        lastAttemptAt: null,
+      })
+    )._id;
     const pub = await repos.publications.create(publication());
     await services.collection.add(other, pub._id.toHexString());
 
@@ -426,8 +436,18 @@ describe("undo", () => {
   });
 
   it("ignora ids de outro usuário, inválidos ou já desfeitos", async () => {
-    const other = (await repos.users.create({ isOwner: false, name: "Outra" }))
-      ._id;
+    const other = (
+      await repos.users.create({
+        isOwner: false,
+        email: "outra@example.com",
+        status: "active",
+        role: "member",
+        googleId: null,
+        name: "Outra",
+        avatarUrl: null,
+        lastAttemptAt: null,
+      })
+    )._id;
     const pub = await repos.publications.create(publication());
     const id = pub._id.toHexString();
     await services.collection.add(other, id);
