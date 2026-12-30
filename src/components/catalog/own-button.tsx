@@ -29,6 +29,7 @@ export function OwnButton({
     <CardToggleButton
       icon={BookCheckIcon}
       label={t("own")}
+      hints={{ off: t("hint.off"), on: t("hint.on") }}
       pressed={toggle.value}
       pending={toggle.isPending}
       onToggle={toggle.toggle}

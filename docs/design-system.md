@@ -112,7 +112,7 @@ Só os que as páginas de Publicações, de Minha coleção e da Publicação us
 - O cartão inteiro leva à página da Publicação, com fundo `card`, padding de 10px, raio 16px e a sombra do tema claro. O link é o título, esticado sobre o cartão, para os botões sobre a capa ficarem fora dele.
 - Por dentro: a capa e, abaixo dela, o título (14px/600), sempre com a altura de 2 linhas, cortado com reticências se passar delas: os cartões de uma fileira ficam do mesmo tamanho.
 - Os selos ficam sobre a capa: Pré-venda, Pendente e "3 capas" no canto superior esquerdo; o número na Publisher Collection ("nº 12") no direito, só quando a Publication tem número (uma edição única não tem). O nome da coleção não aparece: o título já é ele.
-- **Quero e Tenho:** dois botões redondos de 44px no canto inferior direito da capa, a 8px das bordas e 8px entre eles, sempre visíveis (no celular não há hover). "Tenho" (ícone `BookCheck` de 20px) fica no canto; "Quero" (ícone `BookHeart`), à esquerda dele. Desligado, fundo `card` a 90% com borda `border`; ligado (a Publication na Collection, ou na Wishlist), preenchido em `primary` com o ícone em `primary-foreground`. São botões de alternância (`aria-pressed`) e mudam na hora do toque; se a escrita falha, voltam e o toast mostra o erro (querer uma Publication que já se tem: "Você já tem esta capa."). Em "Minha coleção", cada cartão é uma capa, com a imagem dela, e o "Tenho" tira só aquela capa: o cartão some quando a página se atualiza. Na capa padrão do cartão, o título e "Capa indisponível" sobem para não ficar sob os botões.
+- **Quero e Tenho:** dois botões redondos de 44px no canto inferior direito da capa, a 8px das bordas e 8px entre eles, sempre visíveis (no celular não há hover). "Tenho" (ícone `BookCheck` de 20px) fica no canto; "Quero" (ícone `BookHeart`), à esquerda dele. Desligado, fundo `card` a 90% com borda `border`; ligado (a Publication na Collection, ou na Wishlist), preenchido em `primary` com o ícone em `primary-foreground`. São botões de alternância (`aria-pressed`) e mudam na hora do toque. Com o ponteiro em cima, a dica diz o que o toque faz: "Adicionar à coleção" ou "Tirar da coleção", "Adicionar à lista de desejos" ou "Tirar da lista de desejos"; se a escrita falha, voltam e o toast mostra o erro (querer uma Publication que já se tem: "Você já tem esta capa."). Em "Minha coleção", cada cartão é uma capa, com a imagem dela, e o "Tenho" tira só aquela capa: o cartão some quando a página se atualiza. Na capa padrão do cartão, o título e "Capa indisponível" sobem para não ficar sob os botões.
 - Quando a Publication casou por uma Issue na busca, uma linha a mais: "Contém Batman (2016) #45", 12px/500 em `primary`.
 - Hover e foco: a sombra cresce um pouco e o título fica `primary`.
 
@@ -174,6 +174,12 @@ Raio 8px, padding 3px × 8px, texto 11px/600.
 - O retorno de uma ação que não muda de tela (ex.: "Completar pela loja"). Fica no canto inferior direito; no celular, embaixo, na largura da tela. Some sozinho depois de alguns segundos, e o tempo para com o ponteiro em cima.
 - Um cartão `popover` com borda `border`, raio 16px e `shadow-card`, texto em 14px. Só o ícone de 16px muda com o tipo: sucesso (`CircleCheck`, em `primary`), atenção (`TriangleAlert`, em `pending-foreground`), erro (`OctagonX`, em `destructive`) e informação (`Info`, em `muted-foreground`).
 - Componente: `Toaster` (Sonner, em `src/components/ui/sonner.tsx`), uma vez no layout; dispara com `toast.success`, `toast.warning`, `toast.error` ou `toast.info`.
+
+### Dica
+
+- Um texto curto que aparece com o ponteiro sobre um botão só de ícone, dizendo o que ele faz (ex.: os botões do cartão). Abre depois de 300ms, acima do botão, com uma seta; no toque não aparece, e o botão continua com o nome acessível próprio.
+- Fundo `foreground`, texto `background` em 12px, raio 10px, padding 6px × 12px.
+- Componente: `Tooltip` (Base UI, em `src/components/ui/tooltip.tsx`).
 
 ### Esqueleto
 
