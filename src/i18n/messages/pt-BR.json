@@ -117,6 +117,8 @@
   },
   "Collection": {
     "own": "Tenho",
+    "removed": "Removida da sua coleção",
+    "undo": "Desfazer",
     "hint": {
       "off": "Adicionar à coleção",
       "on": "Tirar da coleção"

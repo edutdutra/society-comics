@@ -104,6 +104,40 @@ export class CollectionService {
     });
   }
 
+  /**
+   * Desfaz uma escrita pela mudança que ela devolveu: tira os itens que
+   * entraram e devolve os que saíram, com o `addedAt` que tinham. Uma capa
+   * devolvida tira os desejos que ela atende, como no `add`. Ignora ids
+   * inválidos, de outro usuário ou já desfeitos, e devolve a mudança que
+   * fez. Os desejos de `removedWishes` ainda não voltam.
+   */
+  async undo(
+    userId: ObjectId,
+    change: CollectionChange,
+  ): Promise<CollectionChange> {
+    const { collectionItems } = this.deps;
+    const removed: string[] = [];
+    for (const id of CollectionService.objectIds(change.added)) {
+      const item = await collectionItems.removeOwn(userId, id);
+      if (item) removed.push(item._id.toHexString());
+    }
+    const added: string[] = [];
+    const removedWishes: string[] = [];
+    for (const id of CollectionService.objectIds(change.removed)) {
+      const item = await collectionItems.restoreOwn(userId, id);
+      if (!item) continue;
+      added.push(item._id.toHexString());
+      removedWishes.push(...(await this.removeFulfilledWishes(item)));
+    }
+    return CollectionChangeSchema.parse({ added, removed, removedWishes });
+  }
+
+  /** Os ids válidos, sem repetição. */
+  private static objectIds(ids: string[]): ObjectId[] {
+    const valid = ids.filter((id) => RegexUtils.OBJECT_ID_HEX.test(id));
+    return [...new Set(valid)].map((id) => new ObjectId(id));
+  }
+
   /** A Publication, ou `publication_not_found` se o id é inválido, não existe ou foi apagada. */
   private async findPublication(publicationId: string): Promise<Publication> {
     let publication = null;
