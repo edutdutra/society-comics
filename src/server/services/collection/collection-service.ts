@@ -3,6 +3,7 @@ import { RegexUtils } from "@/lib/regex-utils";
 import { NotFoundError } from "@/server/errors";
 import type { CollectionItemRepository } from "@/server/repositories/collection-item-repository";
 import type { PublicationRepository } from "@/server/repositories/publication-repository";
+import type { WishlistItemRepository } from "@/server/repositories/wishlist-item-repository";
 import {
   type CollectionChange,
   CollectionChangeSchema,
@@ -12,6 +13,8 @@ import type { Publication } from "@/server/schemas/models/publication";
 export type CollectionDeps = {
   publications: PublicationRepository;
   collectionItems: CollectionItemRepository;
+  /** Para tirar os desejos que uma capa marcada atende. */
+  wishlistItems: WishlistItemRepository;
   /** Relógio injetável para os testes. */
   now?: () => Date;
 };
@@ -25,7 +28,9 @@ export class CollectionService {
 
   /**
    * Marca a capa principal da Publication como do usuário. Marcar de novo
-   * não muda nada; uma capa tirada volta com `addedAt` novo.
+   * não muda nada; uma capa tirada volta com `addedAt` novo. Tira os
+   * desejos que a capa atende, o dela e o "qualquer capa" da Publication,
+   * e os devolve em `removedWishes`; o desejo por outra capa continua.
    */
   async add(
     userId: ObjectId,
@@ -42,11 +47,32 @@ export class CollectionService {
     );
     const added = [];
     if (marked) added.push(item._id.toHexString());
+    const removedWishes = await this.removeFulfilledWishes(item);
     return CollectionChangeSchema.parse({
       added,
       removed: [],
-      removedWishes: [],
+      removedWishes,
     });
+  }
+
+  /** Tira os desejos ativos que a capa atende: o dela e o "qualquer capa". */
+  private async removeFulfilledWishes(cover: {
+    userId: ObjectId;
+    publicationId: ObjectId;
+    coverSku: string;
+  }): Promise<string[]> {
+    const { wishlistItems } = this.deps;
+    const wishes = await wishlistItems.activeOf(
+      cover.userId,
+      cover.publicationId,
+    );
+    const removed: string[] = [];
+    for (const wish of wishes) {
+      if (wish.coverSku !== null && wish.coverSku !== cover.coverSku) continue;
+      await wishlistItems.softDelete(wish._id);
+      removed.push(wish._id.toHexString());
+    }
+    return removed;
   }
 
   /**

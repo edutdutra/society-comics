@@ -276,6 +276,7 @@ describe("searchPublications", () => {
         matchedIssue: null,
         coverSku: null,
         owned: false,
+        wanted: false,
       },
       expect.objectContaining({
         title: "Só a principal",
@@ -1252,5 +1253,44 @@ describe("escopo collection: Minha coleção", () => {
     expect(
       (await catalog.filterOptions()).publisherCollections.map((c) => c.code),
     ).toEqual(["SAGA", "OUTRA"]);
+  });
+});
+
+describe("wanted: se quem vê quer alguma capa", () => {
+  it("vem nos resumos da lista e de collectionNeighbors, só com os desejos ativos de quem vê", async () => {
+    const numbered = (number: string) =>
+      publication({
+        title: `Quero ${number}`,
+        publisherCollection: { code: "QRO", name: "Quero", number },
+      });
+    const [first, middle, last] = await seedEach(
+      numbered("1"),
+      numbered("2"),
+      numbered("3"),
+    );
+    await services.wishlist.add(viewer, first._id.toHexString());
+    await services.wishlist.add(viewer, last._id.toHexString());
+    await services.wishlist.remove(viewer, last._id.toHexString());
+    const other = (await repos.users.create({ isOwner: false, name: "Outra" }))
+      ._id;
+    await services.wishlist.add(other, middle._id.toHexString());
+
+    const { items } = await catalog.searchPublications({
+      sort: "number",
+      page: 1,
+    });
+    const neighbors = await catalog.collectionNeighbors(
+      middle._id.toHexString(),
+    );
+
+    expect(items.map(({ title, wanted }) => [title, wanted])).toEqual([
+      ["Quero 1", true],
+      ["Quero 2", false],
+      ["Quero 3", false],
+    ]);
+    expect(neighbors.map(({ title, wanted }) => [title, wanted])).toEqual([
+      ["Quero 1", true],
+      ["Quero 3", false],
+    ]);
   });
 });

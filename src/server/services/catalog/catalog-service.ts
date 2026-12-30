@@ -6,6 +6,7 @@ import { CollectionItemRepository } from "@/server/repositories/collection-item-
 import type { IssueRepository } from "@/server/repositories/issue-repository";
 import type { PublicationRepository } from "@/server/repositories/publication-repository";
 import type { SeriesRepository } from "@/server/repositories/series-repository";
+import type { WishlistItemRepository } from "@/server/repositories/wishlist-item-repository";
 import {
   type CatalogQuery,
   type CatalogQueryInput,
@@ -36,17 +37,24 @@ import {
   OriginalContentParser,
 } from "@/server/services/importer/original-content-parser";
 
-/** Um documento lido do banco: o mínimo que `withOwned` precisa. */
+/** Um documento lido do banco: o mínimo que `withPersonalState` precisa. */
 type Identified = { _id: ObjectId };
 
-/** O documento com `owned`: se o usuário tem alguma capa da Publication. */
-type WithOwned<P extends Identified> = P & { owned: boolean };
+/**
+ * O documento com o estado das listas de quem vê: `owned`, se tem alguma
+ * capa da Publication, e `wanted`, se quer alguma (ou qualquer uma).
+ */
+type WithPersonalState<P extends Identified> = P & {
+  owned: boolean;
+  wanted: boolean;
+};
 
 export type CatalogDeps = {
   series: SeriesRepository;
   issues: IssueRepository;
   publications: PublicationRepository;
   collectionItems: CollectionItemRepository;
+  wishlistItems: WishlistItemRepository;
 };
 
 /**
@@ -151,7 +159,7 @@ export class CatalogService {
       ]),
       this.countRows(filter, listItems),
     ]);
-    const items = await this.withOwned(docs, userId);
+    const items = await this.withPersonalState(docs, userId);
     return PublicationPageFromResultSchema.parse({
       items,
       total,
@@ -236,28 +244,30 @@ export class CatalogService {
         (a.search.number ?? 0) - (b.search.number ?? 0) ||
         a._id.toHexString().localeCompare(b._id.toHexString()),
     );
-    const neighbors = await this.withOwned(unique, userId);
+    const neighbors = await this.withPersonalState(unique, userId);
     return neighbors.map((pub) =>
       PublicationSummaryFromDocumentSchema.parse(pub),
     );
   }
 
   /**
-   * As Publications com `owned`: se o usuário tem alguma capa delas. Uma
-   * consulta só para a página inteira (no máximo `PAGE_SIZE` ids), pelo
-   * índice único de `collection_items`; o resto é em memória.
+   * As Publications com o estado das listas de quem vê (`owned` e
+   * `wanted`). Uma consulta em cada lista para a página inteira (no máximo
+   * `PAGE_SIZE` ids), pelo índice único dela; o resto é em memória.
    */
-  private async withOwned<P extends Identified>(
+  private async withPersonalState<P extends Identified>(
     publications: P[],
     userId: ObjectId,
-  ): Promise<WithOwned<P>[]> {
-    const owned = await this.deps.collectionItems.ownedPublicationIds(
-      userId,
-      publications.map((pub) => pub._id),
-    );
+  ): Promise<WithPersonalState<P>[]> {
+    const ids = publications.map((pub) => pub._id);
+    const [owned, wanted] = await Promise.all([
+      this.deps.collectionItems.publicationIdsAmong(userId, ids),
+      this.deps.wishlistItems.publicationIdsAmong(userId, ids),
+    ]);
     return publications.map((pub) => ({
       ...pub,
       owned: owned.has(pub._id.toHexString()),
+      wanted: wanted.has(pub._id.toHexString()),
     }));
   }
 

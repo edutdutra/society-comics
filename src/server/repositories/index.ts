@@ -4,6 +4,7 @@ import { IssueRepository } from "@/server/repositories/issue-repository";
 import { PublicationRepository } from "@/server/repositories/publication-repository";
 import { SeriesRepository } from "@/server/repositories/series-repository";
 import { UserRepository } from "@/server/repositories/user-repository";
+import { WishlistItemRepository } from "@/server/repositories/wishlist-item-repository";
 
 export type Repositories = {
   series: SeriesRepository;
@@ -11,6 +12,7 @@ export type Repositories = {
   publications: PublicationRepository;
   users: UserRepository;
   collectionItems: CollectionItemRepository;
+  wishlistItems: WishlistItemRepository;
 };
 
 /** Monta os repositórios e garante os índices das coleções. */
@@ -21,6 +23,7 @@ export async function createRepositories(db: Db): Promise<Repositories> {
     publications: new PublicationRepository(db),
     users: new UserRepository(db),
     collectionItems: new CollectionItemRepository(db),
+    wishlistItems: new WishlistItemRepository(db),
   };
   await Promise.all(
     Object.values(repositories).map((repository) => repository.ensureIndexes()),

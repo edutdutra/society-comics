@@ -3,6 +3,7 @@ import { useTranslations } from "next-intl";
 import { OwnButton } from "@/components/catalog/own-button";
 import { PublicationBadges } from "@/components/catalog/publication-badges";
 import { PublicationCover } from "@/components/catalog/publication-cover";
+import { WantButton } from "@/components/catalog/want-button";
 import { Badge } from "@/components/ui/badge";
 import type { PublicationSummary } from "@/server/schemas/catalog/publication-summary";
 
@@ -12,11 +13,11 @@ type PublicationCardProps = {
 
 /**
  * Um item da grade: a capa com os selos (o número na Publisher Collection
- * no canto oposto) e o botão "Tenho", o título, sempre com a altura de duas
+ * no canto oposto) e os botões "Quero" e "Tenho", o título, sempre com a altura de duas
  * linhas, e, quando a busca casou por uma Issue, a linha "Contém".
  *
  * O link é o título, esticado sobre o cartão inteiro (`after:inset-0`): o
- * cartão todo leva à Publication, e o botão, que fica por cima, não está
+ * cartão todo leva à Publication, e os botões, que ficam por cima, não estão
  * dentro do link (um botão dentro de um link é HTML inválido).
  */
 export function PublicationCard({ publication }: PublicationCardProps) {
@@ -44,6 +45,10 @@ export function PublicationCard({ publication }: PublicationCardProps) {
           </Badge>
         )}
         <div className="absolute right-2 bottom-2 z-10 flex gap-2">
+          <WantButton
+            publicationId={publication.id}
+            wanted={publication.wanted}
+          />
           <OwnButton
             publicationId={publication.id}
             owned={publication.owned}
