@@ -115,10 +115,18 @@
     }
   },
   "Collection": {
-    "own": "Tenho"
+    "own": "Tenho",
+    "hint": {
+      "off": "Adicionar à coleção",
+      "on": "Tirar da coleção"
+    }
   },
   "Wishlist": {
-    "want": "Quero"
+    "want": "Quero",
+    "hint": {
+      "off": "Adicionar à lista de desejos",
+      "on": "Tirar da lista de desejos"
+    }
   },
   "MyCollection": {
     "title": "Minha coleção",

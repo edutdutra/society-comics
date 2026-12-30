@@ -23,6 +23,7 @@ export function WantButton({ publicationId, wanted }: WantButtonProps) {
     <CardToggleButton
       icon={BookHeartIcon}
       label={t("want")}
+      hints={{ off: t("hint.off"), on: t("hint.on") }}
       pressed={toggle.value}
       pending={toggle.isPending}
       onToggle={toggle.toggle}
