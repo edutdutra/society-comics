@@ -195,3 +195,90 @@ describe("remove", () => {
     expect(again.added).toEqual(first.added);
   });
 });
+
+describe("undo", () => {
+  /** Quer uma capa específica (o service ainda só quer "qualquer capa"). */
+  const wishCover = (pub: { _id: ObjectId }, coverSku: string) =>
+    repos.wishlistItems.mark(
+      { userId: owner, publicationId: pub._id, coverSku },
+      new Date(),
+    );
+
+  it("de um remove devolve os desejos, e devolve a mudança que fez", async () => {
+    const pub = await repos.publications.create(publication());
+    const id = pub._id.toHexString();
+    await services.wishlist.add(owner, id);
+    const removal = await services.wishlist.remove(owner, id);
+
+    const change = await services.wishlist.undo(owner, removal);
+
+    expect(change).toEqual({ added: removal.removed, removed: [] });
+    expect(await wishes(owner, pub._id)).toEqual([null]);
+  });
+
+  it('de um add tira o "qualquer capa" e devolve as capas específicas que ele trocou', async () => {
+    const pub = await repos.publications.create(publication());
+    const variant = pub.variants[0]?.sku ?? "";
+    await wishCover(pub, variant);
+    const addition = await services.wishlist.add(owner, pub._id.toHexString());
+
+    const change = await services.wishlist.undo(owner, addition);
+
+    expect(change).toEqual({
+      added: addition.removed,
+      removed: addition.added,
+    });
+    expect(await wishes(owner, pub._id)).toEqual([variant]);
+  });
+
+  it("não devolve o desejo de uma Publication que o usuário passou a ter", async () => {
+    const pub = await repos.publications.create(publication());
+    const id = pub._id.toHexString();
+    await services.wishlist.add(owner, id);
+    const removal = await services.wishlist.remove(owner, id);
+    await services.collection.add(owner, id);
+
+    const change = await services.wishlist.undo(owner, removal);
+
+    expect(change).toEqual({ added: [], removed: [] });
+    expect(await wishes(owner, pub._id)).toEqual([]);
+  });
+
+  it('não devolve uma capa específica se o "qualquer capa" voltou a valer', async () => {
+    const pub = await repos.publications.create(publication());
+    const variant = pub.variants[0]?.sku ?? "";
+    const { item } = await wishCover(pub, variant);
+    const removal = await services.wishlist.remove(
+      owner,
+      pub._id.toHexString(),
+    );
+    expect(removal.removed).toEqual([item._id.toHexString()]);
+    await services.wishlist.add(owner, pub._id.toHexString());
+
+    const change = await services.wishlist.undo(owner, removal);
+
+    expect(change).toEqual({ added: [], removed: [] });
+    expect(await wishes(owner, pub._id)).toEqual([null]);
+  });
+
+  it("ignora ids de outro usuário, inválidos ou já desfeitos", async () => {
+    const other = (await repos.users.create({ isOwner: false, name: "Outra" }))
+      ._id;
+    const pub = await repos.publications.create(publication());
+    const id = pub._id.toHexString();
+    await services.wishlist.add(other, id);
+    const hers = await services.wishlist.remove(other, id);
+    await services.wishlist.add(owner, id);
+    const mine = await services.wishlist.remove(owner, id);
+    await services.wishlist.undo(owner, mine);
+
+    const change = await services.wishlist.undo(owner, {
+      added: ["nao-e-um-id"],
+      removed: [...hers.removed, ...mine.removed, "nao-e-um-id"],
+    });
+
+    expect(change).toEqual({ added: [], removed: [] });
+    expect(await wishes(other, pub._id)).toEqual([]);
+    expect(await wishes(owner, pub._id)).toEqual([null]);
+  });
+});

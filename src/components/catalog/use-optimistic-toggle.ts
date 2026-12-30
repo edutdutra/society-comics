@@ -10,8 +10,11 @@ type OptimisticToggleOptions<TData> = {
   value: boolean;
   /** A escrita na API que leva ao valor pedido. */
   mutationFn: (next: boolean) => Promise<TData>;
-  /** O que fazer com a resposta da escrita, além de atualizar a página (ex.: o toast com "Desfazer"). */
-  onSuccess?: (data: TData) => void;
+  /**
+   * O que fazer com a resposta da escrita, além de atualizar a página (ex.:
+   * o toast com "Desfazer"); `next` é o valor pedido.
+   */
+  onSuccess?: (data: TData, next: boolean) => void;
 };
 
 /**
@@ -32,8 +35,8 @@ export function useOptimisticToggle<TData>({
 
   const mutation = useMutation<TData, ApiError, boolean>({
     mutationFn,
-    onSuccess: (data) => {
-      onSuccess?.(data);
+    onSuccess: (data, next) => {
+      onSuccess?.(data, next);
       startTransition(() => router.refresh());
     },
     onError: (error) => {

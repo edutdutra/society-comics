@@ -104,3 +104,52 @@ test('a Lista de desejos vazia mostra o aviso, com o link para "Publicações"',
     page.getByRole("heading", { level: 1, name: "Publicações" }),
   ).toBeVisible();
 });
+
+/** Toca em "Desfazer" no toast e espera a resposta da API. */
+async function undo(page: Page) {
+  await expect(page.getByText("Removida da lista de desejos")).toBeVisible();
+  await Promise.all([
+    page.waitForResponse((response) =>
+      response.url().includes("/api/wishlist/undo"),
+    ),
+    page.getByRole("button", { name: "Desfazer" }).click(),
+  ]);
+}
+
+test('tirar em Publicações mostra o toast, e "Desfazer" devolve o desejo e preenche o botão', async ({
+  page,
+}) => {
+  await page.goto("/");
+  const wantButton = () =>
+    card(page, "Publicações encontradas", "Liga Estelar 01").getByRole(
+      "button",
+      { name: "Quero" },
+    );
+  await clickAndWait(page, wantButton());
+  await clickAndWait(page, wantButton());
+  await expect(wantButton()).toHaveAttribute("aria-pressed", "false");
+
+  await undo(page);
+
+  await expect(wantButton()).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(wantButton()).toHaveAttribute("aria-pressed", "true");
+});
+
+test("tirar o último desejo da Lista de desejos e desfazer o traz de volta", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await want(page, "Liga Estelar 01");
+  await page.goto("/lista-de-desejos");
+  const wanted = card(page, WISHLIST, "Liga Estelar 01");
+  await clickAndWait(page, wanted.getByRole("button", { name: "Quero" }));
+  await expect(page.getByText("Sua lista de desejos está vazia")).toBeVisible();
+
+  await undo(page);
+
+  await expect(wanted.getByRole("button", { name: "Quero" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});

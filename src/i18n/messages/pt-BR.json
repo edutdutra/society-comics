@@ -115,10 +115,12 @@
       "noIssues": "Nenhuma edição original foi identificada no conteúdo original."
     }
   },
+  "Actions": {
+    "undo": "Desfazer"
+  },
   "Collection": {
     "own": "Tenho",
     "removed": "Removida da sua coleção",
-    "undo": "Desfazer",
     "hint": {
       "off": "Adicionar à coleção",
       "on": "Tirar da coleção"
@@ -126,6 +128,7 @@
   },
   "Wishlist": {
     "want": "Quero",
+    "removed": "Removida da lista de desejos",
     "hint": {
       "off": "Adicionar à lista de desejos",
       "on": "Tirar da lista de desejos"

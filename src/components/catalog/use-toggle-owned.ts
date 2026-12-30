@@ -1,12 +1,8 @@
 import { useTranslations } from "next-intl";
-import { toast } from "sonner";
 import { useOptimisticToggle } from "@/components/catalog/use-optimistic-toggle";
-import { useUndoCollection } from "@/components/catalog/use-undo-collection";
+import { useUndoToast } from "@/components/catalog/use-undo-toast";
 import { ApiClient } from "@/lib/api-client";
-import {
-  type CollectionChange,
-  CollectionChangeSchema,
-} from "@/server/schemas/collection/collection-change";
+import { CollectionChangeSchema } from "@/server/schemas/collection/collection-change";
 
 /**
  * Marca ou tira a Publication da Collection de quem usa, pela API: marcar
@@ -21,14 +17,7 @@ export function useToggleOwned(
   coverSku: string | null = null,
 ) {
   const t = useTranslations("Collection");
-  const undo = useUndoCollection();
-
-  const offerUndo = (change: CollectionChange) => {
-    if (change.removed.length === 0) return;
-    toast.success(t("removed"), {
-      action: { label: t("undo"), onClick: () => undo.mutate(change) },
-    });
-  };
+  const offerUndo = useUndoToast("/collection/undo", CollectionChangeSchema);
 
   return useOptimisticToggle({
     value: owned,
@@ -42,6 +31,10 @@ export function useToggleOwned(
       if (coverSku !== null) path += `/${encodeURIComponent(coverSku)}`;
       return ApiClient.delete(path, CollectionChangeSchema);
     },
-    onSuccess: offerUndo,
+    // só tirar oferece o "Desfazer": marcar também pode tirar itens (o
+    // "qualquer capa" troca as capas específicas), mas não é uma remoção
+    onSuccess: (change, own) => {
+      if (!own && change.removed.length > 0) offerUndo(t("removed"), change);
+    },
   });
 }

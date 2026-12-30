@@ -1,10 +1,5 @@
 import { z } from "zod";
-
-/**
- * Ids de uma mudança: uma escrita mexe nas capas de uma Publication só,
- * então o limite só barra uma entrada absurda no desfazer.
- */
-const ItemIdsSchema = z.array(z.string()).max(100);
+import { ItemIdsSchema } from "@/server/schemas/personal-items/item-ids";
 
 /**
  * O que uma escrita na Collection mudou, pelos ids dos itens. É também o
