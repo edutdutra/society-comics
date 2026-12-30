@@ -6,7 +6,11 @@ import { type ReactNode, useEffect, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { FilterSelect } from "@/components/filters/filter-select";
 import { FilterToggle } from "@/components/filters/filter-toggle";
-import { LIST_PARAMS } from "@/config/list-params";
+import {
+  LIST_PARAMS,
+  OWNED_OPTIONS,
+  type OwnedParam,
+} from "@/config/list-params";
 import {
   LIST_SCOPES,
   SORT_OPTIONS,
@@ -22,6 +26,7 @@ type FilterFields = {
   [LIST_PARAMS.publisherCollection]: string;
   [LIST_PARAMS.preSale]: boolean;
   [LIST_PARAMS.pending]: boolean;
+  [LIST_PARAMS.owned]: string;
   [LIST_PARAMS.sort]: string;
 };
 
@@ -37,7 +42,8 @@ type CatalogFiltersProps = {
 /**
  * Os filtros e a ordem da lista. Partem do endereço e, a cada mudança,
  * navegam para ele com só os campos preenchidos, mantendo a busca e
- * voltando à primeira página. Um filtro sem valores na lista não aparece.
+ * voltando à primeira página. Um filtro sem valores na lista não aparece,
+ * e "Tenho / Não tenho" só existe em "Publicações".
  */
 export function CatalogFilters({
   options,
@@ -77,6 +83,12 @@ export function CatalogFilters({
     value: code,
     label: name,
   }));
+  const ownedOptions = (Object.keys(OWNED_OPTIONS) as OwnedParam[]).map(
+    (owned) => ({
+      value: owned,
+      label: t(`filters.owned.${OWNED_OPTIONS[owned].label}`),
+    }),
+  );
 
   return (
     <form className="flex flex-col gap-6">
@@ -90,6 +102,16 @@ export function CatalogFilters({
             options={collections}
             chosen={chosen[LIST_PARAMS.publisherCollection]}
             width="w-80"
+          />
+        )}
+        {scope === "catalog" && (
+          <FilterSelect
+            {...register(LIST_PARAMS.owned)}
+            label={t("filters.owned.label")}
+            emptyOption={t("filters.owned.all")}
+            options={ownedOptions}
+            chosen={chosen[LIST_PARAMS.owned]}
+            width="w-60"
           />
         )}
         <FilterToggle
@@ -125,6 +147,7 @@ function fieldsFrom(params: URLSearchParams): FilterFields {
     [LIST_PARAMS.publisherCollection]: text(LIST_PARAMS.publisherCollection),
     [LIST_PARAMS.preSale]: checked(LIST_PARAMS.preSale),
     [LIST_PARAMS.pending]: checked(LIST_PARAMS.pending),
+    [LIST_PARAMS.owned]: text(LIST_PARAMS.owned),
     [LIST_PARAMS.sort]: text(LIST_PARAMS.sort),
   };
 }

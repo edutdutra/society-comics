@@ -31,6 +31,12 @@
         "label": "Coleção da editora",
         "all": "Todas as coleções"
       },
+      "owned": {
+        "label": "Minha coleção",
+        "all": "Tenho ou não",
+        "owned": "Tenho",
+        "notOwned": "Não tenho"
+      },
       "preSale": "Pré-venda",
       "pending": "Pendentes"
     },

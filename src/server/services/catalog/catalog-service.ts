@@ -106,6 +106,9 @@ export class CatalogService {
   /** Palavras da busca que contam; as seguintes são ignoradas. */
   private static readonly MAX_WORDS = 8;
 
+  /** O campo calculado com um item ativo de quem vê, para o filtro `owned`. */
+  private static readonly OWNED_ITEM = "ownedItem";
+
   /** O campo calculado com o grupo de relevância de cada Publication. */
   private static readonly RANK = "searchRank";
 
@@ -123,7 +126,8 @@ export class CatalogService {
    *
    * Numa lista pessoal, a busca é a mesma, e cada Publication vira uma
    * linha por item ativo de quem vê (ver `listItems`): a ordem, as páginas
-   * e o total valem sobre os itens.
+   * e o total valem sobre os itens. No Catalog, `owned` guarda só as que
+   * quem vê tem, ou só as que não tem (ver `ownedFilter`).
    */
   async searchPublications(
     input: CatalogQueryInput,
@@ -143,20 +147,24 @@ export class CatalogService {
       ],
     };
     const ranking = CatalogService.rankByRelevance(words, issueIds);
-    const listItems = CatalogService.listItems(query.scope, userId);
+    // o que depende das listas de quem vê: filtra (ou multiplica) as linhas
+    const personal = [
+      ...CatalogService.ownedFilter(query.owned, userId),
+      ...CatalogService.listItems(query.scope, userId),
+    ];
     const order = CatalogService.orderOf(query, ranking.length > 0);
 
     const [docs, total] = await Promise.all([
       this.deps.publications.aggregate<Identified>([
         { $match: filter },
+        ...personal,
         ...ranking,
-        ...listItems,
         { $sort: order },
         { $skip: (query.page - 1) * CatalogService.PAGE_SIZE },
         { $limit: CatalogService.PAGE_SIZE },
         ...CatalogService.addMatchedIssue(issueIds),
       ]),
-      this.countRows(filter, listItems),
+      this.countRows(filter, personal),
     ]);
     const items = await this.withPersonalState(docs, userId);
     return PublicationPageFromResultSchema.parse({
@@ -325,6 +333,37 @@ export class CatalogService {
     ];
   }
 
+  /**
+   * "Tenho / Não tenho": junta a cada Publication um item ativo de quem vê
+   * na Collection, se houver, e guarda as que têm (`true`) ou não têm
+   * (`false`) um. O `$lookup` usa o prefixo `(userId, publicationId)` do
+   * índice único da Collection. Sem `owned`, nada.
+   */
+  private static ownedFilter(
+    owned: boolean | undefined,
+    userId: ObjectId,
+  ): Document[] {
+    if (owned === undefined) return [];
+    const item = CatalogService.OWNED_ITEM;
+    return [
+      {
+        $lookup: {
+          from: CollectionItemRepository.COLLECTION,
+          localField: "_id",
+          foreignField: "publicationId",
+          pipeline: [
+            { $match: { userId, deletedAt: null } },
+            { $limit: 1 },
+            { $project: { _id: 1 } },
+          ],
+          as: item,
+        },
+      },
+      { $match: { [`${item}.0`]: { $exists: owned } } },
+      { $unset: item },
+    ];
+  }
+
   /** O repositório dos itens de uma lista pessoal. */
   private listItemsOf(
     scope: PersonalScope,
@@ -334,16 +373,20 @@ export class CatalogService {
     return wishlistItems;
   }
 
-  /** Quantas linhas a busca tem: Publications no Catalog, itens numa lista pessoal. */
+  /**
+   * Quantas linhas a busca tem: Publications no Catalog, itens numa lista
+   * pessoal. `personal` são os estágios que filtram ou multiplicam as
+   * linhas pelas listas de quem vê; sem eles, basta contar.
+   */
   private async countRows(
     filter: Filter<Publication>,
-    listItems: Document[],
+    personal: Document[],
   ): Promise<number> {
     const { publications } = this.deps;
-    if (listItems.length === 0) return publications.count(filter);
+    if (personal.length === 0) return publications.count(filter);
     const [result] = await publications.aggregate<{ total: number }>([
       { $match: filter },
-      ...listItems,
+      ...personal,
       { $count: "total" },
     ]);
     return result?.total ?? 0;
