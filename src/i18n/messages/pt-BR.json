@@ -121,6 +121,7 @@
   "Collection": {
     "own": "Tenho",
     "removed": "Removida da sua coleção",
+    "moved": "Movida para sua coleção",
     "hint": {
       "off": "Adicionar à coleção",
       "on": "Tirar da coleção"

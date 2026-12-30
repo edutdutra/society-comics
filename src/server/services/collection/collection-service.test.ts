@@ -96,6 +96,7 @@ describe("add, com o item tirado antes", () => {
       publications: repos.publications,
       collectionItems: repos.collectionItems,
       wishlistItems: repos.wishlistItems,
+      wishlist: services.wishlist,
       now: () => times.shift() ?? new Date(),
     });
     const pub = await repos.publications.create(publication());
@@ -339,6 +340,40 @@ describe("undo", () => {
     expect(change.removedWishes).toEqual(wish.added);
     expect(await repos.wishlistItems.activeOf(owner, pub._id)).toEqual([]);
     expect(await ownedCovers(owner, pub._id)).toEqual([pub.source.sku]);
+  });
+
+  it('de um "comprei" tira o item e devolve o desejo', async () => {
+    const pub = await repos.publications.create(publication());
+    const id = pub._id.toHexString();
+    const wish = await services.wishlist.add(owner, id);
+    const purchase = await services.collection.add(owner, id);
+    expect(purchase.removedWishes).toEqual(wish.added);
+
+    const change = await services.collection.undo(owner, purchase);
+
+    expect(change.removed).toEqual(purchase.added);
+    expect(await ownedCovers(owner, pub._id)).toEqual([]);
+    expect(
+      (await repos.wishlistItems.activeOf(owner, pub._id)).map(
+        (item) => item.coverSku,
+      ),
+    ).toEqual([null]);
+  });
+
+  it("não devolve o desejo se o usuário continua com outra capa da Publication", async () => {
+    const pub = await repos.publications.create(publication());
+    const id = pub._id.toHexString();
+    await services.wishlist.add(owner, id);
+    const purchase = await services.collection.add(owner, id);
+    await repos.collectionItems.mark(
+      { userId: owner, publicationId: pub._id, coverSku: `${pub.source.sku}V` },
+      new Date(),
+    );
+
+    await services.collection.undo(owner, purchase);
+
+    expect(await ownedCovers(owner, pub._id)).toEqual([`${pub.source.sku}V`]);
+    expect(await repos.wishlistItems.activeOf(owner, pub._id)).toEqual([]);
   });
 
   it("ignora ids de outro usuário, inválidos ou já desfeitos", async () => {

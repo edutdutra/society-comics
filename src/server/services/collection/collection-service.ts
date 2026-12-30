@@ -10,12 +10,15 @@ import {
   CollectionChangeSchema,
 } from "@/server/schemas/collection/collection-change";
 import type { Publication } from "@/server/schemas/models/publication";
+import type { WishlistService } from "@/server/services/wishlist/wishlist-service";
 
 export type CollectionDeps = {
   publications: PublicationRepository;
   collectionItems: CollectionItemRepository;
   /** Para tirar os desejos que uma capa marcada atende. */
   wishlistItems: WishlistItemRepository;
+  /** Para o desfazer devolver esses desejos, com as regras da Wishlist. */
+  wishlist: Pick<WishlistService, "restore">;
   /** Relógio injetável para os testes. */
   now?: () => Date;
 };
@@ -107,10 +110,12 @@ export class CollectionService {
 
   /**
    * Desfaz uma escrita pela mudança que ela devolveu: tira os itens que
-   * entraram e devolve os que saíram, com o `addedAt` que tinham. Uma capa
-   * devolvida tira os desejos que ela atende, como no `add`. Ignora ids
-   * inválidos, de outro usuário ou já desfeitos, e devolve a mudança que
-   * fez. Os desejos de `removedWishes` ainda não voltam.
+   * entraram, devolve os que saíram, com o `addedAt` que tinham, e devolve
+   * os desejos que a escrita tinha atendido (o desfazer do "comprei"), se
+   * as regras da Wishlist deixam. Uma capa devolvida tira os desejos que
+   * ela atende, como no `add`. Ignora ids inválidos, de outro usuário ou já
+   * desfeitos, e devolve a mudança que fez; os desejos que voltaram não
+   * entram nela, porque `CollectionChange` só conta os que saíram.
    */
   async undo(
     userId: ObjectId,
@@ -130,6 +135,8 @@ export class CollectionService {
       added.push(item._id.toHexString());
       removedWishes.push(...(await this.removeFulfilledWishes(item)));
     }
+    // por último: o item do "comprei" já saiu, e o desejo pode voltar
+    await this.deps.wishlist.restore(userId, change.removedWishes);
     return CollectionChangeSchema.parse({ added, removed, removedWishes });
   }
 
