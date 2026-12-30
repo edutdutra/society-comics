@@ -11,6 +11,7 @@ import { PublicationCover } from "@/components/catalog/publication-cover";
 import { PublicationFacts } from "@/components/catalog/publication-facts";
 import { PublicationIssues } from "@/components/catalog/publication-issues";
 import { PublicationVariants } from "@/components/catalog/publication-variants";
+import { WantButton } from "@/components/catalog/want-button";
 import { getCurrentUserId, getServices } from "@/server/services";
 
 type PublicationDetailsProps = {
@@ -18,7 +19,8 @@ type PublicationDetailsProps = {
 };
 
 /**
- * A página de uma Publication: a capa, o "Tenho" da capa principal, os
+ * A página de uma Publication: a capa, o "Quero" (qualquer capa) e o
+ * "Tenho" (a capa principal), os
  * dados (com o Backfill quando falta algum), o aviso de pendente, as
  * edições originais, as capas variantes e, abaixo, outras da mesma
  * Publisher Collection. Lê o banco a cada visita: fica dentro de
@@ -60,6 +62,11 @@ export async function PublicationDetails({ params }: PublicationDetailsProps) {
               </h1>
             </div>
             <div className="flex flex-wrap justify-end gap-2">
+              <WantButton
+                publicationId={publication.id}
+                wanted={publication.wantsAnyCover}
+                labeled
+              />
               <OwnButton
                 publicationId={publication.id}
                 owned={publication.ownedCovers.includes(
@@ -83,6 +90,7 @@ export async function PublicationDetails({ params }: PublicationDetailsProps) {
             title={publication.title}
             variants={publication.variants}
             ownedCovers={publication.ownedCovers}
+            wantedCovers={publication.wantedCovers}
           />
         </div>
       </article>

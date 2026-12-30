@@ -188,8 +188,8 @@ export class CatalogService {
   }
 
   /**
-   * A Publication para a página dela, com as capas que quem vê tem, ou
-   * `null` se o id é inválido, não existe ou foi apagada.
+   * A Publication para a página dela, com as capas que quem vê tem e quer,
+   * ou `null` se o id é inválido, não existe ou foi apagada.
    */
   async getPublication(
     id: string,
@@ -198,10 +198,22 @@ export class CatalogService {
     if (!RegexUtils.OBJECT_ID_HEX.test(id)) return null;
     const doc = await this.deps.publications.findById(new ObjectId(id));
     if (!doc) return null;
-    const owned = await this.deps.collectionItems.activeOf(userId, doc._id);
-    const ownedCovers = owned.map((item) => item.coverSku);
+    const { collectionItems, wishlistItems } = this.deps;
+    const [owned, wishes] = await Promise.all([
+      collectionItems.activeOf(userId, doc._id),
+      wishlistItems.activeOf(userId, doc._id),
+    ]);
+    const wantedCovers: string[] = [];
+    for (const wish of wishes) {
+      if (wish.coverSku !== null) wantedCovers.push(wish.coverSku);
+    }
 
-    return PublicationDetailFromDocumentSchema.parse({ ...doc, ownedCovers });
+    return PublicationDetailFromDocumentSchema.parse({
+      ...doc,
+      ownedCovers: owned.map((item) => item.coverSku),
+      wantedCovers,
+      wantsAnyCover: wishes.some((wish) => wish.coverSku === null),
+    });
   }
 
   /**

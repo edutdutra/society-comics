@@ -1,32 +1,28 @@
 import { ObjectId } from "mongodb";
 import { RegexUtils } from "@/lib/regex-utils";
-import { NotFoundError } from "@/server/errors";
 import type { CollectionItemRepository } from "@/server/repositories/collection-item-repository";
 import { PersonalItemRepository } from "@/server/repositories/personal-item-repository";
-import type { PublicationRepository } from "@/server/repositories/publication-repository";
 import type { WishlistItemRepository } from "@/server/repositories/wishlist-item-repository";
 import {
   type CollectionChange,
   CollectionChangeSchema,
 } from "@/server/schemas/collection/collection-change";
-import type { Publication } from "@/server/schemas/models/publication";
+import {
+  type PersonalListDeps,
+  PersonalListService,
+} from "@/server/services/personal-list/personal-list-service";
 
-export type CollectionDeps = {
-  publications: PublicationRepository;
+export type CollectionDeps = PersonalListDeps & {
   collectionItems: CollectionItemRepository;
   /** Para tirar os desejos que uma capa marcada atende. */
   wishlistItems: WishlistItemRepository;
-  /** Relógio injetável para os testes. */
-  now?: () => Date;
 };
 
 /**
  * A Collection de um User (ver GLOSSARY.md): marcar e tirar as capas que
  * ele tem. Cada capa é um item; toda escrita devolve o que mudou.
  */
-export class CollectionService {
-  constructor(private readonly deps: CollectionDeps) {}
-
+export class CollectionService extends PersonalListService<CollectionDeps> {
   /**
    * Marca a capa da Publication (o SKU da principal ou de uma Variant; com
    * `null`, a principal) como do usuário: cada capa é um item. Uma capa que
@@ -41,7 +37,8 @@ export class CollectionService {
     coverSku: string | null = null,
   ): Promise<CollectionChange> {
     const publication = await this.findPublication(publicationId);
-    const cover = CollectionService.coverOf(publication, coverSku);
+    const cover = coverSku ?? publication.source.sku;
+    CollectionService.checkCover(publication, cover);
     const { item, marked } = await this.deps.collectionItems.mark(
       { userId, publicationId: publication._id, coverSku: cover },
       this.now(),
@@ -131,48 +128,5 @@ export class CollectionService {
       removedWishes.push(...(await this.removeFulfilledWishes(item)));
     }
     return CollectionChangeSchema.parse({ added, removed, removedWishes });
-  }
-
-  /**
-   * O SKU da capa: o dado, se é da principal ou de uma Variant da
-   * Publication; com `null`, o da principal. Senão, `cover_not_found`.
-   */
-  private static coverOf(
-    publication: Publication,
-    coverSku: string | null,
-  ): string {
-    if (coverSku === null) return publication.source.sku;
-    const skus = [
-      publication.source.sku,
-      ...publication.variants.map((v) => v.sku),
-    ];
-    if (skus.includes(coverSku)) return coverSku;
-    throw new NotFoundError(
-      "cover_not_found",
-      `Cover ${coverSku} is not a cover of publication ${publication._id.toHexString()}`,
-      { context: { publicationId: publication._id.toHexString(), coverSku } },
-    );
-  }
-
-  /** A Publication, ou `publication_not_found` se o id é inválido, não existe ou foi apagada. */
-  private async findPublication(publicationId: string): Promise<Publication> {
-    let publication = null;
-    if (RegexUtils.OBJECT_ID_HEX.test(publicationId)) {
-      publication = await this.deps.publications.findById(
-        new ObjectId(publicationId),
-      );
-    }
-    if (!publication) {
-      throw new NotFoundError(
-        "publication_not_found",
-        `Publication ${publicationId} not found`,
-        { context: { publicationId } },
-      );
-    }
-    return publication;
-  }
-
-  private now(): Date {
-    return this.deps.now?.() ?? new Date();
   }
 }

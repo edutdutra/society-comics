@@ -1,23 +1,22 @@
 import { ObjectId } from "mongodb";
 import { RegexUtils } from "@/lib/regex-utils";
-import { ConflictError, NotFoundError } from "@/server/errors";
+import { ConflictError } from "@/server/errors";
 import type { CollectionItemRepository } from "@/server/repositories/collection-item-repository";
 import { PersonalItemRepository } from "@/server/repositories/personal-item-repository";
-import type { PublicationRepository } from "@/server/repositories/publication-repository";
 import type { WishlistItemRepository } from "@/server/repositories/wishlist-item-repository";
-import type { Publication } from "@/server/schemas/models/publication";
 import type { WishlistItem } from "@/server/schemas/models/wishlist-item";
 import {
   type WishlistChange,
   WishlistChangeSchema,
 } from "@/server/schemas/wishlist/wishlist-change";
+import {
+  type PersonalListDeps,
+  PersonalListService,
+} from "@/server/services/personal-list/personal-list-service";
 
-export type WishlistDeps = {
-  publications: PublicationRepository;
+export type WishlistDeps = PersonalListDeps & {
   wishlistItems: WishlistItemRepository;
   collectionItems: CollectionItemRepository;
-  /** Relógio injetável para os testes. */
-  now?: () => Date;
 };
 
 /**
@@ -26,30 +25,39 @@ export type WishlistDeps = {
  * específicas, nunca os dois; e não se quer o que já se tem. Toda escrita
  * devolve o que mudou.
  */
-export class WishlistService {
-  constructor(private readonly deps: WishlistDeps) {}
-
+export class WishlistService extends PersonalListService<WishlistDeps> {
   /**
-   * Quer qualquer capa da Publication. O "qualquer capa" troca os desejos
-   * por capas específicas, que vão em `removed`; repetir não muda nada.
-   * Se o usuário já tem alguma capa dela: `wish_cover_owned`.
+   * Quer a capa da Publication (o SKU da principal ou de uma Variant) ou,
+   * com `null`, qualquer capa. Uma capa específica troca o "qualquer capa",
+   * e o "qualquer capa" troca as capas específicas: o que saiu vai em
+   * `removed`. Repetir não muda nada. Uma capa que não é da Publication dá
+   * `cover_not_found`; uma capa que o usuário tem, ou "qualquer capa" de
+   * uma Publication da qual ele tem alguma, `wish_cover_owned`.
    */
-  async add(userId: ObjectId, publicationId: string): Promise<WishlistChange> {
+  async add(
+    userId: ObjectId,
+    publicationId: string,
+    coverSku: string | null = null,
+  ): Promise<WishlistChange> {
     const publication = await this.findPublication(publicationId);
+    if (coverSku !== null) WishlistService.checkCover(publication, coverSku);
     const { collectionItems, wishlistItems } = this.deps;
     const owned = await collectionItems.activeOf(userId, publication._id);
-    if (owned.length > 0) {
+    const ownsIt = owned.some(
+      (item) => coverSku === null || item.coverSku === coverSku,
+    );
+    if (ownsIt) {
       throw new ConflictError(
         "wish_cover_owned",
-        `User already owns a cover of publication ${publicationId}`,
-        { context: { publicationId } },
+        `User already owns cover ${coverSku ?? "any"} of publication ${publicationId}`,
+        { context: { publicationId, coverSku } },
       );
     }
 
-    // o "qualquer capa" entra antes de os específicos saírem: se a
-    // marcação falha, os desejos continuam como estavam
+    // o desejo entra antes de os que ele troca saírem: se a marcação
+    // falha, os desejos continuam como estavam
     const { item, marked } = await wishlistItems.mark(
-      { userId, publicationId: publication._id, coverSku: null },
+      { userId, publicationId: publication._id, coverSku },
       this.now(),
     );
     const added: string[] = [];
@@ -57,7 +65,8 @@ export class WishlistService {
     const removed: string[] = [];
     const current = await wishlistItems.activeOf(userId, publication._id);
     for (const wish of current) {
-      if (wish.coverSku === null) continue;
+      // o "qualquer capa" e as capas específicas não convivem
+      if ((wish.coverSku === null) === (coverSku === null)) continue;
       await wishlistItems.softDelete(wish._id);
       removed.push(wish._id.toHexString());
     }
@@ -65,19 +74,21 @@ export class WishlistService {
   }
 
   /**
-   * Tira da Wishlist todos os desejos do usuário na Publication, inclusive
-   * o "qualquer capa". Não confere a Publication: tirar o que não existe
-   * não muda nada.
+   * Tira da Wishlist o desejo pela capa dada (`null` é o "qualquer capa")
+   * ou, sem ela, todos os desejos do usuário na Publication. Não confere a
+   * Publication: tirar o que não existe não muda nada.
    */
   async remove(
     userId: ObjectId,
     publicationId: string,
+    coverSku?: string | null,
   ): Promise<WishlistChange> {
     const removed: string[] = [];
     if (RegexUtils.OBJECT_ID_HEX.test(publicationId)) {
       const wishes = await this.deps.wishlistItems.activeOf(
         userId,
         new ObjectId(publicationId),
+        coverSku,
       );
       for (const wish of wishes) {
         await this.deps.wishlistItems.softDelete(wish._id);
@@ -134,27 +145,5 @@ export class WishlistService {
     const ownsCover = owned.some((item) => item.coverSku === coverSku);
     const wantsAny = active.some((item) => item.coverSku === null);
     return !ownsCover && !wantsAny;
-  }
-
-  /** A Publication, ou `publication_not_found` se o id é inválido, não existe ou foi apagada. */
-  private async findPublication(publicationId: string): Promise<Publication> {
-    let publication = null;
-    if (RegexUtils.OBJECT_ID_HEX.test(publicationId)) {
-      publication = await this.deps.publications.findById(
-        new ObjectId(publicationId),
-      );
-    }
-    if (!publication) {
-      throw new NotFoundError(
-        "publication_not_found",
-        `Publication ${publicationId} not found`,
-        { context: { publicationId } },
-      );
-    }
-    return publication;
-  }
-
-  private now(): Date {
-    return this.deps.now?.() ?? new Date();
   }
 }

@@ -129,6 +129,7 @@
   },
   "Wishlist": {
     "want": "Quero",
+    "wantVariant": "Quero a capa variante {number}",
     "removed": "Removida da lista de desejos",
     "hint": {
       "off": "Adicionar à lista de desejos",

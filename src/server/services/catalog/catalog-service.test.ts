@@ -862,7 +862,31 @@ describe("getPublication", () => {
       backfillable: true,
       mainCoverSku: saved.source.sku,
       ownedCovers: [],
+      wantedCovers: [],
+      wantsAnyCover: false,
     });
+  });
+
+  it('wantedCovers traz as capas específicas que quem vê quer, e wantsAnyCover, o "qualquer capa"', async () => {
+    const [specific, any] = await seed(
+      publication({ variants: [{ sku: "TSTWV", coverUrl: null }] }),
+      publication(),
+    );
+    if (!specific || !any) throw new Error("seed");
+    const specificId = specific._id.toHexString();
+    await services.wishlist.add(viewer, specificId, "TSTWV");
+    await services.wishlist.add(viewer, specificId, specific.source.sku);
+    await services.wishlist.remove(viewer, specificId, specific.source.sku);
+    await services.wishlist.add(viewer, any._id.toHexString());
+
+    const specificDetail = await catalog.getPublication(specificId);
+    const anyDetail = await catalog.getPublication(any._id.toHexString());
+
+    expect(specificDetail).toMatchObject({
+      wantedCovers: ["TSTWV"],
+      wantsAnyCover: false,
+    });
+    expect(anyDetail).toMatchObject({ wantedCovers: [], wantsAnyCover: true });
   });
 
   it("ownedCovers traz as capas que quem vê tem, só as ativas", async () => {
