@@ -24,7 +24,7 @@ const catalog = {
     services.catalog.searchPublications(query, viewer),
   collectionNeighbors: (id: string) =>
     services.catalog.collectionNeighbors(id, viewer),
-  getPublication: (id: string) => services.catalog.getPublication(id),
+  getPublication: (id: string) => services.catalog.getPublication(id, viewer),
   filterOptions: (scope: CatalogScope = "catalog") =>
     services.catalog.filterOptions(scope, viewer),
 };
@@ -860,7 +860,34 @@ describe("getPublication", () => {
       unparsed: ["Prévia"],
       // a Variant TSTV2 está sem capa
       backfillable: true,
+      mainCoverSku: saved.source.sku,
+      ownedCovers: [],
     });
+  });
+
+  it("ownedCovers traz as capas que quem vê tem, só as ativas", async () => {
+    const saved = await repos.publications.create(
+      publication({
+        variants: [
+          { sku: "TSTOW1", coverUrl: null },
+          { sku: "TSTOW2", coverUrl: null },
+        ],
+      }),
+    );
+    const id = saved._id.toHexString();
+    await services.collection.add(viewer, id);
+    await services.collection.add(viewer, id, "TSTOW1");
+    await services.collection.add(viewer, id, "TSTOW2");
+    await services.collection.remove(viewer, id, "TSTOW2");
+    const other = (await repos.users.create({ isOwner: false, name: "Outra" }))
+      ._id;
+    await services.collection.add(other, id, "TSTOW2");
+
+    const detail = await catalog.getPublication(id);
+
+    expect(detail?.ownedCovers.sort()).toEqual(
+      [saved.source.sku, "TSTOW1"].sort(),
+    );
   });
 
   it("traz null nos dados ausentes", async () => {

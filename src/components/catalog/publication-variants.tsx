@@ -2,25 +2,33 @@
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { OwnButton } from "@/components/catalog/own-button";
 import { PublicationCover } from "@/components/catalog/publication-cover";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { PublicationDetail } from "@/server/schemas/catalog/publication-detail";
 
 type PublicationVariantsProps = {
+  publicationId: string;
   title: string;
   variants: PublicationDetail["variants"];
+  /** Os SKUs das capas que quem vê tem. */
+  ownedCovers: string[];
 };
 
 /**
- * As capas variantes em miniatura; tocar numa a abre ampliada. Sem
- * variantes, a seção não aparece.
+ * As capas variantes em miniatura; tocar numa a abre ampliada, e o
+ * "Tenho" embaixo de cada uma marca aquela capa. Sem variantes, a seção não
+ * aparece.
  */
 export function PublicationVariants({
+  publicationId,
   title,
   variants,
+  ownedCovers,
 }: PublicationVariantsProps) {
   const t = useTranslations("Publication.variants");
   const tCover = useTranslations("Publication");
+  const tCollection = useTranslations("Collection");
   const [open, setOpen] = useState<number | null>(null);
   if (variants.length === 0) return null;
 
@@ -38,7 +46,7 @@ export function PublicationVariants({
       </h2>
       <ul className="flex flex-wrap gap-3">
         {variants.map((variant, index) => (
-          <li key={variant.sku}>
+          <li key={variant.sku} className="flex w-24 flex-col gap-2">
             <button
               type="button"
               aria-label={label(index)}
@@ -53,6 +61,14 @@ export function PublicationVariants({
                 className="rounded-[6px]"
               />
             </button>
+            <OwnButton
+              publicationId={publicationId}
+              owned={ownedCovers.includes(variant.sku)}
+              coverSku={variant.sku}
+              labeled
+              label={tCollection("ownVariant", { number: index + 1 })}
+              className="w-full"
+            />
           </li>
         ))}
       </ul>
