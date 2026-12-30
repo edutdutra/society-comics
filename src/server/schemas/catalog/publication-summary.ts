@@ -24,7 +24,7 @@ export const PublicationSummarySchema = z.object({
   matchedIssue: PublicationIssueSchema.nullable(),
   /**
    * Numa lista pessoal, a capa do item (e `coverUrl` é a imagem dela); no
-   * Catalog, `null`. A mesma Publication pode aparecer com duas capas: a
+   * Catalog e no desejo "qualquer capa", `null`. A mesma Publication pode aparecer com duas capas: a
    * chave do cartão é o `id` mais o `coverSku`.
    */
   coverSku: z.string().nullable(),
@@ -53,7 +53,8 @@ export const PublicationSummaryFromDocumentSchema = PublicationSchema.pick({
 })
   .extend({
     matchedIssue: PublicationIssueFromRefSchema.optional(),
-    listItem: z.object({ coverSku: z.string() }).optional(),
+    /** O item da lista pessoal; na Wishlist, `coverSku` nulo é "qualquer capa". */
+    listItem: z.object({ coverSku: z.string().nullable() }).optional(),
     owned: z.boolean(),
     wanted: z.boolean(),
   })
@@ -76,12 +77,12 @@ export const PublicationSummaryFromDocumentSchema = PublicationSchema.pick({
   .pipe(PublicationSummarySchema);
 
 /**
- * A imagem da capa: a da variante com o SKU dado ou, sem ele ou se a
- * variante não existe mais, a principal.
+ * A imagem da capa: a da variante com o SKU dado ou, sem ele (no Catalog e
+ * no "qualquer capa") ou se a variante não existe mais, a principal.
  */
 function coverUrlOf(
   doc: Pick<Publication, "coverUrl" | "variants">,
-  coverSku: string | undefined,
+  coverSku: string | null | undefined,
 ): string | null {
   const variant = doc.variants.find((v) => v.sku === coverSku);
   if (variant) return variant.coverUrl;

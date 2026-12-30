@@ -21,17 +21,29 @@ type ListScopeConfig = {
   path: string;
   /** As ordens que a lista oferece; a primeira é o padrão, sem `ordem` no endereço. */
   sorts: [SortParam, ...SortParam[]];
+  /** O namespace dos textos da página no `pt-BR.json` (título, total, rótulo da grade). */
+  messages: "Catalog" | "MyCollection" | "MyWishlist";
 };
 
 /**
  * O que muda entre as páginas que mostram Publications em cartões:
- * "Publicações" (o Catalog) e "Minha coleção". A busca, os filtros, a grade
- * e as páginas são os mesmos.
+ * "Publicações" (o Catalog), "Minha coleção" e "Lista de desejos". A busca,
+ * os filtros, a grade e as páginas são os mesmos.
  */
 export const LIST_SCOPES: Record<CatalogScope, ListScopeConfig> = {
-  catalog: { path: "/", sorts: ["recentes", "titulo", "numero"] },
+  catalog: {
+    path: "/",
+    sorts: ["recentes", "titulo", "numero"],
+    messages: "Catalog",
+  },
   collection: {
     path: "/minha-colecao",
     sorts: ["adicionadas", "recentes", "titulo", "numero"],
+    messages: "MyCollection",
+  },
+  wishlist: {
+    path: "/lista-de-desejos",
+    sorts: ["recentes", "adicionadas", "titulo", "numero"],
+    messages: "MyWishlist",
   },
 };

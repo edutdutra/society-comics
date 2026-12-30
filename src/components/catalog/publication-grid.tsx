@@ -1,5 +1,6 @@
 import { useTranslations } from "next-intl";
 import { PublicationCard } from "@/components/catalog/publication-card";
+import { LIST_SCOPES } from "@/config/list-scopes";
 import type { CatalogScope } from "@/server/schemas/catalog/catalog-query";
 import type { PublicationSummary } from "@/server/schemas/catalog/publication-summary";
 
@@ -17,15 +18,12 @@ type PublicationGridProps = {
  * mesma Publication pode vir com duas capas: a chave leva o `coverSku`.
  */
 export function PublicationGrid({ items, scope }: PublicationGridProps) {
-  const tCatalog = useTranslations("Catalog");
-  const tCollection = useTranslations("MyCollection");
-  let label = tCatalog("listLabel");
-  if (scope === "collection") label = tCollection("listLabel");
+  const t = useTranslations(LIST_SCOPES[scope].messages);
   return (
-    <ul aria-label={label} className={PUBLICATION_GRID}>
+    <ul aria-label={t("listLabel")} className={PUBLICATION_GRID}>
       {items.map((publication) => (
         <li key={`${publication.id}:${publication.coverSku}`}>
-          <PublicationCard publication={publication} />
+          <PublicationCard publication={publication} scope={scope} />
         </li>
       ))}
     </ul>

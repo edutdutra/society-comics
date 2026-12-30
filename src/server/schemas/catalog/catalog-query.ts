@@ -8,9 +8,9 @@ export const CatalogSortSchema = z.enum(["recent", "title", "number", "added"]);
 
 /**
  * De onde vêm as Publications: o Catalog inteiro ou uma lista pessoal de
- * quem vê, que mostra um cartão por item (capa).
+ * quem vê (a Collection ou a Wishlist), que mostra um cartão por item.
  */
-export const CatalogScopeSchema = z.enum(["catalog", "collection"]);
+export const CatalogScopeSchema = z.enum(["catalog", "collection", "wishlist"]);
 
 /**
  * Número de página: a partir de 1. Acima do máximo, o deslocamento no banco
@@ -46,5 +46,7 @@ export const CatalogQuerySchema = z
 
 export type CatalogSort = z.output<typeof CatalogSortSchema>;
 export type CatalogScope = z.output<typeof CatalogScopeSchema>;
+/** As listas pessoais: os escopos com um item de quem vê por linha. */
+export type PersonalScope = Exclude<CatalogScope, "catalog">;
 export type CatalogQuery = z.output<typeof CatalogQuerySchema>;
 export type CatalogQueryInput = z.input<typeof CatalogQuerySchema>;

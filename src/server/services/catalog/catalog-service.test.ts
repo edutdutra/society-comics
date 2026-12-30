@@ -1294,3 +1294,122 @@ describe("wanted: se quem vê quer alguma capa", () => {
     ]);
   });
 });
+
+describe("escopo wishlist: Lista de desejos", () => {
+  /** Põe a capa (ou `null`, qualquer capa) na Wishlist de quem vê, no momento dado. */
+  const wish = (
+    pub: { _id: ObjectId },
+    coverSku: string | null,
+    addedAt = new Date(),
+  ) =>
+    repos.wishlistItems.mark(
+      { userId: viewer, publicationId: pub._id, coverSku },
+      addedAt,
+    );
+
+  const wanted = (query: Partial<CatalogQueryInput> = {}) =>
+    catalog.searchPublications({
+      scope: "wishlist",
+      sort: "recent",
+      page: 1,
+      ...query,
+    });
+
+  it("tem um cartão por desejo: qualquer capa mostra a principal, com coverSku nulo, e a específica, a dela", async () => {
+    const [qualquer, especifica] = await seedEach(
+      publication({
+        title: "Qualquer capa",
+        releaseDate: "2026-02-01",
+        coverUrl: "https://cdn.fake.test/qualquer.webp",
+        variants: [{ sku: "TSTQV", coverUrl: null }],
+      }),
+      publication({
+        title: "Capa específica",
+        releaseDate: "2026-01-01",
+        coverUrl: "https://cdn.fake.test/principal.webp",
+        variants: [
+          { sku: "TSTEV", coverUrl: "https://cdn.fake.test/variante.webp" },
+        ],
+      }),
+      publication({ title: "Fora da lista" }),
+    );
+    await services.wishlist.add(viewer, qualquer._id.toHexString());
+    await wish(especifica, "TSTEV");
+
+    const page = await wanted();
+
+    expect(page.total).toBe(2);
+    expect(
+      page.items.map(({ title, coverSku, coverUrl, wanted, owned }) => ({
+        title,
+        coverSku,
+        coverUrl,
+        wanted,
+        owned,
+      })),
+    ).toEqual([
+      {
+        title: "Qualquer capa",
+        coverSku: null,
+        coverUrl: "https://cdn.fake.test/qualquer.webp",
+        wanted: true,
+        owned: false,
+      },
+      {
+        title: "Capa específica",
+        coverSku: "TSTEV",
+        coverUrl: "https://cdn.fake.test/variante.webp",
+        wanted: true,
+        owned: false,
+      },
+    ]);
+  });
+
+  it("recent põe os lançamentos recentes primeiro, e added, o último desejo", async () => {
+    const [a, b, c] = await seedEach(
+      publication({ title: "A", releaseDate: "2026-01-01" }),
+      publication({ title: "B", releaseDate: "2026-03-01" }),
+      publication({ title: "C", releaseDate: "2026-02-01" }),
+    );
+    await wish(a, null, new Date("2026-05-03"));
+    await wish(b, null, new Date("2026-05-01"));
+    await wish(c, null, new Date("2026-05-02"));
+
+    expect(titles(await wanted())).toEqual(["B", "C", "A"]);
+    expect(titles(await wanted({ sort: "added" }))).toEqual(["A", "C", "B"]);
+  });
+
+  it("não mostra os desejos tirados nem os da Collection", async () => {
+    const [tirado, tenho] = await seedEach(
+      publication({ title: "Tirado" }),
+      publication({ title: "Tenho" }),
+    );
+    await services.wishlist.add(viewer, tirado._id.toHexString());
+    await services.wishlist.remove(viewer, tirado._id.toHexString());
+    await services.collection.add(viewer, tenho._id.toHexString());
+
+    const page = await wanted();
+
+    expect(page.items).toEqual([]);
+    expect(page.total).toBe(0);
+  });
+
+  it("filterOptions só oferece as Publisher Collections da lista", async () => {
+    const [saga, outra] = await seedEach(
+      publication({
+        title: "Saga 1",
+        publisherCollection: { code: "SAGA", name: "A Saga", number: "1" },
+      }),
+      publication({
+        title: "Outra 1",
+        publisherCollection: { code: "OUTRA", name: "Outra", number: "1" },
+      }),
+    );
+    await wish(saga, null);
+    await services.collection.add(viewer, outra._id.toHexString());
+
+    expect(await catalog.filterOptions("wishlist")).toEqual({
+      publisherCollections: [{ code: "SAGA", name: "A Saga" }],
+    });
+  });
+});

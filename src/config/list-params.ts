@@ -69,4 +69,5 @@ const listQuerySchema = (scope: CatalogScope) => {
 export const LIST_QUERY_SCHEMAS = {
   catalog: listQuerySchema("catalog"),
   collection: listQuerySchema("collection"),
+  wishlist: listQuerySchema("wishlist"),
 } satisfies Record<CatalogScope, ReturnType<typeof listQuerySchema>>;
