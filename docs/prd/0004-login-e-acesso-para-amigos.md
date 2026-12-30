@@ -2,7 +2,7 @@
 
 **Status:** aprovado
 **Spec:** [0004](../specs/0004-login-e-acesso-para-amigos.md)
-**Issues:** –
+**Issues:** [#72](https://github.com/edutdutra/society-comics/issues/72), [#73](https://github.com/edutdutra/society-comics/issues/73), [#74](https://github.com/edutdutra/society-comics/issues/74), [#75](https://github.com/edutdutra/society-comics/issues/75), [#76](https://github.com/edutdutra/society-comics/issues/76), [#77](https://github.com/edutdutra/society-comics/issues/77), [#78](https://github.com/edutdutra/society-comics/issues/78)
 
 ## Problema
 
