@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ItemIdsSchema } from "@/server/schemas/personal-items/item-ids";
 
 /**
  * O que uma escrita na Wishlist mudou, pelos ids dos desejos. É também o
@@ -6,9 +7,9 @@ import { z } from "zod";
  */
 export const WishlistChangeSchema = z.object({
   /** Os desejos que entraram (ou voltaram). */
-  added: z.array(z.string()),
+  added: ItemIdsSchema,
   /** Os desejos que saíram. */
-  removed: z.array(z.string()),
+  removed: ItemIdsSchema,
 });
 
 export type WishlistChange = z.output<typeof WishlistChangeSchema>;

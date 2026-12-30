@@ -6,6 +6,7 @@ import { ServiceUnavailableError, validate } from "@/server/errors";
 import { AddToCollectionSchema } from "@/server/schemas/collection/add-to-collection";
 import { CollectionChangeSchema } from "@/server/schemas/collection/collection-change";
 import { AddToWishlistSchema } from "@/server/schemas/wishlist/add-to-wishlist";
+import { WishlistChangeSchema } from "@/server/schemas/wishlist/wishlist-change";
 import type { Services } from "@/server/services";
 
 export type ApiDeps = {
@@ -93,6 +94,16 @@ export function createApi(deps: ApiDeps) {
           deps.getCurrentUserId(),
         ]);
         return c.json(await wishlist.add(userId, publicationId));
+      })
+      // Wishlist: desfaz uma escrita pela mudança que ela devolveu
+      .post("/wishlist/undo", async (c) => {
+        const body = await c.req.json().catch(() => null);
+        const change = validate(WishlistChangeSchema, body);
+        const [{ wishlist }, userId] = await Promise.all([
+          deps.getServices(),
+          deps.getCurrentUserId(),
+        ]);
+        return c.json(await wishlist.undo(userId, change));
       })
       // Wishlist: tira todos os desejos da Publication
       .delete("/wishlist/:publicationId", async (c) => {

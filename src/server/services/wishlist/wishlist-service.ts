@@ -2,9 +2,11 @@ import { ObjectId } from "mongodb";
 import { RegexUtils } from "@/lib/regex-utils";
 import { ConflictError, NotFoundError } from "@/server/errors";
 import type { CollectionItemRepository } from "@/server/repositories/collection-item-repository";
+import { PersonalItemRepository } from "@/server/repositories/personal-item-repository";
 import type { PublicationRepository } from "@/server/repositories/publication-repository";
 import type { WishlistItemRepository } from "@/server/repositories/wishlist-item-repository";
 import type { Publication } from "@/server/schemas/models/publication";
+import type { WishlistItem } from "@/server/schemas/models/wishlist-item";
 import {
   type WishlistChange,
   WishlistChangeSchema,
@@ -83,6 +85,55 @@ export class WishlistService {
       }
     }
     return WishlistChangeSchema.parse({ added: [], removed });
+  }
+
+  /**
+   * Desfaz uma escrita pela mudança que ela devolveu: tira os desejos que
+   * entraram e devolve os que saíram, com o `addedAt` que tinham. Não
+   * devolve um desejo que fere as regras da Wishlist (ver `canRestore`).
+   * Ignora ids inválidos, de outro usuário ou já desfeitos, e devolve a
+   * mudança que fez.
+   */
+  async undo(
+    userId: ObjectId,
+    change: WishlistChange,
+  ): Promise<WishlistChange> {
+    const { wishlistItems } = this.deps;
+    // tira antes de devolver: desfazer um "qualquer capa" tira ele e só
+    // então devolve as capas específicas que ele tinha trocado
+    const removed: string[] = [];
+    for (const id of PersonalItemRepository.validIds(change.added)) {
+      const wish = await wishlistItems.removeOwn(userId, id);
+      if (wish) removed.push(wish._id.toHexString());
+    }
+    const added: string[] = [];
+    for (const id of PersonalItemRepository.validIds(change.removed)) {
+      const filter = { _id: id, userId };
+      const wish = await wishlistItems.findOne(filter, { withDeleted: true });
+      if (!wish || !(await this.canRestore(wish))) continue;
+      const restored = await wishlistItems.restoreOwn(userId, id);
+      if (restored) added.push(restored._id.toHexString());
+    }
+    return WishlistChangeSchema.parse({ added, removed });
+  }
+
+  /**
+   * Se o desejo pode voltar sem ferir as regras: o usuário não tem a capa
+   * (nem, no "qualquer capa", capa nenhuma da Publication), e ele não
+   * passaria a conviver com o "qualquer capa" e capas específicas juntos.
+   * A conferência e a restauração não são atômicas: duas abas escrevendo ao
+   * mesmo tempo poderiam furar a regra, o que a spec 0003 aceita com um
+   * usuário só.
+   */
+  private async canRestore(wish: WishlistItem): Promise<boolean> {
+    const { collectionItems, wishlistItems } = this.deps;
+    const { userId, publicationId, coverSku } = wish;
+    const owned = await collectionItems.activeOf(userId, publicationId);
+    const active = await wishlistItems.activeOf(userId, publicationId);
+    if (coverSku === null) return owned.length === 0 && active.length === 0;
+    const ownsCover = owned.some((item) => item.coverSku === coverSku);
+    const wantsAny = active.some((item) => item.coverSku === null);
+    return !ownsCover && !wantsAny;
   }
 
   /** A Publication, ou `publication_not_found` se o id é inválido, não existe ou foi apagada. */

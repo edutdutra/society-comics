@@ -2,6 +2,7 @@ import { ObjectId } from "mongodb";
 import { RegexUtils } from "@/lib/regex-utils";
 import { NotFoundError } from "@/server/errors";
 import type { CollectionItemRepository } from "@/server/repositories/collection-item-repository";
+import { PersonalItemRepository } from "@/server/repositories/personal-item-repository";
 import type { PublicationRepository } from "@/server/repositories/publication-repository";
 import type { WishlistItemRepository } from "@/server/repositories/wishlist-item-repository";
 import {
@@ -117,25 +118,19 @@ export class CollectionService {
   ): Promise<CollectionChange> {
     const { collectionItems } = this.deps;
     const removed: string[] = [];
-    for (const id of CollectionService.objectIds(change.added)) {
+    for (const id of PersonalItemRepository.validIds(change.added)) {
       const item = await collectionItems.removeOwn(userId, id);
       if (item) removed.push(item._id.toHexString());
     }
     const added: string[] = [];
     const removedWishes: string[] = [];
-    for (const id of CollectionService.objectIds(change.removed)) {
+    for (const id of PersonalItemRepository.validIds(change.removed)) {
       const item = await collectionItems.restoreOwn(userId, id);
       if (!item) continue;
       added.push(item._id.toHexString());
       removedWishes.push(...(await this.removeFulfilledWishes(item)));
     }
     return CollectionChangeSchema.parse({ added, removed, removedWishes });
-  }
-
-  /** Os ids válidos, sem repetição. */
-  private static objectIds(ids: string[]): ObjectId[] {
-    const valid = ids.filter((id) => RegexUtils.OBJECT_ID_HEX.test(id));
-    return [...new Set(valid)].map((id) => new ObjectId(id));
   }
 
   /** A Publication, ou `publication_not_found` se o id é inválido, não existe ou foi apagada. */

@@ -1,4 +1,5 @@
-import type { Filter, ObjectId } from "mongodb";
+import { type Filter, ObjectId } from "mongodb";
+import { RegexUtils } from "@/lib/regex-utils";
 import { NotFoundError } from "@/server/errors";
 import {
   BaseRepository,
@@ -31,6 +32,12 @@ export type CoverRef<T extends PersonalItem> = Pick<
 export abstract class PersonalItemRepository<
   T extends PersonalItem,
 > extends BaseRepository<T> {
+  /** Os ids válidos (hex de um ObjectId), sem repetição: o que um desfazer recebe vem de fora. */
+  static validIds(ids: string[]): ObjectId[] {
+    const valid = ids.filter((id) => RegexUtils.OBJECT_ID_HEX.test(id));
+    return [...new Set(valid)].map((id) => new ObjectId(id));
+  }
+
   async ensureIndexes() {
     await this.collection.createIndexes([
       // um único documento por capa, apagados incluídos: tirar e marcar de
