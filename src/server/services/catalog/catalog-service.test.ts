@@ -1116,6 +1116,78 @@ describe("owned: se quem vê tem alguma capa", () => {
   });
 });
 
+describe('filtro owned: "Tenho / Não tenho"', () => {
+  const filtered = (filters: Partial<CatalogQueryInput>) =>
+    catalog.searchPublications({ sort: "title", page: 1, ...filters });
+
+  beforeEach(async () => {
+    const saga = { code: "SAGA", name: "A Saga" };
+    const [saga1, saga2, , avulsa, tirada] = await seedEach(
+      publication({
+        title: "Saga 1",
+        publisherCollection: { ...saga, number: "1" },
+        variants: [{ sku: "SAGA1V", coverUrl: null }],
+      }),
+      publication({
+        title: "Saga 2",
+        publisherCollection: { ...saga, number: "2" },
+        isPreSale: true,
+      }),
+      publication({
+        title: "Saga 3",
+        publisherCollection: { ...saga, number: "3" },
+      }),
+      publication({ title: "Avulsa" }),
+      publication({ title: "Tirada" }),
+    );
+    // duas capas da mesma Publication contam uma vez
+    await services.collection.add(viewer, saga1._id.toHexString());
+    await services.collection.add(viewer, saga1._id.toHexString(), "SAGA1V");
+    await services.collection.add(viewer, saga2._id.toHexString());
+    await services.collection.add(viewer, tirada._id.toHexString());
+    await services.collection.remove(viewer, tirada._id.toHexString());
+    const other = (await repos.users.create({ isOwner: false, name: "Outra" }))
+      ._id;
+    await services.collection.add(other, avulsa._id.toHexString());
+  });
+
+  it("owned: true guarda só as que quem vê tem, uma vez cada, e o total conta só elas", async () => {
+    const page = await filtered({ owned: true });
+
+    expect(titles(page)).toEqual(["Saga 1", "Saga 2"]);
+    expect(page.total).toBe(2);
+  });
+
+  it("owned: false guarda as que quem vê não tem: as de outro usuário e as tiradas entram", async () => {
+    const page = await filtered({ owned: false });
+
+    expect(titles(page)).toEqual(["Avulsa", "Saga 3", "Tirada"]);
+    expect(page.total).toBe(3);
+  });
+
+  it("combina com o texto e com os outros filtros", async () => {
+    const missing = await filtered({
+      owned: false,
+      publisherCollection: "SAGA",
+    });
+    const ownedPreSale = await filtered({ owned: true, preSale: true });
+    const ownedText = await filtered({ owned: true, text: "saga 1" });
+
+    expect(titles(missing)).toEqual(["Saga 3"]);
+    expect(titles(ownedPreSale)).toEqual(["Saga 2"]);
+    expect(titles(ownedText)).toEqual(["Saga 1"]);
+  });
+
+  it.each<CatalogScope>([
+    "collection",
+    "wishlist",
+  ])("owned no escopo %s dá validation_failed", async (scope) => {
+    await expect(filtered({ scope, owned: true })).rejects.toMatchObject({
+      code: "validation_failed",
+    });
+  });
+});
+
 describe("escopo collection: Minha coleção", () => {
   /** Marca a capa como do usuário, no momento dado. */
   const mark = (

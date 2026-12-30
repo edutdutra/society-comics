@@ -84,7 +84,7 @@ test("um endereço com parâmetros inválidos mostra a lista normalmente", async
   page,
 }) => {
   await page.goto(
-    "/?colecao=&ordem=xyz&pre-venda=talvez&pendentes=sim&pagina=-3",
+    "/?colecao=&ordem=xyz&pre-venda=talvez&pendentes=sim&tenho=talvez&pagina=-3",
   );
   await expect(page.getByText("30 publicações", { exact: true })).toBeVisible();
   await expect(items(page)).toHaveCount(24);

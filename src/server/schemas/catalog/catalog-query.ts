@@ -36,12 +36,21 @@ export const CatalogQuerySchema = z
     preSale: z.literal(true).optional(),
     /** Só as pendentes. */
     pending: z.literal(true).optional(),
+    /**
+     * "Tenho / Não tenho": só as Publications de que quem vê tem alguma capa
+     * (`true`) ou nenhuma (`false`). Só no Catalog.
+     */
+    owned: z.boolean().optional(),
     sort: CatalogSortSchema,
     page: CatalogPageSchema,
   })
   .refine((query) => query.sort !== "added" || query.scope !== "catalog", {
     path: ["sort"],
     message: "added only sorts a personal list",
+  })
+  .refine((query) => query.owned === undefined || query.scope === "catalog", {
+    path: ["owned"],
+    message: "owned only filters the catalog",
   });
 
 export type CatalogSort = z.output<typeof CatalogSortSchema>;

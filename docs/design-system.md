@@ -92,7 +92,8 @@ Só os que as páginas de Publicações, de Minha coleção, da Lista de desejos
 ### Filtros e ordem
 
 - Uma linha de chips que quebra quando falta espaço: 36px de altura, raio 12px, fundo `card`, borda `border`, texto 13px/500.
-- Chip de seleção (Coleção da editora) leva um chevron; chip de alternância (Pré-venda, Pendentes) não.
+- Chip de seleção (Coleção da editora, Minha coleção) leva um chevron; chip de alternância (Pré-venda, Pendentes) não.
+- **Minha coleção** ("Tenho / Não tenho"): só em "Publicações", depois de Coleção da editora, com as opções "Tenho ou não" (sem filtro), "Tenho" e "Não tenho". Tem 240px.
 - O chip de seleção não muda de tamanho ao escolher: Coleção da editora tem 320px, e o valor que não cabe ganha reticências ("Coleção da editora: Absolute Caçador…"). O seletor da ordem tem a largura da opção mais longa.
 - **Ativo:** fundo `primary`, texto `primary-foreground`, e o valor escolhido no rótulo ("Coleção da editora: Absolute Batman").
 - A ordem fica num seletor à direita do total ("Mais recentes", "Título", "Número"). Em "Minha coleção", vem primeiro "Adicionadas por último", o padrão. Na "Lista de desejos", o padrão é "Mais recentes", seguido de "Adicionadas por último".

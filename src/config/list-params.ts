@@ -19,15 +19,34 @@ export const LIST_PARAMS = {
   publisherCollection: "colecao",
   preSale: "pre-venda",
   pending: "pendentes",
+  owned: "tenho",
   sort: "ordem",
   page: "pagina",
 } as const;
+
+/**
+ * Os valores de `tenho` no endereço ("Tenho / Não tenho", só em
+ * "Publicações"): o `owned` que o `CatalogService` recebe e a chave do
+ * rótulo em `Catalog.filters.owned`.
+ */
+export const OWNED_OPTIONS = {
+  sim: { owned: true, label: "owned" },
+  nao: { owned: false, label: "notOwned" },
+} as const satisfies Record<string, { owned: boolean; label: string }>;
+
+export type OwnedParam = keyof typeof OWNED_OPTIONS;
+
+const OWNED_PARAMS = Object.keys(OWNED_OPTIONS) as [
+  OwnedParam,
+  ...OwnedParam[],
+];
 
 const { CHECKED, DIGITS, ignoreInvalid } = UrlParamSchemas;
 
 /**
  * Do endereço para a busca de uma lista. `ordem` aceita só as ordens da
- * lista, e sem ela vale a primeira; um valor inválido é ignorado.
+ * lista, e sem ela vale a primeira; `tenho` só vale em "Publicações"; um
+ * valor inválido é ignorado.
  */
 const listQuerySchema = (scope: CatalogScope) => {
   const { sorts } = LIST_SCOPES[scope];
@@ -46,23 +65,30 @@ const listQuerySchema = (scope: CatalogScope) => {
       ),
       [LIST_PARAMS.preSale]: ignoreInvalid(CHECKED),
       [LIST_PARAMS.pending]: ignoreInvalid(CHECKED),
+      [LIST_PARAMS.owned]: ignoreInvalid(
+        z.enum(OWNED_PARAMS).transform((owned) => OWNED_OPTIONS[owned].owned),
+      ),
       [LIST_PARAMS.sort]: z
         .enum(sorts)
         .catch(defaultSort)
         .transform((sort) => SORT_OPTIONS[sort].sort),
       [LIST_PARAMS.page]: DIGITS.pipe(CatalogPageSchema).catch(1),
     })
-    .transform(
-      (params): CatalogQuery => ({
+    .transform((params): CatalogQuery => {
+      // nas listas pessoais, tudo é do usuário: o filtro não existe
+      let owned: boolean | undefined;
+      if (scope === "catalog") owned = params[LIST_PARAMS.owned];
+      return {
         scope,
         text: params[LIST_PARAMS.text],
         publisherCollection: params[LIST_PARAMS.publisherCollection],
         preSale: params[LIST_PARAMS.preSale],
         pending: params[LIST_PARAMS.pending],
+        owned,
         sort: params[LIST_PARAMS.sort],
         page: params[LIST_PARAMS.page],
-      }),
-    );
+      };
+    });
 };
 
 /** A leitura do endereço de cada lista: `LIST_QUERY_SCHEMAS[scope].parse(params)`. */
