@@ -141,6 +141,87 @@ describe("add", () => {
   });
 });
 
+describe("add com capa", () => {
+  it('é uma capa específica, e troca o "qualquer capa", que vai em removed', async () => {
+    const pub = await repos.publications.create(publication());
+    const id = pub._id.toHexString();
+    const variant = pub.variants[0]?.sku ?? "";
+    const any = await services.wishlist.add(owner, id);
+
+    const change = await services.wishlist.add(owner, id, variant);
+
+    expect(change.added).toHaveLength(1);
+    expect(change.removed).toEqual(any.added);
+    expect(await wishes(owner, pub._id)).toEqual([variant]);
+  });
+
+  it("várias capas específicas convivem, e repetir não muda nada", async () => {
+    const pub = await repos.publications.create(publication());
+    const id = pub._id.toHexString();
+    const variant = pub.variants[0]?.sku ?? "";
+    await services.wishlist.add(owner, id, pub.source.sku);
+    await services.wishlist.add(owner, id, variant);
+
+    const again = await services.wishlist.add(owner, id, variant);
+
+    expect(again).toEqual({ added: [], removed: [] });
+    expect((await wishes(owner, pub._id)).sort()).toEqual(
+      [pub.source.sku, variant].sort(),
+    );
+  });
+
+  it("dá wish_cover_owned para a capa que o usuário tem, mas outra capa da mesma Publication pode", async () => {
+    const pub = await repos.publications.create(publication());
+    const id = pub._id.toHexString();
+    const variant = pub.variants[0]?.sku ?? "";
+    await services.collection.add(owner, id);
+
+    await expect(
+      services.wishlist.add(owner, id, pub.source.sku),
+    ).rejects.toMatchObject({ code: "wish_cover_owned", status: 409 });
+    const change = await services.wishlist.add(owner, id, variant);
+
+    expect(change.added).toHaveLength(1);
+    expect(await wishes(owner, pub._id)).toEqual([variant]);
+  });
+
+  it("dá cover_not_found para um SKU que não é capa da Publication", async () => {
+    const [pub, outra] = await repos.publications.createMany([
+      publication(),
+      publication(),
+    ]);
+    if (!pub || !outra) throw new Error("seed");
+
+    await expect(
+      services.wishlist.add(owner, pub._id.toHexString(), outra.source.sku),
+    ).rejects.toMatchObject({ code: "cover_not_found", status: 404 });
+    expect(await wishes(owner, pub._id)).toEqual([]);
+  });
+});
+
+describe("remove com capa", () => {
+  it("tira só aquele desejo, e tirar a última capa específica tira a Publication da Wishlist", async () => {
+    const pub = await repos.publications.create(publication());
+    const id = pub._id.toHexString();
+    const variant = pub.variants[0]?.sku ?? "";
+    await services.wishlist.add(owner, id, pub.source.sku);
+    await services.wishlist.add(owner, id, variant);
+
+    const first = await services.wishlist.remove(owner, id, variant);
+
+    expect(first.removed).toHaveLength(1);
+    expect(await wishes(owner, pub._id)).toEqual([pub.source.sku]);
+
+    await services.wishlist.remove(owner, id, pub.source.sku);
+    expect(await wishes(owner, pub._id)).toEqual([]);
+    const { total } = await services.catalog.searchPublications(
+      { scope: "wishlist", sort: "recent", page: 1 },
+      owner,
+    );
+    expect(total).toBe(0);
+  });
+});
+
 describe("remove", () => {
   it('sem capa tira todos os desejos da Publication, inclusive o "qualquer capa"', async () => {
     const pubs = await repos.publications.createMany([

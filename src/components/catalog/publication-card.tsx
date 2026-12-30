@@ -29,10 +29,20 @@ export function PublicationCard({
 }: PublicationCardProps) {
   const t = useTranslations("Catalog");
   const number = publication.publisherCollection?.number;
-  // o "Tenho" tira só a capa do cartão em "Minha coleção"; na Lista de
-  // desejos, o `coverSku` é a capa desejada, não um item da Collection
-  let ownedCoverSku: string | null = null;
-  if (scope === "collection") ownedCoverSku = publication.coverSku;
+  // o que os botões fazem depende da lista (spec 0003, "Cartão"): no
+  // Catalog, valem para a Publication; em "Minha coleção", o "Tenho" vale
+  // para a capa do item; na Lista de desejos, os dois valem para a capa
+  // desejada, e o "Tenho" é o "comprei": a capa desejada nunca é uma que
+  // se tem, então ele começa desligado
+  let ownCoverSku: string | null = null;
+  let ownPressed = publication.owned;
+  let wantCoverSku: string | null = null;
+  if (scope === "collection") ownCoverSku = publication.coverSku;
+  if (scope === "wishlist") {
+    ownCoverSku = publication.coverSku;
+    ownPressed = false;
+    wantCoverSku = publication.coverSku;
+  }
 
   return (
     <article className="group relative flex h-full flex-col gap-2.5 rounded-xl bg-card p-2.5 shadow-card transition-shadow hover:shadow-md has-[a:focus-visible]:shadow-md has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
@@ -58,11 +68,12 @@ export function PublicationCard({
           <WantButton
             publicationId={publication.id}
             wanted={publication.wanted}
+            coverSku={wantCoverSku}
           />
           <OwnButton
             publicationId={publication.id}
-            owned={publication.owned}
-            coverSku={ownedCoverSku}
+            owned={ownPressed}
+            coverSku={ownCoverSku}
           />
         </div>
       </div>
