@@ -28,8 +28,8 @@ export class CollectionService {
   constructor(private readonly deps: CollectionDeps) {}
 
   /**
-   * Marca a capa da Publication (o SKU da principal ou de uma Variant; sem
-   * ela, a principal) como do usuário: cada capa é um item. Uma capa que
+   * Marca a capa da Publication (o SKU da principal ou de uma Variant; com
+   * `null`, a principal) como do usuário: cada capa é um item. Uma capa que
    * não é da Publication dá `cover_not_found`. Marcar de novo não muda
    * nada; uma capa tirada volta com `addedAt` novo. Tira os desejos que a
    * capa atende, o dela e o "qualquer capa" da Publication, e os devolve
@@ -38,7 +38,7 @@ export class CollectionService {
   async add(
     userId: ObjectId,
     publicationId: string,
-    coverSku?: string,
+    coverSku: string | null = null,
   ): Promise<CollectionChange> {
     const publication = await this.findPublication(publicationId);
     const cover = CollectionService.coverOf(publication, coverSku);
@@ -135,10 +135,13 @@ export class CollectionService {
 
   /**
    * O SKU da capa: o dado, se é da principal ou de uma Variant da
-   * Publication; sem ele, o da principal. Senão, `cover_not_found`.
+   * Publication; com `null`, o da principal. Senão, `cover_not_found`.
    */
-  private static coverOf(publication: Publication, coverSku?: string): string {
-    if (coverSku === undefined) return publication.source.sku;
+  private static coverOf(
+    publication: Publication,
+    coverSku: string | null,
+  ): string {
+    if (coverSku === null) return publication.source.sku;
     const skus = [
       publication.source.sku,
       ...publication.variants.map((v) => v.sku),

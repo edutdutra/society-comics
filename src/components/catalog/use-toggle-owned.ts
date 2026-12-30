@@ -24,11 +24,10 @@ export function useToggleOwned(
     value: owned,
     mutationFn: (own) => {
       if (own) {
-        const body: { publicationId: string; coverSku?: string } = {
+        return ApiClient.post("/collection", CollectionChangeSchema, {
           publicationId,
-        };
-        if (coverSku !== null) body.coverSku = coverSku;
-        return ApiClient.post("/collection", CollectionChangeSchema, body);
+          coverSku,
+        });
       }
       let path = `/collection/${publicationId}`;
       if (coverSku !== null) path += `/${encodeURIComponent(coverSku)}`;
