@@ -186,8 +186,8 @@ Raio 8px, padding 3px × 8px, texto 11px/600.
 
 ### Menu do User
 
-- **Botão:** o avatar e o nome em 14px/500, com 44px de altura, raio 12px e fundo `muted` no hover e com o menu aberto. No celular, só o avatar, e o nome fica para os leitores de tela.
-- **Menu:** abre embaixo do botão, alinhado à direita, num cartão `popover` com borda `border`, raio 16px, `shadow-card` e padding de 4px, com pelo menos 192px de largura. Cada item tem 44px de altura, raio 12px, texto 14px e um ícone de 16px à esquerda; o item em foco ou sob o ponteiro ganha o fundo `muted`. Fecha pelo Esc ou tocando fora.
+- **Botão:** o avatar e o nome em 14px/500, com 44px de altura e raio 12px. No hover e com o menu aberto, fica com o fundo `brand-soft` e o texto `brand-soft-foreground`, como o link da página atual. No celular, só o avatar, e o nome fica para os leitores de tela.
+- **Menu:** abre com o ponteiro em cima do botão (e fecha 150ms depois que ele sai) ou com um toque. Fica 6px embaixo do botão, com a mesma largura dele (no mínimo 144px), num cartão `popover` com borda `border`, raio 12px, `shadow-card` e padding de 4px. Cada item tem 36px de altura (44px nas telas de toque), raio 8px, texto 14px e um ícone de 16px à esquerda; o item em foco ou sob o ponteiro fica `brand-soft`, com texto `brand-soft-foreground`. Fecha pelo Esc ou tocando fora.
 - Itens: "Sair" (ícone `LogOut`).
 - Componente: `DropdownMenu` (Base UI, em `src/components/ui/dropdown-menu.tsx`).
 

@@ -34,7 +34,11 @@ export function UserMenu({ name, avatarUrl }: UserMenuProps) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="ml-auto inline-flex h-11 max-w-56 items-center gap-2 rounded-lg px-1.5 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring aria-expanded:bg-muted sm:order-last sm:pr-3">
+      <DropdownMenuTrigger
+        openOnHover
+        closeDelay={150}
+        className="ml-auto inline-flex h-11 max-w-56 items-center gap-2 rounded-lg px-1.5 text-sm font-medium transition-colors hover:bg-brand-soft hover:text-brand-soft-foreground focus-visible:outline-2 focus-visible:outline-ring aria-expanded:bg-brand-soft aria-expanded:text-brand-soft-foreground sm:order-last sm:pr-3"
+      >
         <Avatar>
           {image}
           <AvatarFallback aria-hidden="true">{fallback}</AvatarFallback>
