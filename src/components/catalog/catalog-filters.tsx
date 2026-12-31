@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { FilterSelect } from "@/components/filters/filter-select";
 import { FilterToggle } from "@/components/filters/filter-toggle";
+import { PurchaseModeSwitch } from "@/components/purchase-mode/purchase-mode-switch";
 import {
   CHECKED_VALUES,
   type CheckedParam,
@@ -48,7 +49,8 @@ type CatalogFiltersProps = {
  * navegam para ele com só os campos preenchidos, mantendo a busca e
  * voltando à primeira página. Um filtro sem valores na lista não aparece,
  * "Tenho / Não tenho" só existe em "Publicações", para o User, e "A
- * caminho", só em "Minha coleção".
+ * caminho", só em "Minha coleção". Para o User, a chave do Modo compra
+ * fecha a linha, à direita: não é um filtro, e não entra no endereço.
  */
 export function CatalogFilters({
   options,
@@ -98,43 +100,46 @@ export function CatalogFilters({
 
   return (
     <form className="flex flex-col gap-6">
-      <fieldset className="flex flex-wrap gap-2">
-        <legend className="sr-only">{t("filters.legend")}</legend>
-        {collections.length > 0 && (
-          <FilterSelect
-            {...register(LIST_PARAMS.publisherCollection)}
-            label={t("filters.publisherCollection.label")}
-            emptyOption={t("filters.publisherCollection.all")}
-            options={collections}
-            chosen={chosen[LIST_PARAMS.publisherCollection]}
-            width="w-80"
-          />
-        )}
-        {scope === "catalog" && signedIn && (
-          <FilterSelect
-            {...register(LIST_PARAMS.owned)}
-            label={t("filters.owned.label")}
-            emptyOption={t("filters.owned.all")}
-            options={ownedOptions}
-            chosen={chosen[LIST_PARAMS.owned]}
-            width="w-60"
-          />
-        )}
-        {scope === "collection" && (
+      <div className="flex flex-wrap items-start gap-2">
+        <fieldset className="flex flex-wrap gap-2">
+          <legend className="sr-only">{t("filters.legend")}</legend>
+          {collections.length > 0 && (
+            <FilterSelect
+              {...register(LIST_PARAMS.publisherCollection)}
+              label={t("filters.publisherCollection.label")}
+              emptyOption={t("filters.publisherCollection.all")}
+              options={collections}
+              chosen={chosen[LIST_PARAMS.publisherCollection]}
+              width="w-80"
+            />
+          )}
+          {scope === "catalog" && signedIn && (
+            <FilterSelect
+              {...register(LIST_PARAMS.owned)}
+              label={t("filters.owned.label")}
+              emptyOption={t("filters.owned.all")}
+              options={ownedOptions}
+              chosen={chosen[LIST_PARAMS.owned]}
+              width="w-60"
+            />
+          )}
+          {scope === "collection" && (
+            <FilterToggle
+              {...register(LIST_PARAMS.onOrder)}
+              label={t("filters.onOrder")}
+            />
+          )}
           <FilterToggle
-            {...register(LIST_PARAMS.onOrder)}
-            label={t("filters.onOrder")}
+            {...register(LIST_PARAMS.preSale)}
+            label={t("filters.preSale")}
           />
-        )}
-        <FilterToggle
-          {...register(LIST_PARAMS.preSale)}
-          label={t("filters.preSale")}
-        />
-        <FilterToggle
-          {...register(LIST_PARAMS.pending)}
-          label={t("filters.pending")}
-        />
-      </fieldset>
+          <FilterToggle
+            {...register(LIST_PARAMS.pending)}
+            label={t("filters.pending")}
+          />
+        </fieldset>
+        {signedIn && <PurchaseModeSwitch className="ml-auto" />}
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         {children}
         <FilterSelect

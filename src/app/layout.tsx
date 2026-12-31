@@ -2,9 +2,13 @@ import type { Metadata } from "next";
 import { Inter, Space_Grotesk } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
+import { Suspense } from "react";
 import { Header } from "@/components/header";
 import { Providers } from "@/components/providers";
+import { PurchaseModeBanner } from "@/components/purchase-mode/purchase-mode-banner";
+import { PurchaseModeProvider } from "@/components/purchase-mode/purchase-mode-provider";
 import { Toaster } from "@/components/ui/sonner";
+import { PurchaseMode } from "@/lib/purchase-mode";
 import "./globals.css";
 
 const inter = Inter({
@@ -33,8 +37,14 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col">
         <NextIntlClientProvider>
           <Providers>
-            <Header />
-            {children}
+            {/* a leitura do cookie, sem esperar: só quem usa o modo espera */}
+            <PurchaseModeProvider mode={PurchaseMode.isOn()}>
+              <Header />
+              <Suspense fallback={null}>
+                <PurchaseModeBanner />
+              </Suspense>
+              {children}
+            </PurchaseModeProvider>
           </Providers>
         </NextIntlClientProvider>
         <Toaster containerAriaLabel={t("notifications")} />

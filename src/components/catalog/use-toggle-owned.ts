@@ -12,12 +12,14 @@ import { CollectionChangeSchema } from "@/server/schemas/collection/collection-c
  * todo botão de alternância (`useOptimisticToggle`). Tirar não pede
  * confirmação: o toast "Removida da sua coleção" traz o "Desfazer". Marcar
  * uma capa que atende um desejo é o "comprei": o toast "Movida para sua
- * coleção" traz o "Desfazer", que tira o item e devolve o desejo.
+ * coleção" traz o "Desfazer", que tira o item e devolve o desejo. Com
+ * `onOrder` (o Modo compra), marcar põe a capa a caminho.
  */
 export function useToggleOwned(
   publicationId: string,
   owned: boolean,
   coverSku: string | null = null,
+  onOrder = false,
 ) {
   const t = useTranslations("Collection");
   const offerUndo = useUndoToast("/collection/undo", CollectionChangeSchema);
@@ -29,6 +31,7 @@ export function useToggleOwned(
         return ApiClient.post("/collection", CollectionChangeSchema, {
           publicationId,
           coverSku,
+          onOrder,
         });
       }
       let path = `/collection/${publicationId}`;
@@ -40,7 +43,9 @@ export function useToggleOwned(
     onSuccess: (change, own) => {
       if (!own && change.removed.length > 0) offerUndo(t("removed"), change);
       if (own && change.removedWishes.length > 0) {
-        offerUndo(t("moved"), change);
+        let message = t("moved");
+        if (onOrder) message = t("movedOnOrder");
+        offerUndo(message, change);
       }
     },
   });

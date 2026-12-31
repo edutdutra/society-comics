@@ -4,6 +4,7 @@ import { BookCheckIcon, TruckIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { ToggleButton } from "@/components/catalog/toggle-button";
 import { useToggleOwned } from "@/components/catalog/use-toggle-owned";
+import { usePurchaseMode } from "@/components/purchase-mode/use-purchase-mode";
 
 type OwnButtonProps = {
   publicationId: string;
@@ -31,7 +32,10 @@ type OwnButtonProps = {
 
 /**
  * "Tenho": preenchido quando a capa (ou a Publication) está na Collection;
- * a caminho (On Order), com o caminhão no lugar do livro.
+ * a caminho (On Order), com o caminhão no lugar do livro. No Modo compra,
+ * desligado ele já mostra o caminhão (e, com texto, "A caminho"), e
+ * marcar põe a capa a caminho; ligado, continua tirando da coleção.
+ * Espera a leitura do modo: fica dentro de `<Suspense>`.
  */
 export function OwnButton({
   publicationId,
@@ -44,18 +48,34 @@ export function OwnButton({
   className,
 }: OwnButtonProps) {
   const t = useTranslations("Collection");
-  const toggle = useToggleOwned(publicationId, owned, coverSku);
-  let text: string | undefined;
-  if (labeled) text = t("own");
-  // ligado agora: a caminho se já estava, ou se acabou de marcar uma pré-venda
+  const purchaseMode = usePurchaseMode().on;
+  const toggle = useToggleOwned(publicationId, owned, coverSku, purchaseMode);
+  // o que um toque no botão desligado faz: no modo, comprar a caminho
+  let name = t("own");
+  let hintOff = t("hint.off");
+  if (purchaseMode) hintOff = t("hint.purchase");
   let icon = BookCheckIcon;
-  if (toggle.value && (onOrder || (!owned && preSale))) icon = TruckIcon;
+  if (!toggle.value && purchaseMode) {
+    name = t("onOrderLabel");
+    icon = TruckIcon;
+  }
+  // ligado agora: a caminho se já estava, ou se acabou de marcar no modo
+  // ou numa pré-venda
+  const marksOnOrder = purchaseMode || preSale;
+  if (toggle.value && (onOrder || (!owned && marksOnOrder))) icon = TruckIcon;
+  // o nome muda com o texto só no botão com texto; o redondo continua "Tenho"
+  let text: string | undefined;
+  let accessibleName = label ?? t("own");
+  if (labeled) {
+    text = name;
+    accessibleName = label ?? name;
+  }
   return (
     <ToggleButton
       icon={icon}
-      label={label ?? t("own")}
+      label={accessibleName}
       text={text}
-      hints={{ off: t("hint.off"), on: t("hint.on") }}
+      hints={{ off: hintOff, on: t("hint.on") }}
       pressed={toggle.value}
       pending={toggle.isPending}
       onToggle={toggle.toggle}

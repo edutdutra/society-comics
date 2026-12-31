@@ -161,7 +161,8 @@
     "moved": "Movida para sua coleção",
     "hint": {
       "off": "Adicionar à coleção",
-      "on": "Tirar da coleção"
+      "on": "Tirar da coleção",
+      "purchase": "Comprei, está a caminho"
     },
     "state": {
       "arrive": {
@@ -176,7 +177,9 @@
       },
       "arrived": "Marcada como chegou",
       "onOrder": "Marcada como a caminho"
-    }
+    },
+    "onOrderLabel": "A caminho",
+    "movedOnOrder": "Movida para sua coleção, a caminho"
   },
   "Wishlist": {
     "want": "Quero",
@@ -253,5 +256,10 @@
     "import_source_collection_not_found": "Nenhum produto da fonte é desta coleção da editora. Confira o nome da coleção na URL.",
     "import_source_unavailable": "A fonte não respondeu como esperado. Tente de novo em instantes.",
     "backfill_source_unsupported": "Não sabemos completar publicações desta loja."
+  },
+  "PurchaseMode": {
+    "title": "Modo compra",
+    "banner": "Modo compra ligado: o que você marcar entra como A caminho",
+    "turnOff": "Desligar"
   }
 }
