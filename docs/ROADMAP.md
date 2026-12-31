@@ -13,7 +13,7 @@ Ordem planejada das funcionalidades. Cada item vira um PRD (`/prd`) quando chega
 | 7 | Deploy (colocar o app no ar para os amigos entrarem) | a fazer | – |
 | 8 | Atualizar Publications já importadas, respeitando as Corrections (datas de pré-venda, histórico de preço) | a fazer | – |
 | 9 | Recursos sociais entre Users (ideias para discutir: ver a Collection de um amigo, compartilhar a Lista de desejos, ver quais amigos têm uma Publication) | a fazer | – |
-| 10 | Inventário e próximas compras, depois de Collection e Wishlist (ideias para o PRD: o estado "a caminho" entre comprar e receber; ao confirmar a chegada, querer sozinho as próximas edições da Publisher Collection; querer uma Publisher Collection inteira; o filtro "próxima compra", que mostra só o próximo número que falta em cada Publisher Collection) | a fazer | – |
+| 10 | Inventário e próximas compras: o estado "a caminho" (On Order) e o Modo compra, acompanhar uma Publisher Collection (Followed Collection) e o filtro "próxima compra" | em andamento | [0005](prd/0005-inventario-e-proximas-compras.md) |
 
 Status: `a fazer` → `em PRD` → `em andamento` → `feito`.
 
