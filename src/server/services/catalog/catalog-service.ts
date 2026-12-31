@@ -45,10 +45,12 @@ type Identified = { _id: ObjectId };
 
 /**
  * O documento com o estado das listas de quem vê: `owned`, se tem alguma
- * capa da Publication, e `wanted`, se quer alguma (ou qualquer uma).
+ * capa da Publication, `onOrder`, se todas as que tem estão a caminho, e
+ * `wanted`, se quer alguma (ou qualquer uma).
  */
 type WithPersonalState<P extends Identified> = P & {
   owned: boolean;
+  onOrder: boolean;
   wanted: boolean;
 };
 
@@ -227,9 +229,15 @@ export class CatalogService {
       if (wish.coverSku !== null) wantedCovers.push(wish.coverSku);
     }
 
+    const onOrderCovers: string[] = [];
+    for (const item of owned) {
+      if (item.onOrder === true) onOrderCovers.push(item.coverSku);
+    }
+
     return PublicationDetailFromDocumentSchema.parse({
       ...doc,
       ownedCovers: owned.map((item) => item.coverSku),
+      onOrderCovers,
       wantedCovers,
       wantsAnyCover: wishes.some((wish) => wish.coverSku === null),
     });
@@ -288,10 +296,11 @@ export class CatalogService {
   }
 
   /**
-   * As Publications com o estado das listas de quem vê (`owned` e
-   * `wanted`). Uma consulta em cada lista para a página inteira (no máximo
-   * `PAGE_SIZE` ids), pelo índice único dela; o resto é em memória. Sem
-   * User, tudo falso, sem consulta.
+   * As Publications com o estado das listas de quem vê (`owned`, `onOrder`
+   * e `wanted`). Poucas consultas para a página inteira (no máximo
+   * `PAGE_SIZE` ids), pelo índice único de cada lista; o resto é em
+   * memória. Uma Publication está a caminho se quem vê a tem e nenhuma
+   * capa dela chegou. Sem User, tudo falso, sem consulta.
    */
   private async withPersonalState<P extends Identified>(
     publications: P[],
@@ -301,19 +310,26 @@ export class CatalogService {
       return publications.map((pub) => ({
         ...pub,
         owned: false,
+        onOrder: false,
         wanted: false,
       }));
     }
     const ids = publications.map((pub) => pub._id);
-    const [owned, wanted] = await Promise.all([
-      this.deps.collectionItems.publicationIdsAmong(userId, ids),
-      this.deps.wishlistItems.publicationIdsAmong(userId, ids),
+    const { collectionItems, wishlistItems } = this.deps;
+    const [owned, arrived, wanted] = await Promise.all([
+      collectionItems.publicationIdsAmong(userId, ids),
+      collectionItems.arrivedPublicationIdsAmong(userId, ids),
+      wishlistItems.publicationIdsAmong(userId, ids),
     ]);
-    return publications.map((pub) => ({
-      ...pub,
-      owned: owned.has(pub._id.toHexString()),
-      wanted: wanted.has(pub._id.toHexString()),
-    }));
+    return publications.map((pub) => {
+      const id = pub._id.toHexString();
+      return {
+        ...pub,
+        owned: owned.has(id),
+        onOrder: owned.has(id) && !arrived.has(id),
+        wanted: wanted.has(id),
+      };
+    });
   }
 
   /**

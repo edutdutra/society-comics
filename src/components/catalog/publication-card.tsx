@@ -39,11 +39,13 @@ export function PublicationCard({
   // se tem, então ele começa desligado
   let ownCoverSku: string | null = null;
   let ownPressed = publication.owned;
+  let ownOnOrder = publication.onOrder;
   let wantCoverSku: string | null = null;
   if (scope === "collection") ownCoverSku = publication.coverSku;
   if (scope === "wishlist") {
     ownCoverSku = publication.coverSku;
     ownPressed = false;
+    ownOnOrder = false;
     wantCoverSku = publication.coverSku;
   }
 
@@ -60,6 +62,7 @@ export function PublicationCard({
           isPreSale={publication.isPreSale}
           pending={publication.pending}
           coverCount={publication.coverCount}
+          onOrder={scope === "collection" && publication.onOrder}
           className="absolute top-2 left-2 flex-col items-start"
         />
         {number && (
@@ -77,6 +80,8 @@ export function PublicationCard({
             <OwnButton
               publicationId={publication.id}
               owned={ownPressed}
+              onOrder={ownOnOrder}
+              preSale={publication.isPreSale}
               coverSku={ownCoverSku}
             />
           </div>

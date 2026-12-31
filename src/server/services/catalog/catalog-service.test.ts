@@ -286,6 +286,7 @@ describe("searchPublications", () => {
         matchedIssue: null,
         coverSku: null,
         owned: false,
+        onOrder: false,
         wanted: false,
       },
       expect.objectContaining({
@@ -872,6 +873,7 @@ describe("getPublication", () => {
       backfillable: true,
       mainCoverSku: saved.source.sku,
       ownedCovers: [],
+      onOrderCovers: [],
       wantedCovers: [],
       wantsAnyCover: false,
     });
@@ -1141,6 +1143,89 @@ describe("owned: se quem vê tem alguma capa", () => {
     });
 
     expect(items.map(({ owned }) => owned)).toEqual([false]);
+  });
+});
+
+describe("onOrder: se as capas que quem vê tem estão a caminho", () => {
+  const hex = (doc: { _id: ObjectId } | undefined) => {
+    if (!doc) throw new Error("Publication not seeded");
+    return doc._id.toHexString();
+  };
+
+  it("no resumo, é verdadeiro só quando todas as capas estão a caminho", async () => {
+    const [todas, umaChegou] = await seedEach(
+      publication({ title: "Todas a caminho", releaseDate: "2026-03-01" }),
+      publication({
+        title: "Uma chegou",
+        releaseDate: "2026-02-01",
+        variants: [{ sku: "TSTUMA", coverUrl: null }],
+      }),
+      publication({ title: "Sem item", releaseDate: "2026-01-01" }),
+    );
+    await services.collection.add(viewer, hex(todas), null, true);
+    await services.collection.add(viewer, hex(umaChegou), null, true);
+    await services.collection.add(viewer, hex(umaChegou), "TSTUMA");
+
+    const { items } = await catalog.searchPublications({
+      sort: "recent",
+      page: 1,
+    });
+
+    expect(
+      items.map(({ title, owned, onOrder }) => [title, owned, onOrder]),
+    ).toEqual([
+      ["Todas a caminho", true, true],
+      ["Uma chegou", true, false],
+      ["Sem item", false, false],
+    ]);
+  });
+
+  it("em Minha coleção, é o estado da capa de cada cartão", async () => {
+    const [pub] = await seedEach(
+      publication({ variants: [{ sku: "TSTVAR2", coverUrl: null }] }),
+    );
+    await services.collection.add(viewer, hex(pub), null, true);
+    await services.collection.add(viewer, hex(pub), "TSTVAR2");
+
+    const { items } = await catalog.searchPublications({
+      scope: "collection",
+      sort: "added",
+      page: 1,
+    });
+
+    expect(
+      Object.fromEntries(
+        items.map(({ coverSku, onOrder }) => [coverSku, onOrder]),
+      ),
+    ).toEqual({ [pub.source.sku]: true, TSTVAR2: false });
+  });
+
+  it("na página, onOrderCovers traz as capas a caminho", async () => {
+    const [pub] = await seedEach(
+      publication({ variants: [{ sku: "TSTVAR3", coverUrl: null }] }),
+    );
+    await services.collection.add(viewer, hex(pub), null, true);
+    await services.collection.add(viewer, hex(pub), "TSTVAR3");
+
+    const detail = await catalog.getPublication(hex(pub));
+
+    expect(detail?.ownedCovers.sort()).toEqual(
+      [pub.source.sku, "TSTVAR3"].sort(),
+    );
+    expect(detail?.onOrderCovers).toEqual([pub.source.sku]);
+  });
+
+  it('um item a caminho conta como "Tenho" no filtro', async () => {
+    const [pub] = await seedEach(publication({ title: "A caminho" }));
+    await services.collection.add(viewer, hex(pub), null, true);
+
+    const { items } = await catalog.searchPublications({
+      sort: "recent",
+      page: 1,
+      owned: true,
+    });
+
+    expect(items.map(({ title }) => title)).toEqual(["A caminho"]);
   });
 });
 

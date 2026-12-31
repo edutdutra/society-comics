@@ -14,6 +14,7 @@ const badgeVariants = cva(
         pending: "bg-pending text-pending-foreground",
         neutral: "bg-card text-card-foreground",
         muted: "bg-muted text-muted-foreground",
+        onorder: "bg-card text-primary",
       },
     },
     defaultVariants: {

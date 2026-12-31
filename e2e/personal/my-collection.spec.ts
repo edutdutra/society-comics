@@ -56,6 +56,32 @@ test('"Tenho" em Publicações põe a Publication em "Minha coleção", e tirar 
   await expect(mine).toHaveCount(0);
 });
 
+test('"Tenho" numa pré-venda a põe a caminho: o cartão mostra o caminhão, e "Minha coleção", o selo', async ({
+  page,
+}) => {
+  await page.goto("/");
+  const own = card(
+    page,
+    "Publicações encontradas",
+    "Liga Estelar 01",
+  ).getByRole("button", { name: "Tenho" });
+  await expect(own.locator("svg.lucide-truck")).toHaveCount(0);
+
+  await clickAndWait(page, own);
+
+  await expect(own).toHaveAttribute("aria-pressed", "true");
+  await expect(own.locator("svg.lucide-truck")).toBeVisible();
+  await page.reload();
+  await expect(own.locator("svg.lucide-truck")).toBeVisible();
+
+  await page.goto("/minha-colecao");
+  const mine = card(page, "Itens da sua coleção", "Liga Estelar 01");
+  await expect(mine.getByText("A caminho", { exact: true })).toBeVisible();
+  await expect(
+    mine.getByRole("button", { name: "Tenho" }).locator("svg.lucide-truck"),
+  ).toBeVisible();
+});
+
 test('"Minha coleção" vazia mostra o aviso, com o link para "Publicações"', async ({
   page,
 }) => {

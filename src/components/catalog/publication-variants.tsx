@@ -14,6 +14,10 @@ type PublicationVariantsProps = {
   variants: PublicationDetail["variants"];
   /** Os SKUs das capas que quem vê tem. */
   ownedCovers: string[];
+  /** Dessas, as que estão a caminho. */
+  onOrderCovers: string[];
+  /** Se a Publication está em pré-venda: marcar uma capa a põe a caminho. */
+  preSale: boolean;
   /** Os SKUs das capas específicas que quem vê quer. */
   wantedCovers: string[];
   /** Se quem vê é um User: só ele vê "Quero" e "Tenho". */
@@ -31,6 +35,8 @@ export function PublicationVariants({
   title,
   variants,
   ownedCovers,
+  onOrderCovers,
+  preSale,
   wantedCovers,
   signedIn,
 }: PublicationVariantsProps) {
@@ -81,6 +87,8 @@ export function PublicationVariants({
                 <OwnButton
                   publicationId={publicationId}
                   owned={ownedCovers.includes(variant.sku)}
+                  onOrder={onOrderCovers.includes(variant.sku)}
+                  preSale={preSale}
                   coverSku={variant.sku}
                   label={tCollection("ownVariant", { number: index + 1 })}
                 />
