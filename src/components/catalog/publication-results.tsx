@@ -64,7 +64,11 @@ export async function PublicationResults({
 
   return (
     <div className="flex flex-col gap-6">
-      <CatalogFilters options={options} scope={scope}>
+      <CatalogFilters
+        options={options}
+        scope={scope}
+        signedIn={userId !== null}
+      >
         {found && <PublicationTotal count={result.total} scope={scope} />}
       </CatalogFilters>
       {result.total === 0 && <NoResultsNotice href={path} />}
@@ -73,7 +77,11 @@ export async function PublicationResults({
       )}
       {found && (
         <>
-          <PublicationGrid items={result.items} scope={scope} />
+          <PublicationGrid
+            items={result.items}
+            scope={scope}
+            signedIn={userId !== null}
+          />
           <Pagination
             page={result.page}
             totalPages={result.totalPages}

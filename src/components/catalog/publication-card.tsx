@@ -12,11 +12,13 @@ type PublicationCardProps = {
   publication: PublicationSummary;
   /** A lista do cartão; fora de uma lista ("Mais da coleção"), o Catalog. */
   scope?: CatalogScope;
+  /** Se quem vê é um User: só ele vê "Quero" e "Tenho". */
+  signedIn: boolean;
 };
 
 /**
  * Um item da grade: a capa com os selos (o número na Publisher Collection
- * no canto oposto) e os botões "Quero" e "Tenho", o título, sempre com a altura de duas
+ * no canto oposto) e, para o User, os botões "Quero" e "Tenho", o título, sempre com a altura de duas
  * linhas, e, quando a busca casou por uma Issue, a linha "Contém".
  *
  * O link é o título, esticado sobre o cartão inteiro (`after:inset-0`): o
@@ -26,6 +28,7 @@ type PublicationCardProps = {
 export function PublicationCard({
   publication,
   scope = "catalog",
+  signedIn,
 }: PublicationCardProps) {
   const t = useTranslations("Catalog");
   const number = publication.publisherCollection?.number;
@@ -51,7 +54,7 @@ export function PublicationCard({
           src={publication.coverUrl}
           title={publication.title}
           fallbackLabel={t("noCover")}
-          withActions
+          withActions={signedIn}
         />
         <PublicationBadges
           isPreSale={publication.isPreSale}
@@ -64,18 +67,20 @@ export function PublicationCard({
             {t("number", { number })}
           </Badge>
         )}
-        <div className="absolute right-2 bottom-2 z-10 flex gap-2">
-          <WantButton
-            publicationId={publication.id}
-            wanted={publication.wanted}
-            coverSku={wantCoverSku}
-          />
-          <OwnButton
-            publicationId={publication.id}
-            owned={ownPressed}
-            coverSku={ownCoverSku}
-          />
-        </div>
+        {signedIn && (
+          <div className="absolute right-2 bottom-2 z-10 flex gap-2">
+            <WantButton
+              publicationId={publication.id}
+              wanted={publication.wanted}
+              coverSku={wantCoverSku}
+            />
+            <OwnButton
+              publicationId={publication.id}
+              owned={ownPressed}
+              coverSku={ownCoverSku}
+            />
+          </div>
+        )}
       </div>
       <div className="flex flex-col gap-0.5 px-0.5">
         {/* duas linhas sempre: os cartões de uma fileira ficam do mesmo tamanho */}

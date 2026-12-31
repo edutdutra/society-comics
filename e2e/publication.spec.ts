@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { signIn } from "./support/catalog";
 import { SUPPORT_PORT } from "./support/fixtures";
 
 /** O valor do dado com este rótulo, na lista de dados da Publication. */
@@ -142,9 +143,11 @@ test("sozinha na coleção, não há a seção de outras da coleção", async ({
   await expect(page.getByRole("region", { name: /^Mais de/ })).toHaveCount(0);
 });
 
-test("com um campo faltando, a página oferece completar pela loja", async ({
+test("com um campo faltando, a página oferece completar pela loja ao Admin", async ({
   page,
+  context,
 }) => {
+  await signIn(context, "admin");
   await openFromList(page, "Ecos do Silêncio 02");
   const backfill = page.getByRole("button", { name: "Completar pela loja" });
 
@@ -159,7 +162,9 @@ test("com um campo faltando, a página oferece completar pela loja", async ({
 
 test("com uma capa variante faltando, a página também oferece completar pela loja", async ({
   page,
+  context,
 }) => {
+  await signIn(context, "admin");
   // a Capitã Nebulosa 03 não tem campo faltando, mas a segunda variante está sem capa
   await openFromList(page, "Capitã Nebulosa 03");
 
@@ -170,12 +175,38 @@ test("com uma capa variante faltando, a página também oferece completar pela l
 
 test("uma Publication completa não oferece completar pela loja", async ({
   page,
+  context,
 }) => {
+  await signIn(context, "admin");
   await openFromList(page, "Liga Estelar 01");
 
   await expect(
     page.getByRole("heading", { level: 1, name: "Liga Estelar 01" }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Completar pela loja" }),
+  ).toHaveCount(0);
+});
+
+test("um User comum não vê completar pela loja", async ({ page, context }) => {
+  await signIn(context, "member");
+  await openFromList(page, "Ecos do Silêncio 02");
+
+  await expect(page.getByRole("button", { name: "Tenho" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Completar pela loja" }),
+  ).toHaveCount(0);
+});
+
+test("o Visitor vê a Publication sem as ações", async ({ page }) => {
+  await openFromList(page, "Capitã Nebulosa 03");
+
+  await expect(
+    page.getByRole("region", { name: "Capas variantes" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^(Tenho|Quero)/ }),
+  ).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Completar pela loja" }),
   ).toHaveCount(0);

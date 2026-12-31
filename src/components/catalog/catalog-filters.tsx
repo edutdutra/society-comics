@@ -35,6 +35,8 @@ type CatalogFiltersProps = {
   options: FilterOptions;
   /** A lista: dá o endereço e as ordens. */
   scope: CatalogScope;
+  /** Se quem vê é um User: só ele filtra pela própria Collection. */
+  signedIn: boolean;
   /** O que fica à esquerda da ordem (o total). */
   children?: ReactNode;
 };
@@ -43,11 +45,12 @@ type CatalogFiltersProps = {
  * Os filtros e a ordem da lista. Partem do endereço e, a cada mudança,
  * navegam para ele com só os campos preenchidos, mantendo a busca e
  * voltando à primeira página. Um filtro sem valores na lista não aparece,
- * e "Tenho / Não tenho" só existe em "Publicações".
+ * e "Tenho / Não tenho" só existe em "Publicações", para o User.
  */
 export function CatalogFilters({
   options,
   scope,
+  signedIn,
   children,
 }: CatalogFiltersProps) {
   const t = useTranslations("Catalog");
@@ -104,7 +107,7 @@ export function CatalogFilters({
             width="w-80"
           />
         )}
-        {scope === "catalog" && (
+        {scope === "catalog" && signedIn && (
           <FilterSelect
             {...register(LIST_PARAMS.owned)}
             label={t("filters.owned.label")}

@@ -11,19 +11,29 @@ export const PUBLICATION_GRID =
 type PublicationGridProps = {
   items: PublicationSummary[];
   scope: CatalogScope;
+  /** Se quem vê é um User: só ele vê as ações dos cartões. */
+  signedIn: boolean;
 };
 
 /**
  * As Publications de uma página da lista, em cartões. Numa lista pessoal, a
  * mesma Publication pode vir com duas capas: a chave leva o `coverSku`.
  */
-export function PublicationGrid({ items, scope }: PublicationGridProps) {
+export function PublicationGrid({
+  items,
+  scope,
+  signedIn,
+}: PublicationGridProps) {
   const t = useTranslations(LIST_SCOPES[scope].messages);
   return (
     <ul aria-label={t("listLabel")} className={PUBLICATION_GRID}>
       {items.map((publication) => (
         <li key={`${publication.id}:${publication.coverSku}`}>
-          <PublicationCard publication={publication} scope={scope} />
+          <PublicationCard
+            publication={publication}
+            scope={scope}
+            signedIn={signedIn}
+          />
         </li>
       ))}
     </ul>

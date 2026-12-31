@@ -64,6 +64,16 @@ export function createApi(deps: ApiDeps) {
     return new ObjectId(user.id);
   };
 
+  /** Exige um Admin: `unauthenticated` (401) ao Visitor, `forbidden` (403) ao User comum. */
+  const requireAdmin = (c: Context<ApiEnv>): void => {
+    const userId = userIdOf(c);
+    if (c.get("user")?.role !== "admin") {
+      throw new ForbiddenError("forbidden", "Admin required", {
+        context: { userId },
+      });
+    }
+  };
+
   /**
    * Resolve a sessão do cookie. Válida, o cookie ganha mais 30 dias;
    * inválida (vencida, encerrada, de quem perdeu o acesso), sai.
@@ -215,8 +225,9 @@ export function createApi(deps: ApiDeps) {
         deleteCookie(c, SessionCookie.NAME, { path: "/" });
         return c.json(SignOutResultSchema.parse({ ok: true }));
       })
-      // Backfill: completa pela fonte os campos que faltam na Publication
+      // Backfill (só Admin): completa pela fonte os campos que faltam na Publication
       .post("/publications/:id/backfill", async (c) => {
+        requireAdmin(c);
         const { backfill } = await deps.getServices();
         return c.json(await backfill.backfill(c.req.param("id")));
       })
