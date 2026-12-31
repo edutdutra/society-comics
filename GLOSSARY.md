@@ -95,7 +95,17 @@ As Publications que um usuário possui, cada uma com a capa que ele tem: a princ
 _Na interface_: Minha coleção
 _Evitar_: acervo, estante, coleção (sozinho, confunde com a Publisher Collection)
 
+**On Order**:
+Um item da Collection já comprado que ainda não chegou, como uma pré-venda encomendada. Já faz parte da Collection; deixa de estar a caminho quando chega.
+_Na interface_: A caminho
+_Evitar_: encomendado, pedido, comprado
+
 **Wishlist**:
 As Publications que um usuário quer ter, cada uma com a capa que ele quer, ou qualquer capa. Só entra o que está no Catalog.
 _Na interface_: Lista de desejos
 _Evitar_: lista de compras, desejados
+
+**Followed Collection**:
+Uma Publisher Collection que um usuário acompanha: os números dela que ele quer entram na Wishlist dele, inclusive os que chegarem ao Catalog depois. Não é a Collection do usuário nem a Publisher Collection em si.
+_Na interface_: Coleção acompanhada
+_Evitar_: coleção seguida, assinatura, coleção favorita
