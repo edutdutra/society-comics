@@ -17,6 +17,7 @@ import { AddToCollectionSchema } from "@/server/schemas/collection/add-to-collec
 import { CollectionChangeSchema } from "@/server/schemas/collection/collection-change";
 import type { CurrentUser } from "@/server/schemas/session/current-user";
 import { ReturnPathSchema } from "@/server/schemas/session/return-path";
+import { SignOutResultSchema } from "@/server/schemas/session/sign-out";
 import { AddToWishlistSchema } from "@/server/schemas/wishlist/add-to-wishlist";
 import { WishlistChangeSchema } from "@/server/schemas/wishlist/wishlist-change";
 import type { Services } from "@/server/services";
@@ -203,6 +204,16 @@ export function createApi(deps: ApiDeps) {
           log.warn("Google sign-in failed", error);
           return c.redirect(failed);
         }
+      })
+      // Sair: encerra a sessão deste aparelho e apaga o cookie
+      .post("/auth/sair", async (c) => {
+        const token = getCookie(c, SessionCookie.NAME);
+        if (token) {
+          const { sessions } = await deps.getServices();
+          await sessions.end(token);
+        }
+        deleteCookie(c, SessionCookie.NAME, { path: "/" });
+        return c.json(SignOutResultSchema.parse({ ok: true }));
       })
       // Backfill: completa pela fonte os campos que faltam na Publication
       .post("/publications/:id/backfill", async (c) => {

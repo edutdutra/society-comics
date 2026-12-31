@@ -6,10 +6,11 @@ import { HeaderNav } from "@/components/header-nav";
 import { HeaderNavLinks } from "@/components/header-nav-links";
 import { SEARCH_FORM_CLASS, SearchForm } from "@/components/search/search-form";
 import { SearchInput } from "@/components/search/search-input";
+import { HeaderUser } from "@/components/user-menu/header-user";
 
 /**
  * Cabeçalho de todas as páginas: a faixa de marca, o logotipo, os links
- * das listas e a busca (ver `SearchForm`).
+ * das listas a busca (ver `SearchForm`) e o menu do User.
  */
 export function Header() {
   const t = useTranslations("Header");
@@ -28,6 +29,10 @@ export function Header() {
           </span>
           {t("home")}
         </Link>
+        {/* o menu do User: vem antes dos links para, no celular, ficar ao lado do logotipo */}
+        <Suspense>
+          <HeaderUser />
+        </Suspense>
         {/* o endereço só existe na requisição: até lá, os links sem marca */}
         <Suspense fallback={<HeaderNavLinks pathname={null} />}>
           <HeaderNav />

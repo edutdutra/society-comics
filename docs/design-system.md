@@ -81,6 +81,7 @@ Só os que as páginas de Publicações, de Minha coleção, da Lista de desejos
 - À esquerda, o logotipo: o selo "SC" (34×34px, `primary`, texto `primary-foreground` em Space Grotesk 14px/700) e "Society Comics".
 - Ao lado do logotipo, os links das listas, "Publicações", "Minha coleção" e "Lista de desejos": 44px de altura, raio 12px, texto 14px/500 em `muted-foreground` (`foreground` no hover). A página atual fica com fundo `brand-soft` e texto `brand-soft-foreground`, com `aria-current="page"`.
 - À direita, ocupando o resto da linha, a busca. No celular, os links e a busca descem, cada um para uma linha própria. Os links ficam numa linha só, sem quebrar o texto, com 8px de padding lateral; numa tela estreita demais, a linha rola de lado.
+- No fim da linha, só para o User, o menu dele (ver Menu do User). No celular, ele fica na linha do logotipo, à direita.
 
 ### Busca
 
@@ -176,6 +177,19 @@ Raio 8px, padding 3px × 8px, texto 11px/600.
 - A página `/entrar`, centralizada como a de não encontrada: o título "Entrar" (24px/700), a frase "Entre com a sua conta Google para marcar o que você tem e o que quer." em `muted-foreground` e o botão `primary` "Entrar com Google", um link que leva ao Google (com o destino em `voltar`).
 - **Pedido pendente:** acima da frase, uma caixa `card` com borda `border`, raio 12px, padding 16px e texto 14px: "Seu acesso ainda não foi liberado." (600), "Quem administra o app já pode ver seu pedido." e "Você tentou entrar com **e-mail**." em `muted-foreground`. É um `<output>`, anunciado pelos leitores de tela.
 - **Falha:** a mesma caixa, com a borda em `destructive` a 40% e `role="alert"`: "Não deu para entrar." e "A entrada com Google não terminou. Você continua navegando sem entrar."; o botão vira "Tentar de novo".
+
+### Avatar
+
+- A foto da conta Google, redonda, com 32px. Sem foto, a inicial do nome em 14px/600, `brand-soft-foreground` sobre `brand-soft`; sem nome, o ícone `UserRound` de 16px.
+- É decorativo (`alt` vazio): o nome ao lado é quem diz de quem é.
+- Componente: `Avatar` (Base UI, em `src/components/ui/avatar.tsx`).
+
+### Menu do User
+
+- **Botão:** o avatar e o nome em 14px/500, com 44px de altura e raio 12px. No hover e com o menu aberto, fica com o fundo `brand-soft` e o texto `brand-soft-foreground`, como o link da página atual. No celular, só o avatar, e o nome fica para os leitores de tela.
+- **Menu:** abre com o ponteiro em cima do botão (e fecha 150ms depois que ele sai) ou com um toque. Fica 6px embaixo do botão, com a mesma largura dele (no mínimo 144px), num cartão `popover` com borda `border`, raio 12px, `shadow-card` e padding de 4px. Cada item tem 36px de altura (44px nas telas de toque), raio 8px, texto 14px e um ícone de 16px à esquerda; o item em foco ou sob o ponteiro fica `brand-soft`, com texto `brand-soft-foreground`. Fecha pelo Esc ou tocando fora.
+- Itens: "Sair" (ícone `LogOut`).
+- Componente: `DropdownMenu` (Base UI, em `src/components/ui/dropdown-menu.tsx`).
 
 ### Toast
 

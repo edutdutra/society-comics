@@ -78,3 +78,14 @@ test('o filtro "Tenho" no endereço é ignorado para o Visitor', async ({
 
   await expect(page.getByText("30 publicações", { exact: true })).toBeVisible();
 });
+
+test("o Visitor não vê o menu do User no cabeçalho", async ({ page }) => {
+  await page.goto("/");
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Publicações" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("banner").getByRole("button", { name: "Pessoa de Teste" }),
+  ).toHaveCount(0);
+});
