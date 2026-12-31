@@ -7,6 +7,8 @@ import { useForm } from "react-hook-form";
 import { FilterSelect } from "@/components/filters/filter-select";
 import { FilterToggle } from "@/components/filters/filter-toggle";
 import {
+  CHECKED_VALUES,
+  type CheckedParam,
   LIST_PARAMS,
   OWNED_OPTIONS,
   type OwnedParam,
@@ -16,7 +18,6 @@ import {
   SORT_OPTIONS,
   type SortParam,
 } from "@/config/list-scopes";
-import { UrlParamSchemas } from "@/lib/url-param-schemas";
 import { UrlUtils } from "@/lib/url-utils";
 import type { CatalogScope } from "@/server/schemas/catalog/catalog-query";
 import type { FilterOptions } from "@/server/schemas/catalog/filter-options";
@@ -27,6 +28,7 @@ type FilterFields = {
   [LIST_PARAMS.preSale]: boolean;
   [LIST_PARAMS.pending]: boolean;
   [LIST_PARAMS.owned]: string;
+  [LIST_PARAMS.onOrder]: boolean;
   [LIST_PARAMS.sort]: string;
 };
 
@@ -45,7 +47,8 @@ type CatalogFiltersProps = {
  * Os filtros e a ordem da lista. Partem do endereço e, a cada mudança,
  * navegam para ele com só os campos preenchidos, mantendo a busca e
  * voltando à primeira página. Um filtro sem valores na lista não aparece,
- * e "Tenho / Não tenho" só existe em "Publicações", para o User.
+ * "Tenho / Não tenho" só existe em "Publicações", para o User, e "A
+ * caminho", só em "Minha coleção".
  */
 export function CatalogFilters({
   options,
@@ -117,6 +120,12 @@ export function CatalogFilters({
             width="w-60"
           />
         )}
+        {scope === "collection" && (
+          <FilterToggle
+            {...register(LIST_PARAMS.onOrder)}
+            label={t("filters.onOrder")}
+          />
+        )}
         <FilterToggle
           {...register(LIST_PARAMS.preSale)}
           label={t("filters.preSale")}
@@ -144,23 +153,24 @@ export function CatalogFilters({
 /** Os campos como estão no endereço. */
 function fieldsFrom(params: URLSearchParams): FilterFields {
   const text = (name: keyof FilterFields) => params.get(name) ?? "";
-  const checked = (name: keyof FilterFields) =>
-    params.get(name) === UrlParamSchemas.CHECKED_VALUE;
+  const checked = (name: CheckedParam) =>
+    params.get(name) === CHECKED_VALUES[name];
   return {
     [LIST_PARAMS.publisherCollection]: text(LIST_PARAMS.publisherCollection),
     [LIST_PARAMS.preSale]: checked(LIST_PARAMS.preSale),
     [LIST_PARAMS.pending]: checked(LIST_PARAMS.pending),
     [LIST_PARAMS.owned]: text(LIST_PARAMS.owned),
+    [LIST_PARAMS.onOrder]: checked(LIST_PARAMS.onOrder),
     [LIST_PARAMS.sort]: text(LIST_PARAMS.sort),
   };
 }
 
-/** Só os campos preenchidos, como parâmetros do endereço; uma caixa marcada vai como `CHECKED_VALUE`. */
+/** Só os campos preenchidos, como parâmetros do endereço; uma caixa marcada vai com o valor dela (`CHECKED_VALUES`). */
 function filled(fields: Partial<FilterFields>): Record<string, string> {
   const entries = Object.entries(fields)
     .filter(([, value]) => value !== "" && value !== false)
     .map(([name, value]) => {
-      if (value === true) return [name, UrlParamSchemas.CHECKED_VALUE];
+      if (value === true) return [name, CHECKED_VALUES[name as CheckedParam]];
       return [name, value];
     });
   return Object.fromEntries(entries);

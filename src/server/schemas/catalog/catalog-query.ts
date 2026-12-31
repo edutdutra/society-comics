@@ -41,6 +41,8 @@ export const CatalogQuerySchema = z
      * (`true`) ou nenhuma (`false`). Só no Catalog.
      */
     owned: z.boolean().optional(),
+    /** "A caminho": só os itens comprados que ainda não chegaram. Só em "Minha coleção". */
+    onOrder: z.literal(true).optional(),
     sort: CatalogSortSchema,
     page: CatalogPageSchema,
   })
@@ -51,7 +53,11 @@ export const CatalogQuerySchema = z
   .refine((query) => query.owned === undefined || query.scope === "catalog", {
     path: ["owned"],
     message: "owned only filters the catalog",
-  });
+  })
+  .refine(
+    (query) => query.onOrder === undefined || query.scope === "collection",
+    { path: ["onOrder"], message: "onOrder only filters the collection" },
+  );
 
 export type CatalogSort = z.output<typeof CatalogSortSchema>;
 export type CatalogScope = z.output<typeof CatalogScopeSchema>;

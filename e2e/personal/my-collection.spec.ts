@@ -118,6 +118,42 @@ test('"Chegou" em "Minha coleção" tira o selo "A caminho", e "Desfazer" o devo
   await expect(badge).toBeVisible();
 });
 
+test('o filtro "A caminho" em "Minha coleção" mostra só o item a caminho e fica no endereço', async ({
+  page,
+}) => {
+  await page.goto("/");
+  // a pré-venda entra a caminho; a outra, como "Tenho"
+  for (const title of ["Liga Estelar 01", "Capitã Nebulosa 03"]) {
+    await clickAndWait(
+      page,
+      card(page, "Publicações encontradas", title).getByRole("button", {
+        name: "Tenho",
+      }),
+    );
+  }
+  await page.goto("/minha-colecao");
+  await expect(page.getByText("2 itens", { exact: true })).toBeVisible();
+  const onOrder = page.getByRole("checkbox", { name: "A caminho" });
+
+  // os filtros só navegam depois que a página hidrata
+  await expect(async () => {
+    await onOrder.check();
+    await expect(page).toHaveURL("/minha-colecao?a-caminho=sim", {
+      timeout: 1000,
+    });
+  }).toPass();
+
+  await expect(page.getByText("1 item", { exact: true })).toBeVisible();
+  const items = page
+    .getByRole("list", { name: "Itens da sua coleção" })
+    .getByRole("listitem");
+  await expect(items).toHaveCount(1);
+  await expect(items).toContainText("Liga Estelar 01");
+  await page.reload();
+  await expect(onOrder).toBeChecked();
+  await expect(items).toHaveCount(1);
+});
+
 test('"Minha coleção" vazia mostra o aviso, com o link para "Publicações"', async ({
   page,
 }) => {

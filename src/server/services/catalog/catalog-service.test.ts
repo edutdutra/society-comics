@@ -1310,6 +1310,113 @@ describe('filtro owned: "Tenho / Não tenho"', () => {
   });
 });
 
+describe('filtro onOrder: "A caminho" em "Minha coleção"', () => {
+  const hex = (doc: { _id: ObjectId } | undefined) => {
+    if (!doc) throw new Error("Publication not seeded");
+    return doc._id.toHexString();
+  };
+  const mine = (filters: Partial<CatalogQueryInput>) =>
+    catalog.searchPublications({
+      scope: "collection",
+      sort: "title",
+      page: 1,
+      ...filters,
+    });
+  const rows = (page: Awaited<ReturnType<typeof mine>>) =>
+    page.items.map(({ title, coverSku }) => [title, coverSku]);
+
+  it("mostra só os itens a caminho, uma linha por capa", async () => {
+    const [duas, chegou] = await seedEach(
+      publication({
+        title: "Duas capas",
+        variants: [
+          { sku: "TSTDUA2", coverUrl: null },
+          { sku: "TSTDUA3", coverUrl: null },
+        ],
+      }),
+      publication({ title: "Já chegou" }),
+    );
+    await services.collection.add(viewer, hex(duas), null, true);
+    await services.collection.add(viewer, hex(duas), "TSTDUA2", true);
+    await services.collection.add(viewer, hex(duas), "TSTDUA3");
+    await services.collection.add(viewer, hex(chegou), null);
+
+    const page = await mine({ onOrder: true });
+
+    expect(rows(page).sort()).toEqual(
+      [
+        ["Duas capas", duas?.source.sku],
+        ["Duas capas", "TSTDUA2"],
+      ].sort(),
+    );
+    expect(page.items.every((item) => item.onOrder)).toBe(true);
+    expect(page.total).toBe(2);
+  });
+
+  it("combina com a busca e os outros filtros, e o total conta só os itens a caminho", async () => {
+    const saga = { code: "SAGA", name: "A Saga" };
+    const [saga1, saga2, saga3, outra] = await seedEach(
+      publication({
+        title: "Saga 1",
+        publisherCollection: { ...saga, number: "1" },
+      }),
+      // pré-venda: entra a caminho
+      publication({
+        title: "Saga 2",
+        isPreSale: true,
+        publisherCollection: { ...saga, number: "2" },
+      }),
+      publication({
+        title: "Saga 3",
+        publisherCollection: { ...saga, number: "3" },
+      }),
+      publication({ title: "Outra" }),
+    );
+    await services.collection.add(viewer, hex(saga1), null);
+    await services.collection.add(viewer, hex(saga2), null);
+    await services.collection.add(viewer, hex(saga3), null, true);
+    await services.collection.add(viewer, hex(outra), null, true);
+
+    const text = await mine({ onOrder: true, text: "saga 3" });
+    const collection = await mine({
+      onOrder: true,
+      publisherCollection: "SAGA",
+    });
+    const preSale = await mine({ onOrder: true, preSale: true });
+
+    expect(rows(text)).toEqual([["Saga 3", saga3?.source.sku]]);
+    expect(text.total).toBe(1);
+    expect(rows(collection)).toEqual([
+      ["Saga 2", saga2?.source.sku],
+      ["Saga 3", saga3?.source.sku],
+    ]);
+    expect(collection.total).toBe(2);
+    expect(rows(preSale)).toEqual([["Saga 2", saga2?.source.sku]]);
+  });
+
+  it("um item gravado antes do campo existir não aparece", async () => {
+    const [pub] = await seedEach(publication({ title: "Antigo" }));
+    await services.collection.add(viewer, hex(pub), null);
+    await db
+      .collection("collection_items")
+      .updateMany({}, { $unset: { onOrder: "" } });
+
+    const page = await mine({ onOrder: true });
+
+    expect(page.items).toEqual([]);
+    expect(page.total).toBe(0);
+  });
+
+  it.each<CatalogScope>([
+    "catalog",
+    "wishlist",
+  ])("onOrder no escopo %s dá validation_failed", async (scope) => {
+    await expect(mine({ scope, onOrder: true })).rejects.toMatchObject({
+      code: "validation_failed",
+    });
+  });
+});
+
 describe("leitura sem User (Visitor)", () => {
   it("a lista, os filtros e a página da Publication vêm sem estado pessoal", async () => {
     const [pub, other] = await seedEach(

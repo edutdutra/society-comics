@@ -9,10 +9,10 @@ export class UrlParamSchemas {
   /** O valor de uma caixa marcada num formulário GET. */
   static readonly CHECKED_VALUE = "1";
 
-  /** Uma caixa marcada (`CHECKED_VALUE`), lida como `true`. */
-  static readonly CHECKED = z
-    .literal(UrlParamSchemas.CHECKED_VALUE)
-    .transform(() => true as const);
+  /** Uma caixa marcada que vai ao endereço com o valor dado, lida como `true`. */
+  static checkedAs(value: string) {
+    return z.literal(value).transform(() => true as const);
+  }
 
   /** Um número escrito só com dígitos (nada de `1e3` ou `0x10`). */
   static readonly DIGITS = z
