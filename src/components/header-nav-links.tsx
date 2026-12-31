@@ -5,22 +5,28 @@ import { LIST_SCOPES } from "@/config/list-scopes";
 type HeaderNavLinksProps = {
   /** O endereço atual, para marcar o link dele; `null` enquanto não se sabe. */
   pathname: string | null;
+  /** Se quem vê é um User: só ele vê os links das listas pessoais. */
+  signedIn: boolean;
 };
 
-/** Os links do cabeçalho, na ordem em que aparecem. */
+/** Os links do cabeçalho, na ordem em que aparecem; os pessoais só para o User. */
 const LINKS = [
-  { key: "catalog", href: LIST_SCOPES.catalog.path },
-  { key: "collection", href: LIST_SCOPES.collection.path },
-  { key: "wishlist", href: LIST_SCOPES.wishlist.path },
+  { key: "catalog", href: LIST_SCOPES.catalog.path, personal: false },
+  { key: "collection", href: LIST_SCOPES.collection.path, personal: true },
+  { key: "wishlist", href: LIST_SCOPES.wishlist.path, personal: true },
 ] as const;
 
-/** Os links das listas, "Publicações", "Minha coleção" e "Lista de desejos", com o da página atual marcado. */
-export function HeaderNavLinks({ pathname }: HeaderNavLinksProps) {
+/**
+ * Os links das listas, "Publicações" e, para o User, "Minha coleção" e
+ * "Lista de desejos", com o da página atual marcado.
+ */
+export function HeaderNavLinks({ pathname, signedIn }: HeaderNavLinksProps) {
   const t = useTranslations("Header.nav");
+  const links = LINKS.filter(({ personal }) => signedIn || !personal);
   return (
     <nav aria-label={t("label")} className="max-w-full overflow-x-auto">
       <ul className="flex gap-0.5 sm:gap-1">
-        {LINKS.map(({ key, href }) => {
+        {links.map(({ key, href }) => {
           let current: "page" | undefined;
           if (pathname === href) current = "page";
           return (

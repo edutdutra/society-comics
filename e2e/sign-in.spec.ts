@@ -89,3 +89,38 @@ test("o Visitor não vê o menu do User no cabeçalho", async ({ page }) => {
     page.getByRole("banner").getByRole("button", { name: "Pessoa de Teste" }),
   ).toHaveCount(0);
 });
+
+test("o Visitor vê os cartões sem as ações e sem o filtro da Collection", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  const cards = page.getByRole("list", { name: "Publicações encontradas" });
+  await expect(cards.getByRole("listitem").first()).toBeVisible();
+  await expect(cards.getByRole("button")).toHaveCount(0);
+  await expect(
+    page.getByRole("combobox", { name: "Minha coleção" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("combobox", { name: "Coleção da editora" }),
+  ).toBeVisible();
+});
+
+test("o cabeçalho do Visitor tem Entrar, com a página atual em voltar, e só Publicações", async ({
+  page,
+}) => {
+  await page.goto("/?busca=liga");
+
+  const header = page.getByRole("banner");
+  await expect(
+    header.getByRole("link", { name: "Entrar", exact: true }),
+  ).toHaveAttribute("href", "/entrar?voltar=%2F%3Fbusca%3Dliga");
+  const nav = header.getByRole("navigation", { name: "Principal" });
+  await expect(nav.getByRole("link")).toHaveText(["Publicações"]);
+
+  await header.getByRole("link", { name: "Entrar", exact: true }).click();
+  await expect(page).toHaveURL("/entrar?voltar=%2F%3Fbusca%3Dliga");
+  await expect(
+    page.getByRole("link", { name: "Entrar com Google" }),
+  ).toHaveAttribute("href", "/api/auth/google?voltar=%2F%3Fbusca%3Dliga");
+});

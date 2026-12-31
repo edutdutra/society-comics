@@ -16,11 +16,14 @@ type PublicationVariantsProps = {
   ownedCovers: string[];
   /** Os SKUs das capas específicas que quem vê quer. */
   wantedCovers: string[];
+  /** Se quem vê é um User: só ele vê "Quero" e "Tenho". */
+  signedIn: boolean;
 };
 
 /**
  * As capas variantes em miniatura; tocar numa a abre ampliada, e o
- * "Quero" e o "Tenho" embaixo de cada uma valem para aquela capa. Sem
+ * "Quero" e o "Tenho" embaixo de cada uma (só para o User) valem para
+ * aquela capa. Sem
  * variantes, a seção não aparece.
  */
 export function PublicationVariants({
@@ -29,6 +32,7 @@ export function PublicationVariants({
   variants,
   ownedCovers,
   wantedCovers,
+  signedIn,
 }: PublicationVariantsProps) {
   const t = useTranslations("Publication.variants");
   const tCover = useTranslations("Publication");
@@ -66,20 +70,22 @@ export function PublicationVariants({
                 className="rounded-[6px]"
               />
             </button>
-            <div className="flex gap-2">
-              <WantButton
-                publicationId={publicationId}
-                wanted={wantedCovers.includes(variant.sku)}
-                coverSku={variant.sku}
-                label={tWishlist("wantVariant", { number: index + 1 })}
-              />
-              <OwnButton
-                publicationId={publicationId}
-                owned={ownedCovers.includes(variant.sku)}
-                coverSku={variant.sku}
-                label={tCollection("ownVariant", { number: index + 1 })}
-              />
-            </div>
+            {signedIn && (
+              <div className="flex gap-2">
+                <WantButton
+                  publicationId={publicationId}
+                  wanted={wantedCovers.includes(variant.sku)}
+                  coverSku={variant.sku}
+                  label={tWishlist("wantVariant", { number: index + 1 })}
+                />
+                <OwnButton
+                  publicationId={publicationId}
+                  owned={ownedCovers.includes(variant.sku)}
+                  coverSku={variant.sku}
+                  label={tCollection("ownVariant", { number: index + 1 })}
+                />
+              </div>
+            )}
           </li>
         ))}
       </ul>

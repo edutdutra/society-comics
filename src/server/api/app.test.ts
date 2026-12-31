@@ -395,3 +395,45 @@ describe("sair", () => {
     expect(await response.json()).toEqual({ ok: true });
   });
 });
+
+describe("Completar pela loja é só do Admin", () => {
+  async function backfill(cookies: Record<string, string> = {}) {
+    const [pub] = await repos.publications.createMany([publication("BKF001")]);
+    if (!pub) throw new Error("Publication not seeded");
+    return request(`/api/publications/${pub._id.toHexString()}/backfill`, {
+      method: "POST",
+      cookies,
+    });
+  }
+
+  it("sem sessão, dá 401 unauthenticated", async () => {
+    const response = await backfill();
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toMatchObject({
+      error: { code: "unauthenticated" },
+    });
+  });
+
+  it("com um User comum, dá 403 forbidden", async () => {
+    const { cookies } = await sessionOf({ role: "member" });
+
+    const response = await backfill(cookies);
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      error: { code: "forbidden" },
+    });
+  });
+
+  it("com um Admin, chega ao Backfill", async () => {
+    const { cookies } = await sessionOf({ role: "admin" });
+
+    const response = await backfill(cookies);
+
+    // a fonte de teste não tem importador: a resposta é do próprio Backfill
+    expect(await response.json()).toMatchObject({
+      error: { code: "backfill_source_unsupported" },
+    });
+  });
+});

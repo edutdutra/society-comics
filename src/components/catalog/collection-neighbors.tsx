@@ -53,7 +53,10 @@ export async function CollectionNeighbors({
       <ul aria-label={t("listLabel")} className={PUBLICATION_GRID}>
         {neighbors.map((publication) => (
           <li key={publication.id}>
-            <PublicationCard publication={publication} />
+            <PublicationCard
+              publication={publication}
+              signedIn={userId !== null}
+            />
           </li>
         ))}
       </ul>

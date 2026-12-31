@@ -20,9 +20,9 @@ type PublicationDetailsProps = {
 };
 
 /**
- * A página de uma Publication: a capa, o "Quero" (qualquer capa) e o
- * "Tenho" (a capa principal), os
- * dados (com o Backfill quando falta algum), o aviso de pendente, as
+ * A página de uma Publication: a capa, para o User o "Quero" (qualquer
+ * capa) e o "Tenho" (a capa principal), os dados (com o Backfill, só para
+ * o Admin, quando falta algum), o aviso de pendente, as
  * edições originais, as capas variantes e, abaixo, outras da mesma
  * Publisher Collection. Lê o banco a cada visita: fica dentro de
  * `<Suspense>` na página. A sinopse não aparece, pelos termos da fonte.
@@ -31,8 +31,9 @@ export async function PublicationDetails({ params }: PublicationDetailsProps) {
   const { id } = await params;
   // o driver do Mongo lê o relógio, que só pode rodar durante a requisição
   await io();
-  const [{ catalog }, userId] = await Promise.all([
+  const [{ catalog }, user, userId] = await Promise.all([
     getServices(),
+    Session.currentUser(),
     Session.currentUserId(),
   ]);
   const publication = await catalog.getPublication(id, userId);
@@ -62,24 +63,26 @@ export async function PublicationDetails({ params }: PublicationDetailsProps) {
                 {publication.title}
               </h1>
             </div>
-            <div className="flex flex-wrap justify-end gap-2">
-              <WantButton
-                publicationId={publication.id}
-                wanted={publication.wantsAnyCover}
-                labeled
-              />
-              <OwnButton
-                publicationId={publication.id}
-                owned={publication.ownedCovers.includes(
-                  publication.mainCoverSku,
+            {user && (
+              <div className="flex flex-wrap justify-end gap-2">
+                <WantButton
+                  publicationId={publication.id}
+                  wanted={publication.wantsAnyCover}
+                  labeled
+                />
+                <OwnButton
+                  publicationId={publication.id}
+                  owned={publication.ownedCovers.includes(
+                    publication.mainCoverSku,
+                  )}
+                  coverSku={publication.mainCoverSku}
+                  labeled
+                />
+                {user.role === "admin" && publication.backfillable && (
+                  <BackfillButton publicationId={publication.id} />
                 )}
-                coverSku={publication.mainCoverSku}
-                labeled
-              />
-              {publication.backfillable && (
-                <BackfillButton publicationId={publication.id} />
-              )}
-            </div>
+              </div>
+            )}
           </div>
           <PublicationFacts publication={publication} />
           {publication.pending && (
@@ -92,6 +95,7 @@ export async function PublicationDetails({ params }: PublicationDetailsProps) {
             variants={publication.variants}
             ownedCovers={publication.ownedCovers}
             wantedCovers={publication.wantedCovers}
+            signedIn={user !== null}
           />
         </div>
       </article>
