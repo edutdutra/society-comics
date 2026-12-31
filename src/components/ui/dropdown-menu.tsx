@@ -74,37 +74,10 @@ function DropdownMenuLinkItem({
   );
 }
 
-/**
- * Um item que liga e desliga algo (`menuitemcheckbox`), com um interruptor
- * à direita. Não fecha o menu ao tocar.
- */
-function DropdownMenuSwitchItem({
-  className,
-  children,
-  ...props
-}: MenuPrimitive.CheckboxItem.Props) {
-  return (
-    <MenuPrimitive.CheckboxItem
-      data-slot="dropdown-menu-switch-item"
-      className={cn(ITEM_CLASS, "group/switch", className)}
-      {...props}
-    >
-      {children}
-      <span
-        aria-hidden="true"
-        className="ml-auto flex h-5 w-9 shrink-0 items-center rounded-full bg-muted p-0.5 transition-colors group-data-checked/switch:bg-primary"
-      >
-        <span className="size-4 rounded-full bg-card shadow-sm transition-transform group-data-checked/switch:translate-x-4" />
-      </span>
-    </MenuPrimitive.CheckboxItem>
-  );
-}
-
 export {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLinkItem,
-  DropdownMenuSwitchItem,
   DropdownMenuTrigger,
 };

@@ -94,6 +94,7 @@ Só os que as páginas de Publicações, de Minha coleção, da Lista de desejos
 
 - Uma linha de chips que quebra quando falta espaço: 36px de altura, raio 12px, fundo `card`, borda `border`, texto 13px/500.
 - Chip de seleção (Coleção da editora, Minha coleção) leva um chevron; chip de alternância (A caminho, Pré-venda, Pendentes) não.
+- **Modo compra:** só para o User, fecha a linha dos filtros, à direita, nas três listas ("Publicações", "Minha coleção" e "Lista de desejos"). Não é um filtro e não vai ao endereço. É um chip com a mesma altura dos outros: o ícone `ShoppingCart` de 16px, "Modo compra" e a chave (`Switch`, 32×18px, `input` desligada e `primary` ligada). Ligado, o chip fica com fundo `brand-soft`, texto `brand-soft-foreground` e borda na cor do texto a 30%. Liga e desliga na hora, e a faixa do Modo compra aparece ou some. No celular, quando não cabe, desce para uma linha própria, ainda à direita.
 - **A caminho:** chip de alternância só na página "Minha coleção", depois de Coleção da editora e antes de Pré-venda. Mostra só os itens comprados que ainda não chegaram, e o endereço leva `a-caminho=sim`.
 - **Minha coleção** ("Tenho / Não tenho"): só em "Publicações" e só para o User, depois de Coleção da editora, com as opções "Tenho ou não" (sem filtro), "Tenho" e "Não tenho". Tem 240px.
 - O chip de seleção não muda de tamanho ao escolher: Coleção da editora tem 320px, e o valor que não cabe ganha reticências ("Coleção da editora: Absolute Caçador…"). O seletor da ordem tem a largura da opção mais longa.
@@ -192,13 +193,12 @@ Raio 8px, padding 3px × 8px, texto 11px/600.
 
 - **Botão:** o avatar e o nome em 14px/500, com 44px de altura e raio 12px. No hover e com o menu aberto, fica com o fundo `brand-soft` e o texto `brand-soft-foreground`, como o link da página atual. No celular, só o avatar, e o nome fica para os leitores de tela.
 - **Menu:** abre com o ponteiro em cima do botão (e fecha 150ms depois que ele sai) ou com um toque. Fica 6px embaixo do botão, com a mesma largura dele (no mínimo 144px), num cartão `popover` com borda `border`, raio 12px, `shadow-card` e padding de 4px. Cada item tem 36px de altura (44px nas telas de toque), raio 8px, texto 14px e um ícone de 16px à esquerda; o item em foco ou sob o ponteiro fica `brand-soft`, com texto `brand-soft-foreground`. Fecha pelo Esc ou tocando fora.
-- Itens: "Modo compra" (ícone `ShoppingCart`), "Pessoas" (ícone `UsersRound`, só para o Admin, leva a `/pessoas`) e "Sair" (ícone `LogOut`).
-- **Modo compra:** um interruptor (`menuitemcheckbox`), com a chave à direita: 36×20px, raio cheio, fundo `muted` desligada e `primary` ligada, com a bolinha `card` de 16px. Tocar liga ou desliga na hora e não fecha o menu.
-- Componente: `DropdownMenu` (Base UI, em `src/components/ui/dropdown-menu.tsx`); o interruptor é o `DropdownMenuSwitchItem`.
+- Itens: "Pessoas" (ícone `UsersRound`, só para o Admin, leva a `/pessoas`) e "Sair" (ícone `LogOut`).
+- Componente: `DropdownMenu` (Base UI, em `src/components/ui/dropdown-menu.tsx`).
 
 ### Faixa do Modo compra
 
-- Logo abaixo do cabeçalho, em todas as páginas, só enquanto o Modo compra está ligado (e só para o User). Ocupa a largura toda, com fundo `brand-soft`, texto `brand-soft-foreground` e bordas de 1px em cima e embaixo, na mesma cor do texto a 20%. O conteúdo segue a largura máxima e as margens do cabeçalho.
+- Logo abaixo do cabeçalho, em todas as páginas, só enquanto o Modo compra está ligado (e só para o User). O modo liga pela chave na linha dos filtros (ver "Filtros e ordem"). Ocupa a largura toda, com fundo `brand-soft`, texto `brand-soft-foreground` e bordas de 1px em cima e embaixo, na mesma cor do texto a 20%. O conteúdo segue a largura máxima e as margens do cabeçalho.
 - Por dentro: o ícone `ShoppingCart` de 16px, o texto "Modo compra ligado: o que você marcar entra como A caminho" (14px/500) e, à direita, o botão secundário "Desligar" com fundo `card`, que desliga o modo e tira a faixa.
 - É uma região com o nome "Modo compra". Vem do server já no estado certo, sem piscar ao carregar.
 

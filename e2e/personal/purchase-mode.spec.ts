@@ -19,6 +19,19 @@ function banner(page: Page) {
   return page.getByRole("region", { name: "Modo compra" });
 }
 
+/** A chave do Modo compra, na linha dos filtros. */
+function modeSwitch(page: Page) {
+  return page.getByRole("switch", { name: "Modo compra" });
+}
+
+/** Liga o modo pela chave: ela só responde depois que a página hidrata. */
+async function turnOn(page: Page) {
+  await expect(async () => {
+    await modeSwitch(page).click({ timeout: 1000 });
+    await expect(banner(page)).toBeVisible({ timeout: 1000 });
+  }).toPass();
+}
+
 /** Toca no botão e espera a resposta da API da Collection. */
 async function clickAndWait(page: Page, button: Locator) {
   await Promise.all([
@@ -33,22 +46,10 @@ test("no Modo compra, o que marco entra como A caminho, até desligar", async ({
   page,
 }) => {
   await page.goto("/");
-  const menu = page
-    .getByRole("banner")
-    .getByRole("button", { name: "Pessoa de Teste" });
 
-  // o menu só responde depois que a página hidrata
-  await expect(async () => {
-    await menu.click();
-    await page
-      .getByRole("menuitemcheckbox", { name: "Modo compra" })
-      .click({ timeout: 1000 });
-    await expect(banner(page)).toBeVisible({ timeout: 1000 });
-  }).toPass();
-  await expect(
-    page.getByRole("menuitemcheckbox", { name: "Modo compra" }),
-  ).toHaveAttribute("aria-checked", "true");
-  await page.keyboard.press("Escape");
+  await turnOn(page);
+
+  await expect(modeSwitch(page)).toBeChecked();
   await expect(banner(page)).toContainText(BANNER_TEXT);
 
   const titles = ["Capitã Nebulosa 03", "Guardiões da Aurora 12"];
@@ -83,6 +84,7 @@ test("no Modo compra, o que marco entra como A caminho, até desligar", async ({
   await expect(banner(page)).toHaveCount(0);
   await page.goto("/");
   await expect(banner(page)).toHaveCount(0);
+  await expect(modeSwitch(page)).not.toBeChecked();
   await expect(
     card(page, "Publicações encontradas", "Liga Estelar 01")
       .getByRole("button", { name: "Tenho" })
@@ -97,17 +99,8 @@ test("sem a Cookie Store API (Safari antigo), o modo também fica gravado", asyn
     Object.defineProperty(window, "cookieStore", { value: undefined });
   });
   await page.goto("/");
-  const menu = page
-    .getByRole("banner")
-    .getByRole("button", { name: "Pessoa de Teste" });
 
-  await expect(async () => {
-    await menu.click();
-    await page
-      .getByRole("menuitemcheckbox", { name: "Modo compra" })
-      .click({ timeout: 1000 });
-    await expect(banner(page)).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  await turnOn(page);
   await page.reload();
   await expect(banner(page)).toBeVisible();
 
@@ -131,4 +124,5 @@ test("o Visitor não vê o Modo compra, mesmo com o cookie", async ({
 
   await expect(page.getByRole("link", { name: "Entrar" })).toBeVisible();
   await expect(banner(page)).toHaveCount(0);
+  await expect(modeSwitch(page)).toHaveCount(0);
 });

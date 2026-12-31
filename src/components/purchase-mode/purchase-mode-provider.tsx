@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { PurchaseModeContext } from "@/components/purchase-mode/use-purchase-mode";
 import { PURCHASE_MODE_COOKIE } from "@/config/purchase-mode";
@@ -19,8 +19,10 @@ type PurchaseModeProviderProps = {
  * espera, dentro do próprio `<Suspense>` (guia "Authentication with Cache
  * Components" do Next). Mudar o modo grava o cookie, mostra o modo novo na
  * hora e atualiza a página, que volta com a leitura nova; a escolha vale
- * só para a leitura em que foi feita. Se o cookie não grava, a escolha
- * volta atrás e um toast avisa.
+ * só para a leitura em que foi feita. Com dois toques seguidos, só a
+ * última gravação atualiza a página: uma atualização no meio traria o
+ * cookie de antes. Se o cookie não grava, a escolha volta atrás e um toast
+ * avisa.
  */
 export function PurchaseModeProvider({
   mode,
@@ -28,6 +30,8 @@ export function PurchaseModeProvider({
 }: PurchaseModeProviderProps) {
   const router = useRouter();
   const tErrors = useTranslations("Errors");
+  // a última escolha: uma gravação mais antiga não atualiza a página
+  const latest = useRef(0);
   const [chosen, setChosen] = useState<{
     mode: Promise<boolean>;
     on: boolean;
@@ -35,10 +39,14 @@ export function PurchaseModeProvider({
 
   const set = useCallback(
     (on: boolean) => {
+      const write = ++latest.current;
       setChosen({ mode, on });
       writeCookie(on).then(
-        () => router.refresh(),
         () => {
+          if (write === latest.current) router.refresh();
+        },
+        () => {
+          if (write !== latest.current) return;
           setChosen(null);
           toast.error(tErrors("internal_error"));
         },
