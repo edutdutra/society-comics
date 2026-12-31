@@ -1,13 +1,15 @@
 "use client";
 
-import { LogOut, UsersRound } from "lucide-react";
+import { LogOut, ShoppingCart, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { usePurchaseMode } from "@/components/purchase-mode/use-purchase-mode";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLinkItem,
+  DropdownMenuSwitchItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { UserAvatar } from "@/components/user-avatar";
@@ -22,10 +24,14 @@ type UserMenuProps = {
   isAdmin: boolean;
 };
 
-/** O User no cabeçalho: a foto e o nome, num menu com "Pessoas" (só Admin) e "Sair". */
+/**
+ * O User no cabeçalho: a foto e o nome, num menu com o interruptor do Modo
+ * compra, "Pessoas" (só Admin) e "Sair".
+ */
 export function UserMenu({ name, avatarUrl, isAdmin }: UserMenuProps) {
   const t = useTranslations("UserMenu");
   const signOut = useSignOut();
+  const purchaseMode = usePurchaseMode();
 
   return (
     <DropdownMenu>
@@ -40,6 +46,13 @@ export function UserMenu({ name, avatarUrl, isAdmin }: UserMenuProps) {
         </span>
       </DropdownMenuTrigger>
       <DropdownMenuContent>
+        <DropdownMenuSwitchItem
+          checked={purchaseMode.on}
+          onCheckedChange={purchaseMode.set}
+        >
+          <ShoppingCart aria-hidden="true" />
+          {t("purchaseMode")}
+        </DropdownMenuSwitchItem>
         {isAdmin && (
           <DropdownMenuLinkItem render={<Link href="/pessoas" />}>
             <UsersRound aria-hidden="true" />

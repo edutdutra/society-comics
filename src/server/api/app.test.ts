@@ -196,6 +196,35 @@ describe("escritas pessoais pedem estar logado", () => {
     expect(cookie).toContain("SameSite=Lax");
   });
 
+  it("com onOrder, POST /api/collection cria o item a caminho; sem ele, Tenho", async () => {
+    const { user: ana, cookies } = await sessionOf();
+    const [comprada, chegou] = await repos.publications.createMany([
+      publication("API002"),
+      publication("API003"),
+    ]);
+    if (!comprada || !chegou) throw new Error("Publications not seeded");
+
+    for (const [pub, onOrder] of [
+      [comprada, true],
+      [chegou, undefined],
+    ] as const) {
+      const response = await request("/api/collection", {
+        method: "POST",
+        body: { publicationId: pub._id.toHexString(), onOrder },
+        cookies,
+      });
+      expect(response.status).toBe(200);
+    }
+
+    const onOrder = await services.catalog.searchPublications(
+      { scope: "collection", sort: "added", page: 1, onOrder: true },
+      ana._id,
+    );
+    expect(onOrder.items.map(({ id }) => id)).toEqual([
+      comprada._id.toHexString(),
+    ]);
+  });
+
   it("um cookie de sessão encerrada dá 401 e apaga o cookie", async () => {
     const { cookies } = await sessionOf();
     await services.sessions.end(cookies[SessionCookie.NAME] ?? "");

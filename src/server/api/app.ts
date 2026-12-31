@@ -251,16 +251,18 @@ export function createApi(deps: ApiDeps) {
         const { users } = await deps.getServices();
         return c.json(await users.revoke(adminId, c.req.param("id")));
       })
-      // Collection: marca uma capa da Publication (sem ela, a principal) como de quem usa
+      // Collection: marca uma capa da Publication (sem ela, a principal) como de quem usa; com `onOrder`, a caminho
       .post("/collection", async (c) => {
         const userId = userIdOf(c);
         const body = await c.req.json().catch(() => null);
-        const { publicationId, coverSku } = validate(
+        const { publicationId, coverSku, onOrder } = validate(
           AddToCollectionSchema,
           body,
         );
         const { collection } = await deps.getServices();
-        return c.json(await collection.add(userId, publicationId, coverSku));
+        return c.json(
+          await collection.add(userId, publicationId, coverSku, onOrder),
+        );
       })
       // Collection: desfaz uma escrita pela mudança que ela devolveu
       .post("/collection/undo", async (c) => {
