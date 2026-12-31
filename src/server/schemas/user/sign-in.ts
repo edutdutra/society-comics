@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { EmailSchema } from "@/server/schemas/user/grant-admin";
+import { EmailSchema } from "@/server/schemas/user/email";
 
 /**
  * A entrada de `UserService.signIn`: a identidade que o Google devolveu.

@@ -45,14 +45,30 @@ function DropdownMenuContent({
   );
 }
 
+const ITEM_CLASS =
+  "relative flex h-9 cursor-pointer items-center gap-2 rounded-md px-2.5 text-sm outline-hidden select-none pointer-coarse:h-11 data-highlighted:bg-brand-soft data-highlighted:text-brand-soft-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
+
 function DropdownMenuItem({ className, ...props }: MenuPrimitive.Item.Props) {
   return (
     <MenuPrimitive.Item
       data-slot="dropdown-menu-item"
-      className={cn(
-        "relative flex h-9 cursor-pointer items-center gap-2 rounded-md px-2.5 text-sm outline-hidden select-none pointer-coarse:h-11 data-highlighted:bg-brand-soft data-highlighted:text-brand-soft-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        className,
-      )}
+      className={cn(ITEM_CLASS, className)}
+      {...props}
+    />
+  );
+}
+
+/** Um item que leva a outra página; passe o `Link` do Next em `render`. */
+function DropdownMenuLinkItem({
+  className,
+  closeOnClick = true,
+  ...props
+}: MenuPrimitive.LinkItem.Props) {
+  return (
+    <MenuPrimitive.LinkItem
+      data-slot="dropdown-menu-item"
+      closeOnClick={closeOnClick}
+      className={cn(ITEM_CLASS, className)}
       {...props}
     />
   );
@@ -62,5 +78,6 @@ export {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLinkItem,
   DropdownMenuTrigger,
 };

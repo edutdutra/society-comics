@@ -2,6 +2,7 @@ import type { Db } from "mongodb";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { startTestMongo } from "@/server/db/test-db";
 import { createRepositories, type Repositories } from "@/server/repositories";
+import type { NewPublication } from "@/server/repositories/publication-repository";
 import type { NewUser } from "@/server/repositories/user-repository";
 import type { SignInIdentity } from "@/server/schemas/user/sign-in";
 import { createServices, type Services } from "@/server/services";
@@ -49,6 +50,35 @@ function identity(overrides: Partial<SignInIdentity> = {}): SignInIdentity {
     name: "Ana",
     avatarUrl: "https://example.com/ana.png",
     ...overrides,
+  };
+}
+
+/** Uma Publication mínima, para a Collection de um User. */
+function publication(): NewPublication {
+  return {
+    source: {
+      name: "fake",
+      code: "USR001",
+      sku: "USR001",
+      kind: "regular",
+      url: "https://fake.test/usr001",
+    },
+    publisherCollection: null,
+    isbn: null,
+    title: "Publicação USR001",
+    pages: null,
+    binding: null,
+    releaseDate: "2026-01-01",
+    authors: [],
+    editorial: null,
+    isPreSale: false,
+    coverUrl: null,
+    variants: [],
+    prices: [],
+    contents: [],
+    originalContent: { text: null, unparsed: [] },
+    pending: false,
+    missingFields: [],
   };
 }
 
@@ -330,6 +360,210 @@ describe("grantAdmin", () => {
     ).rejects.toMatchObject({
       code: "validation_failed",
       fields: { email: expect.any(String) },
+    });
+  });
+});
+
+describe("invite", () => {
+  it("cria um convidado member para um e-mail novo", async () => {
+    const { id } = await services.users.invite({ email: " Bia@Example.com " });
+
+    const [doc] = await documentsOf("bia@example.com");
+    expect(doc?._id.toHexString()).toBe(id);
+    expect(doc).toMatchObject({ status: "invited", role: "member" });
+  });
+
+  it("é idempotente: convidar de novo não cria outro nem muda quem já tem acesso", async () => {
+    const admin = await repos.users.create(
+      user("bia@example.com", { role: "admin", googleId: "g-bia" }),
+    );
+
+    const { id } = await services.users.invite({ email: "bia@example.com" });
+    await services.users.invite({ email: "bia@example.com" });
+
+    expect(id).toBe(admin._id.toHexString());
+    const docs = await documentsOf("bia@example.com");
+    expect(docs).toHaveLength(1);
+    expect(docs[0]).toMatchObject({ status: "active", role: "admin" });
+  });
+
+  it("torna active quem pediu acesso", async () => {
+    await repos.users.create(
+      user("bia@example.com", { status: "requested", googleId: "g-bia" }),
+    );
+
+    await services.users.invite({ email: "bia@example.com" });
+
+    const [doc] = await documentsOf("bia@example.com");
+    expect(doc).toMatchObject({ status: "active", deletedAt: null });
+  });
+
+  it("devolve o acesso a quem foi removido, com a Collection e a Wishlist", async () => {
+    const admin = await repos.users.create(
+      user("ana@example.com", { role: "admin", googleId: "g-ana" }),
+    );
+    const bia = await repos.users.create(
+      user("bia@example.com", { googleId: "g-bia", name: "Bia" }),
+    );
+    const pub = await repos.publications.create(publication());
+    await services.collection.add(bia._id, pub._id.toHexString());
+    await services.users.revoke(admin._id, bia._id.toHexString());
+
+    const { id } = await services.users.invite({ email: "bia@example.com" });
+
+    expect(id).toBe(bia._id.toHexString());
+    const { users } = await services.users.people();
+    expect(users.map(({ email }) => email)).toContain("bia@example.com");
+    const mine = await services.catalog.searchPublications(
+      { scope: "collection", sort: "added", page: 1 },
+      bia._id,
+    );
+    expect(mine.total).toBe(1);
+  });
+
+  it("recusa um e-mail inválido", async () => {
+    await expect(
+      services.users.invite({ email: "não é e-mail" }),
+    ).rejects.toMatchObject({ code: "validation_failed" });
+  });
+});
+
+describe("revoke", () => {
+  async function adminAndMember() {
+    const admin = await repos.users.create(
+      user("ana@example.com", { role: "admin", googleId: "g-ana" }),
+    );
+    const member = await repos.users.create(
+      user("bia@example.com", { googleId: "g-bia" }),
+    );
+    return { admin, member };
+  }
+
+  it("tira a pessoa de people(), encerra as sessões dela e mantém a Collection", async () => {
+    const { admin, member } = await adminAndMember();
+    const { token } = await services.sessions.create(member._id);
+    const pub = await repos.publications.create(publication());
+    await services.collection.add(member._id, pub._id.toHexString());
+
+    await services.users.revoke(admin._id, member._id.toHexString());
+
+    const { users } = await services.users.people();
+    expect(users.map(({ email }) => email)).toEqual(["ana@example.com"]);
+    expect(await services.sessions.resolve(token)).toBeNull();
+    expect(await repos.sessions.count({ userId: member._id })).toBe(0);
+    expect(await repos.collectionItems.count({ userId: member._id })).toBe(1);
+  });
+
+  it("não deixa a pessoa remover o próprio acesso", async () => {
+    const { admin } = await adminAndMember();
+
+    await expect(
+      services.users.revoke(admin._id, admin._id.toHexString()),
+    ).rejects.toMatchObject({ code: "user_self_change" });
+  });
+
+  it("não remove o último Admin active, e um Admin só convidado não conta", async () => {
+    const { admin } = await adminAndMember();
+    const other = await repos.users.create(
+      user("caio@example.com", { role: "admin", status: "invited" }),
+    );
+    await repos.users.update(admin._id, { role: "member" });
+    const last = await repos.users.create(
+      user("dani@example.com", { role: "admin", googleId: "g-dani" }),
+    );
+
+    await expect(
+      services.users.revoke(other._id, last._id.toHexString()),
+    ).rejects.toMatchObject({ code: "last_admin" });
+  });
+
+  it("dois Admins removendo um ao outro ao mesmo tempo deixam pelo menos um Admin", async () => {
+    const ana = await repos.users.create(
+      user("ana@example.com", { role: "admin", googleId: "g-ana" }),
+    );
+    const caio = await repos.users.create(
+      user("caio@example.com", { role: "admin", googleId: "g-caio" }),
+    );
+
+    await Promise.allSettled([
+      services.users.revoke(ana._id, caio._id.toHexString()),
+      services.users.revoke(caio._id, ana._id.toHexString()),
+    ]);
+
+    expect(
+      await repos.users.count({ role: "admin", status: "active" }),
+    ).toBeGreaterThanOrEqual(1);
+  });
+
+  it("remove um Admin quando há outro Admin active", async () => {
+    const { admin } = await adminAndMember();
+    const other = await repos.users.create(
+      user("caio@example.com", { role: "admin", googleId: "g-caio" }),
+    );
+
+    await services.users.revoke(admin._id, other._id.toHexString());
+
+    const { users } = await services.users.people();
+    expect(users.map(({ email }) => email)).not.toContain("caio@example.com");
+  });
+
+  it.each([
+    ["um id que não existe", "6b0000000000000000000000"],
+    ["um id inválido", "x"],
+  ])("dá user_not_found para %s", async (_case, id) => {
+    const { admin } = await adminAndMember();
+
+    await expect(services.users.revoke(admin._id, id)).rejects.toMatchObject({
+      code: "user_not_found",
+    });
+  });
+
+  it("dá user_not_found para quem só pediu acesso ou já foi removido", async () => {
+    const { admin, member } = await adminAndMember();
+    const requested = await repos.users.create(
+      user("caio@example.com", { status: "requested", googleId: "g-caio" }),
+    );
+    await services.users.revoke(admin._id, member._id.toHexString());
+
+    for (const id of [requested._id, member._id]) {
+      await expect(
+        services.users.revoke(admin._id, id.toHexString()),
+      ).rejects.toMatchObject({ code: "user_not_found" });
+    }
+  });
+});
+
+describe("people", () => {
+  it("lista convidados e ativos em ordem de nome, com os sem nome no fim, por e-mail", async () => {
+    await repos.users.createMany([
+      user("zeca@example.com", { name: "Zeca", googleId: "g-zeca" }),
+      user("bia@example.com", { status: "invited" }),
+      user("ana@example.com", {
+        name: "Ana",
+        googleId: "g-ana",
+        role: "admin",
+      }),
+      user("aaron@example.com", { status: "invited" }),
+      user("edu@example.com", { name: "Éder", googleId: "g-edu" }),
+      user("pedido@example.com", { status: "requested", googleId: "g-p" }),
+    ]);
+
+    const { users } = await services.users.people();
+
+    expect(users.map(({ email }) => email)).toEqual([
+      "ana@example.com",
+      "edu@example.com",
+      "zeca@example.com",
+      "aaron@example.com",
+      "bia@example.com",
+    ]);
+    expect(users[0]).toEqual({
+      id: expect.any(String),
+      email: "ana@example.com",
+      name: "Ana",
+      avatarUrl: null,
+      status: "active",
+      role: "admin",
     });
   });
 });

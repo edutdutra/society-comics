@@ -63,7 +63,7 @@ export async function createServices(db: Db): Promise<Services> {
       wishlistItems,
     }),
     backfill: new BackfillService({ publications, importers }),
-    users: new UserService({ users }),
+    users: new UserService({ users, sessions }),
     sessions: new SessionService({ sessions, users }),
     collection: new CollectionService({
       publications,

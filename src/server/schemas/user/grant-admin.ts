@@ -1,12 +1,7 @@
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { UserStatusSchema } from "@/server/schemas/models/user";
-
-/**
- * O e-mail como o app o guarda: sem espaços nas pontas e em minúsculas, o
- * que faz da mesma conta com outra caixa o mesmo documento.
- */
-export const EmailSchema = z.string().trim().toLowerCase().pipe(z.email());
+import { EmailSchema } from "@/server/schemas/user/email";
 
 /** A entrada de `UserService.grantAdmin`: o e-mail que vira Admin. */
 export const GrantAdminInputSchema = z.object({ email: EmailSchema });

@@ -18,6 +18,7 @@ import { CollectionChangeSchema } from "@/server/schemas/collection/collection-c
 import type { CurrentUser } from "@/server/schemas/session/current-user";
 import { ReturnPathSchema } from "@/server/schemas/session/return-path";
 import { SignOutResultSchema } from "@/server/schemas/session/sign-out";
+import { InviteInputSchema } from "@/server/schemas/user/invite";
 import { AddToWishlistSchema } from "@/server/schemas/wishlist/add-to-wishlist";
 import { WishlistChangeSchema } from "@/server/schemas/wishlist/wishlist-change";
 import type { Services } from "@/server/services";
@@ -64,14 +65,18 @@ export function createApi(deps: ApiDeps) {
     return new ObjectId(user.id);
   };
 
-  /** Exige um Admin: `unauthenticated` (401) ao Visitor, `forbidden` (403) ao User comum. */
-  const requireAdmin = (c: Context<ApiEnv>): void => {
+  /**
+   * O Admin da sessão: `unauthenticated` (401) ao Visitor, `forbidden`
+   * (403) ao User comum.
+   */
+  const adminIdOf = (c: Context<ApiEnv>): ObjectId => {
     const userId = userIdOf(c);
     if (c.get("user")?.role !== "admin") {
       throw new ForbiddenError("forbidden", "Admin required", {
         context: { userId },
       });
     }
+    return userId;
   };
 
   /**
@@ -227,9 +232,23 @@ export function createApi(deps: ApiDeps) {
       })
       // Backfill (só Admin): completa pela fonte os campos que faltam na Publication
       .post("/publications/:id/backfill", async (c) => {
-        requireAdmin(c);
+        adminIdOf(c);
         const { backfill } = await deps.getServices();
         return c.json(await backfill.backfill(c.req.param("id")));
+      })
+      // Pessoas (só Admin): convida um e-mail
+      .post("/users", async (c) => {
+        adminIdOf(c);
+        const body = await c.req.json().catch(() => null);
+        const input = validate(InviteInputSchema, body);
+        const { users } = await deps.getServices();
+        return c.json(await users.invite(input));
+      })
+      // Pessoas (só Admin): remove o acesso de alguém
+      .delete("/users/:id", async (c) => {
+        const adminId = adminIdOf(c);
+        const { users } = await deps.getServices();
+        return c.json(await users.revoke(adminId, c.req.param("id")));
       })
       // Collection: marca uma capa da Publication (sem ela, a principal) como de quem usa
       .post("/collection", async (c) => {
