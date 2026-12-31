@@ -8,15 +8,20 @@
  * - `POST /catalogo/padrao`: volta o Catalog às Publications de teste (e às
  *   Series e Issues que elas reúnem).
  * - `POST /catalogo/vazio`: esvazia o Catalog.
- * - `POST /pessoal/vazio`: esvazia a Collection e a Wishlist de todo User.
+ * - `POST /pessoal/vazio`: esvazia a Collection e a Wishlist e apaga os
+ *   Users e as sessões.
+ * - `POST /sessao?papel=member|admin`: cria um User ativo e uma sessão para
+ *   ele, sem passar pelo Google, e devolve o token (`{ token }`).
  */
 import { createServer } from "node:http";
-import { type Db, MongoClient } from "mongodb";
+import { type Db, MongoClient, ObjectId } from "mongodb";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { createRepositories } from "@/server/repositories";
 import type { NewPublication } from "@/server/repositories/publication-repository";
 import type { Issue } from "@/server/schemas/models/issue";
 import type { Series } from "@/server/schemas/models/series";
+import { UserRoleSchema } from "@/server/schemas/models/user";
+import { createServices } from "@/server/services";
 import {
   ISSUES,
   MONGO_DB,
@@ -57,13 +62,34 @@ async function resetCatalog(db: Db, catalog: CatalogFixtures) {
   await repositories.publications.createMany(catalog.publications);
 }
 
-/** Apaga de vez os itens da Collection e da Wishlist, para cada teste começar do zero. */
+/**
+ * Apaga de vez os itens da Collection e da Wishlist, os Users e as
+ * sessões, para cada teste começar do zero.
+ */
 async function clearPersonalData(db: Db) {
   await Promise.all(
-    ["collection_items", "wishlist_items"].map((name) =>
+    ["collection_items", "wishlist_items", "users", "sessions"].map((name) =>
       db.collection(name).deleteMany({}),
     ),
   );
+}
+
+/** Um User ativo com o papel dado e uma sessão aberta para ele: o token. */
+async function createSession(db: Db, role: string): Promise<string> {
+  const { users } = await createRepositories(db);
+  const id = new ObjectId();
+  const user = await users.create({
+    email: `${role}-${id.toHexString()}@example.com`,
+    status: "active",
+    role: UserRoleSchema.parse(role),
+    googleId: `google-${id.toHexString()}`,
+    name: "Pessoa de Teste",
+    avatarUrl: null,
+    lastAttemptAt: null,
+  });
+  const { sessions } = await createServices(db);
+  const { token } = await sessions.create(user._id);
+  return token;
 }
 
 /** Um retângulo com o nome: basta para ver que a capa carregou. */
@@ -98,6 +124,15 @@ async function main() {
       if (req.method === "POST" && url.pathname === "/catalogo/vazio") {
         await resetCatalog(db, EMPTY_CATALOG);
         res.writeHead(204).end();
+        return;
+      }
+      if (req.method === "POST" && url.pathname === "/sessao") {
+        const token = await createSession(
+          db,
+          url.searchParams.get("papel") ?? "member",
+        );
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ token }));
         return;
       }
       if (req.method === "POST" && url.pathname === "/pessoal/vazio") {

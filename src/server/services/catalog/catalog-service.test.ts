@@ -42,7 +42,17 @@ beforeEach(async () => {
   await db.dropDatabase();
   repos = await createRepositories(db);
   services = await createServices(db);
-  viewer = await services.users.ownerId();
+  viewer = (
+    await repos.users.create({
+      email: "eu@example.com",
+      status: "active",
+      role: "admin",
+      googleId: "g-eu",
+      name: "Eu",
+      avatarUrl: null,
+      lastAttemptAt: null,
+    })
+  )._id;
 });
 
 let nextCode = 1;
@@ -905,7 +915,6 @@ describe("getPublication", () => {
     await services.collection.remove(viewer, id, "TSTOW2");
     const other = (
       await repos.users.create({
-        isOwner: false,
         email: "outra@example.com",
         status: "active",
         role: "member",
@@ -1101,7 +1110,6 @@ describe("owned: se quem vê tem alguma capa", () => {
     const [pub] = await seed(publication({ title: "Dela" }));
     const other = (
       await repos.users.create({
-        isOwner: false,
         email: "outra@example.com",
         status: "active",
         role: "member",
@@ -1168,7 +1176,6 @@ describe('filtro owned: "Tenho / Não tenho"', () => {
     await services.collection.remove(viewer, tirada._id.toHexString());
     const other = (
       await repos.users.create({
-        isOwner: false,
         email: "outra@example.com",
         status: "active",
         role: "member",
@@ -1215,6 +1222,66 @@ describe('filtro owned: "Tenho / Não tenho"', () => {
     await expect(filtered({ scope, owned: true })).rejects.toMatchObject({
       code: "validation_failed",
     });
+  });
+});
+
+describe("leitura sem User (Visitor)", () => {
+  it("a lista, os filtros e a página da Publication vêm sem estado pessoal", async () => {
+    const [pub, other] = await seedEach(
+      publication({
+        title: "ABC 1",
+        publisherCollection: { code: "ABC", name: "ABC", number: "1" },
+      }),
+      publication({
+        title: "ABC 2",
+        publisherCollection: { code: "ABC", name: "ABC", number: "2" },
+      }),
+    );
+    await services.collection.add(viewer, pub._id.toHexString());
+    await services.wishlist.add(viewer, other._id.toHexString());
+    const { catalog: service } = services;
+
+    const page = await service.searchPublications(
+      { sort: "title", page: 1 },
+      null,
+    );
+    const neighbors = await service.collectionNeighbors(
+      pub._id.toHexString(),
+      null,
+    );
+    const detail = await service.getPublication(pub._id.toHexString(), null);
+    const options = await service.filterOptions("catalog", null);
+
+    expect(page.items.map(({ owned, wanted }) => [owned, wanted])).toEqual([
+      [false, false],
+      [false, false],
+    ]);
+    expect(neighbors.map(({ owned }) => owned)).toEqual([false]);
+    expect(detail).toMatchObject({
+      ownedCovers: [],
+      wantedCovers: [],
+      wantsAnyCover: false,
+    });
+    expect(options.publisherCollections).toHaveLength(1);
+  });
+
+  it.each<Partial<CatalogQueryInput>>([
+    { scope: "collection", sort: "added" },
+    { scope: "wishlist", sort: "added" },
+    { owned: true, sort: "title" },
+  ])("um escopo pessoal, ou o filtro owned, dá unauthenticated: %o", async (query) => {
+    await expect(
+      services.catalog.searchPublications(
+        { page: 1, ...query } as CatalogQueryInput,
+        null,
+      ),
+    ).rejects.toMatchObject({ code: "unauthenticated" });
+  });
+
+  it("filterOptions de uma lista pessoal dá unauthenticated", async () => {
+    await expect(
+      services.catalog.filterOptions("collection", null),
+    ).rejects.toMatchObject({ code: "unauthenticated" });
   });
 });
 
@@ -1348,7 +1415,6 @@ describe("escopo collection: Minha coleção", () => {
     await services.collection.remove(viewer, tirada._id.toHexString());
     const other = (
       await repos.users.create({
-        isOwner: false,
         email: "outra@example.com",
         status: "active",
         role: "member",
@@ -1436,7 +1502,6 @@ describe("wanted: se quem vê quer alguma capa", () => {
     await services.wishlist.remove(viewer, last._id.toHexString());
     const other = (
       await repos.users.create({
-        isOwner: false,
         email: "outra@example.com",
         status: "active",
         role: "member",

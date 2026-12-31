@@ -25,7 +25,17 @@ beforeEach(async () => {
   await db.dropDatabase();
   repos = await createRepositories(db);
   services = await createServices(db);
-  owner = await services.users.ownerId();
+  owner = (
+    await repos.users.create({
+      email: "eu@example.com",
+      status: "active",
+      role: "admin",
+      googleId: "g-eu",
+      name: "Eu",
+      avatarUrl: null,
+      lastAttemptAt: null,
+    })
+  )._id;
 });
 
 let nextCode = 1;
@@ -233,7 +243,6 @@ describe("remove", () => {
   it("não mexe nos itens de outro usuário", async () => {
     const other = (
       await repos.users.create({
-        isOwner: false,
         email: "outra@example.com",
         status: "active",
         role: "member",
@@ -266,15 +275,6 @@ describe("add ao mesmo tempo", () => {
 
     expect(changes.flatMap((change) => change.added)).toHaveLength(1);
     expect(await ownedCovers(owner, pub._id)).toEqual([pub.source.sku]);
-  });
-});
-
-describe("users.ownerId", () => {
-  it("devolve sempre o mesmo dono, e um dono apagado volta", async () => {
-    await repos.users.softDelete(owner);
-
-    expect(await services.users.ownerId()).toEqual(owner);
-    expect(await services.users.ownerId()).toEqual(owner);
   });
 });
 
@@ -438,7 +438,6 @@ describe("undo", () => {
   it("ignora ids de outro usuário, inválidos ou já desfeitos", async () => {
     const other = (
       await repos.users.create({
-        isOwner: false,
         email: "outra@example.com",
         status: "active",
         role: "member",

@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import type { z } from "zod";
+import { useApiErrorToast } from "@/components/use-api-error-toast";
 import { ApiClient, type ApiError } from "@/lib/api-client";
 
 /**
@@ -18,7 +19,7 @@ export function useUndoToast<TChange>(
   schema: z.ZodType<TChange>,
 ) {
   const t = useTranslations("Actions");
-  const tErrors = useTranslations("Errors");
+  const showError = useApiErrorToast();
   const router = useRouter();
 
   const undo = useMutation<TChange, ApiError, TChange>({
@@ -26,9 +27,7 @@ export function useUndoToast<TChange>(
     onSuccess: () => {
       router.refresh();
     },
-    onError: (error) => {
-      toast.error(tErrors(error.code));
-    },
+    onError: showError,
   });
 
   return (message: string, change: TChange) => {

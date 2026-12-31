@@ -42,6 +42,7 @@ Fronteiras (o Biome as verifica):
 - **Ações:** uma ação do front na API é uma mutation do React Query num hook próprio, em arquivo à parte ao lado do componente que o usa (`use-backfill.ts` ao lado de `backfill-button.tsx`). O hook chama a API pelo `ApiClient` (`src/lib/api-client.ts`), que valida a resposta com o schema e transforma toda falha em `ApiError` com o `code`. O retorno vai num toast (`sonner`), com a tradução do `code` no erro; quando a ação muda os dados da página, o hook chama `router.refresh()`, que roda de novo os Server Components sem recarregar a página.
 - **`cn`:** vem do pacote `cn` (do shadcn), importado direto: é a única função solta fora do padrão de classes do `src/lib`.
 - **Páginas:** o conteúdo fica dentro de `PageMain`, que dá a largura máxima e as margens. Ícones vêm do `lucide-react`.
+- **Quem está usando:** um Server Component lê o User da sessão com `Session.currentUser()` (ou `currentUserId()`, para os services), de `src/lib/session.ts`, dentro de `<Suspense>`; `null` é o Visitor. Uma página pessoal leva o Visitor a `/entrar?voltar=<endereço>`. Na API, a rota pede o User com `userIdOf(c)`, que dá 401 `unauthenticated` ao Visitor. Um erro de ação vai pelo `useApiErrorToast`, que também atualiza a página quando a sessão terminou.
 
 ## Erros
 
@@ -64,7 +65,7 @@ Branches seguem o mesmo escopo: `issue-<número>/<título-curto>`, ou `no-issue/
 - Testes existem para **regras de negócio** (ex.: interpretar o "conteúdo original" da Panini em Issues, uma Correction sobreviver à reimportação). Infraestrutura (conexão com o banco, logs, health check, ponte do Hono) não tem teste.
 - O seam de cada regra (rota Hono via `api.request()` ou função do server) é decidido na spec. Quando a regra envolve o banco, use o Mongo em memória de `src/server/db/test-db.ts`. Arquivos `*.test.ts` ficam ao lado do código testado.
 - Front: só Playwright em `e2e/`; sem testes de componente.
-- O Playwright sobe um Mongo em memória com Publications inventadas (`e2e/support/fixtures.ts`), pelo servidor de apoio `e2e/support/server.ts`, que também serve as capas de teste. Um teste que muda o Catalog (como esvaziá-lo) roda num projeto próprio, depois dos demais, e o devolve ao padrão no fim.
+- O Playwright sobe um Mongo em memória com Publications inventadas (`e2e/support/fixtures.ts`), pelo servidor de apoio `e2e/support/server.ts`, que também serve as capas de teste. Um teste que muda o Catalog (como esvaziá-lo) roda num projeto próprio, depois dos demais, e o devolve ao padrão no fim. Os testes pessoais entram como um User comum (`startSignedIn`): o servidor de apoio abre a sessão (`POST /sessao`), sem passar pelo Google; os demais rodam como Visitor.
 - Antes de declarar qualquer trabalho pronto: `pnpm check` verde, e `pnpm test:e2e` quando tocar em páginas.
 
 ## Regras do repositório (ele é público)

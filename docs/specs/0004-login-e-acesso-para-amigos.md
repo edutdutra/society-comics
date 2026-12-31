@@ -109,10 +109,10 @@ Serve para começar e como socorro, se o app ficar sem Admin que consiga entrar.
 
 ### Login com Google
 
-Um cliente fino sobre o `arctic` (Google, com state e PKCE), injetado na API por `ApiDeps`:
+Um cliente fino sobre o `openid-client` (Google, com state e PKCE), injetado na API por `ApiDeps` (o `arctic`, da decisão original, foi descontinuado: ver o ADR 0007):
 
-- `authorizationUrl(state, codeVerifier)`, com os escopos `openid`, `email` e `profile`.
-- `identity(code, codeVerifier)` troca o código e lê do ID token o `sub`, o `email`, o `email_verified`, o `name` e o `picture`. O ID token chega direto do Google, por TLS, na troca do código, então não precisa ter a assinatura verificada.
+- `authorizationUrl({ state, codeVerifier })`, com os escopos `openid`, `email` e `profile`.
+- `identity(callback, { state, codeVerifier })` recebe os parâmetros do retorno, confere o state e o PKCE, troca o código e lê do ID token o `sub`, o `email`, o `email_verified`, o `name` e o `picture`. O `openid-client` valida o ID token. O endereço de retorno da troca vem do `APP_URL`, não do host da requisição.
 
 Variáveis novas: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `APP_URL`, a base do endereço de retorno. Entram no `.env.example` e no `env.ts`, validadas só quando o login é usado, para que os testes e o e2e não dependam delas.
 

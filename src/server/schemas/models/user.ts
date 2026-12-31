@@ -16,13 +16,8 @@ export const UserRoleSchema = z.enum(["admin", "member"]);
  * Requests, distinguidos pelo `status` (spec 0004, "Modelo de dados").
  */
 export const UserSchema = BaseDocumentSchema.extend({
-  /**
-   * PROVISÓRIO até o login (issue #73): o dono do app, o único User de
-   * hoje, que o comando do primeiro Admin adota.
-   */
-  isOwner: z.boolean(),
-  /** Em minúsculas. Nulo só no dono provisório ainda não adotado. */
-  email: z.email().nullable(),
+  /** Em minúsculas. */
+  email: z.email(),
   status: UserStatusSchema,
   role: UserRoleSchema,
   /** O `sub` da conta Google. Nulo até a primeira entrada. */
@@ -37,3 +32,4 @@ export const UserSchema = BaseDocumentSchema.extend({
 
 export type User = z.infer<typeof UserSchema>;
 export type UserStatus = z.infer<typeof UserStatusSchema>;
+export type UserRole = z.infer<typeof UserRoleSchema>;

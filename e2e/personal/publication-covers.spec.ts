@@ -1,8 +1,8 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { clearPersonalData } from "../support/catalog";
+import { startSignedIn } from "../support/catalog";
 import { SUPPORT_PORT } from "../support/fixtures";
 
-test.beforeEach(clearPersonalData);
+test.beforeEach(startSignedIn);
 
 const TITLE = "Capitã Nebulosa 03";
 
