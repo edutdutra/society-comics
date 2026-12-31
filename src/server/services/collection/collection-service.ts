@@ -8,6 +8,10 @@ import {
   CollectionChangeSchema,
 } from "@/server/schemas/collection/collection-change";
 import {
+  type OnOrderChange,
+  OnOrderChangeSchema,
+} from "@/server/schemas/collection/on-order-change";
+import {
   type PersonalListDeps,
   PersonalListService,
 } from "@/server/services/personal-list/personal-list-service";
@@ -107,6 +111,30 @@ export class CollectionService extends PersonalListService<CollectionDeps> {
       removed,
       removedWishes: [],
     });
+  }
+
+  /**
+   * Troca o estado da capa que o usuário tem: a caminho (On Order) ou
+   * "Tenho" (`false`, o "Chegou"). Não mexe no `addedAt`: a ordem
+   * "adicionadas por último" continua a mesma. Devolve o estado anterior, e
+   * repetir a troca com ele a desfaz. Uma capa que não está ativa (saiu em
+   * outro aparelho) não muda e devolve `previous: null`.
+   */
+  async setOnOrder(
+    userId: ObjectId,
+    publicationId: string,
+    coverSku: string,
+    onOrder: boolean,
+  ): Promise<OnOrderChange> {
+    const { collectionItems } = this.deps;
+    let previous: boolean | null = null;
+    if (RegexUtils.OBJECT_ID_HEX.test(publicationId)) {
+      previous = await collectionItems.setOnOrder(
+        { userId, publicationId: new ObjectId(publicationId), coverSku },
+        onOrder,
+      );
+    }
+    return OnOrderChangeSchema.parse({ previous });
   }
 
   /**

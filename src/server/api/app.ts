@@ -15,6 +15,7 @@ import {
 import { createLogger } from "@/server/log";
 import { AddToCollectionSchema } from "@/server/schemas/collection/add-to-collection";
 import { CollectionChangeSchema } from "@/server/schemas/collection/collection-change";
+import { SetOnOrderSchema } from "@/server/schemas/collection/on-order-change";
 import type { CurrentUser } from "@/server/schemas/session/current-user";
 import { ReturnPathSchema } from "@/server/schemas/session/return-path";
 import { SignOutResultSchema } from "@/server/schemas/session/sign-out";
@@ -283,6 +284,17 @@ export function createApi(deps: ApiDeps) {
         const { collection } = await deps.getServices();
         const { publicationId, coverSku } = c.req.param();
         return c.json(await collection.remove(userId, publicationId, coverSku));
+      })
+      // Collection: troca o estado de uma capa, a caminho ou "Tenho" (o "Chegou")
+      .put("/collection/:publicationId/:coverSku/state", async (c) => {
+        const userId = userIdOf(c);
+        const body = await c.req.json().catch(() => null);
+        const { onOrder } = validate(SetOnOrderSchema, body);
+        const { collection } = await deps.getServices();
+        const { publicationId, coverSku } = c.req.param();
+        return c.json(
+          await collection.setOnOrder(userId, publicationId, coverSku, onOrder),
+        );
       })
       // Wishlist: quer uma capa da Publication (com `null`, qualquer capa)
       .post("/wishlist", async (c) => {

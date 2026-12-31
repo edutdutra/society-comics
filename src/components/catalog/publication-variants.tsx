@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { OnOrderButton } from "@/components/catalog/on-order-button";
 import { OwnButton } from "@/components/catalog/own-button";
 import { PublicationCover } from "@/components/catalog/publication-cover";
 import { WantButton } from "@/components/catalog/want-button";
@@ -27,8 +28,8 @@ type PublicationVariantsProps = {
 /**
  * As capas variantes em miniatura; tocar numa a abre ampliada, e o
  * "Quero" e o "Tenho" embaixo de cada uma (só para o User) valem para
- * aquela capa. Sem
- * variantes, a seção não aparece.
+ * aquela capa. Numa capa que se tem, o "Quero" vira a troca entre "Chegou"
+ * e "A caminho". Sem variantes, a seção não aparece.
  */
 export function PublicationVariants({
   publicationId,
@@ -78,12 +79,23 @@ export function PublicationVariants({
             </button>
             {signedIn && (
               <div className="flex gap-2">
-                <WantButton
-                  publicationId={publicationId}
-                  wanted={wantedCovers.includes(variant.sku)}
-                  coverSku={variant.sku}
-                  label={tWishlist("wantVariant", { number: index + 1 })}
-                />
+                {/* uma capa que se tem troca o "Quero" pela troca de estado */}
+                {!ownedCovers.includes(variant.sku) && (
+                  <WantButton
+                    publicationId={publicationId}
+                    wanted={wantedCovers.includes(variant.sku)}
+                    coverSku={variant.sku}
+                    label={tWishlist("wantVariant", { number: index + 1 })}
+                  />
+                )}
+                {ownedCovers.includes(variant.sku) && (
+                  <OnOrderButton
+                    publicationId={publicationId}
+                    coverSku={variant.sku}
+                    onOrder={onOrderCovers.includes(variant.sku)}
+                    variantNumber={index + 1}
+                  />
+                )}
                 <OwnButton
                   publicationId={publicationId}
                   owned={ownedCovers.includes(variant.sku)}

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { OnOrderButton } from "@/components/catalog/on-order-button";
 import { OwnButton } from "@/components/catalog/own-button";
 import { PublicationBadges } from "@/components/catalog/publication-badges";
 import { PublicationCover } from "@/components/catalog/publication-cover";
@@ -18,8 +19,10 @@ type PublicationCardProps = {
 
 /**
  * Um item da grade: a capa com os selos (o número na Publisher Collection
- * no canto oposto) e, para o User, os botões "Quero" e "Tenho", o título, sempre com a altura de duas
- * linhas, e, quando a busca casou por uma Issue, a linha "Contém".
+ * no canto oposto) e, para o User, os botões "Quero" e "Tenho" (numa capa
+ * a caminho de "Minha coleção", "Chegou" e "Tenho"), o título, sempre com
+ * a altura de duas linhas, e, quando a busca casou por uma Issue, a linha
+ * "Contém".
  *
  * O link é o título, esticado sobre o cartão inteiro (`after:inset-0`): o
  * cartão todo leva à Publication, e os botões, que ficam por cima, não estão
@@ -48,6 +51,12 @@ export function PublicationCard({
     ownOnOrder = false;
     wantCoverSku = publication.coverSku;
   }
+  // a capa a caminho de "Minha coleção" tem o "Chegou" no lugar do "Quero",
+  // que numa capa que se tem só daria erro
+  let arrivingCoverSku: string | null = null;
+  if (scope === "collection" && publication.onOrder) {
+    arrivingCoverSku = publication.coverSku;
+  }
 
   return (
     <article className="group relative flex h-full flex-col gap-2.5 rounded-xl bg-card p-2.5 shadow-card transition-shadow hover:shadow-md has-[a:focus-visible]:shadow-md has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring">
@@ -72,11 +81,20 @@ export function PublicationCard({
         )}
         {signedIn && (
           <div className="absolute right-2 bottom-2 z-10 flex gap-2">
-            <WantButton
-              publicationId={publication.id}
-              wanted={publication.wanted}
-              coverSku={wantCoverSku}
-            />
+            {arrivingCoverSku === null && (
+              <WantButton
+                publicationId={publication.id}
+                wanted={publication.wanted}
+                coverSku={wantCoverSku}
+              />
+            )}
+            {arrivingCoverSku !== null && (
+              <OnOrderButton
+                publicationId={publication.id}
+                coverSku={arrivingCoverSku}
+                onOrder
+              />
+            )}
             <OwnButton
               publicationId={publication.id}
               owned={ownPressed}

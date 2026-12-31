@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { BackfillButton } from "@/components/catalog/backfill-button";
 import { CollectionNeighbors } from "@/components/catalog/collection-neighbors";
+import { OnOrderButton } from "@/components/catalog/on-order-button";
 import { OwnButton } from "@/components/catalog/own-button";
 import { PendingNotice } from "@/components/catalog/pending-notice";
 import { PublicationBadges } from "@/components/catalog/publication-badges";
@@ -21,7 +22,8 @@ type PublicationDetailsProps = {
 
 /**
  * A página de uma Publication: a capa, para o User o "Quero" (qualquer
- * capa) e o "Tenho" (a capa principal), os dados (com o Backfill, só para
+ * capa; com a principal, a troca entre "Chegou" e "A caminho") e o
+ * "Tenho" (a capa principal), os dados (com o Backfill, só para
  * o Admin, quando falta algum), o aviso de pendente, as
  * edições originais, as capas variantes e, abaixo, outras da mesma
  * Publisher Collection. Lê o banco a cada visita: fica dentro de
@@ -39,6 +41,8 @@ export async function PublicationDetails({ params }: PublicationDetailsProps) {
   const publication = await catalog.getPublication(id, userId);
   if (!publication) notFound();
   const t = await getTranslations("Publication");
+  const { mainCoverSku } = publication;
+  const ownsMain = publication.ownedCovers.includes(mainCoverSku);
 
   return (
     <div className="flex flex-col gap-12">
@@ -65,21 +69,28 @@ export async function PublicationDetails({ params }: PublicationDetailsProps) {
             </div>
             {user && (
               <div className="flex flex-wrap justify-end gap-2">
-                <WantButton
-                  publicationId={publication.id}
-                  wanted={publication.wantsAnyCover}
-                  labeled
-                />
+                {/* com a principal, o "Quero" (que daria erro) vira a troca de estado */}
+                {!ownsMain && (
+                  <WantButton
+                    publicationId={publication.id}
+                    wanted={publication.wantsAnyCover}
+                    labeled
+                  />
+                )}
+                {ownsMain && (
+                  <OnOrderButton
+                    publicationId={publication.id}
+                    coverSku={mainCoverSku}
+                    onOrder={publication.onOrderCovers.includes(mainCoverSku)}
+                    labeled
+                  />
+                )}
                 <OwnButton
                   publicationId={publication.id}
-                  owned={publication.ownedCovers.includes(
-                    publication.mainCoverSku,
-                  )}
-                  onOrder={publication.onOrderCovers.includes(
-                    publication.mainCoverSku,
-                  )}
+                  owned={ownsMain}
+                  onOrder={publication.onOrderCovers.includes(mainCoverSku)}
                   preSale={publication.isPreSale}
-                  coverSku={publication.mainCoverSku}
+                  coverSku={mainCoverSku}
                   labeled
                 />
                 {user.role === "admin" && publication.backfillable && (

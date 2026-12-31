@@ -237,6 +237,163 @@ describe("add, a caminho (On Order)", () => {
   });
 });
 
+describe("setOnOrder (Chegou e a troca entre Tenho e A caminho)", () => {
+  /** O item da capa principal, com o `onOrder` e o `addedAt` gravados. */
+  async function mainItem(pub: { _id: ObjectId; source: { sku: string } }) {
+    return repos.collectionItems.findOne({
+      userId: owner,
+      publicationId: pub._id,
+      coverSku: pub.source.sku,
+    });
+  }
+
+  it("muda o estado e devolve o anterior; repetir com o anterior desfaz", async () => {
+    const pub = await repos.publications.create(publication());
+    const id = pub._id.toHexString();
+    await services.collection.add(owner, id, null, true);
+
+    const arrived = await services.collection.setOnOrder(
+      owner,
+      id,
+      pub.source.sku,
+      false,
+    );
+
+    expect(arrived).toEqual({ previous: true });
+    expect((await mainItem(pub))?.onOrder).toBe(false);
+
+    const undone = await services.collection.setOnOrder(
+      owner,
+      id,
+      pub.source.sku,
+      true,
+    );
+
+    expect(undone).toEqual({ previous: false });
+    expect((await mainItem(pub))?.onOrder).toBe(true);
+  });
+
+  it("não mexe no addedAt: a ordem de adicionadas por último continua", async () => {
+    const pub = await repos.publications.create(publication());
+    const id = pub._id.toHexString();
+    await services.collection.add(owner, id, null, true);
+    const addedAt = (await mainItem(pub))?.addedAt;
+
+    await services.collection.setOnOrder(owner, id, pub.source.sku, false);
+
+    expect((await mainItem(pub))?.addedAt).toEqual(addedAt);
+  });
+
+  it("num item que saiu da coleção, devolve previous null e não muda nada", async () => {
+    const pub = await repos.publications.create(publication());
+    const id = pub._id.toHexString();
+    await services.collection.add(owner, id, null, true);
+    await services.collection.remove(owner, id);
+
+    const change = await services.collection.setOnOrder(
+      owner,
+      id,
+      pub.source.sku,
+      false,
+    );
+
+    expect(change).toEqual({ previous: null });
+    const item = await repos.collectionItems.findOne(
+      { userId: owner, publicationId: pub._id },
+      { withDeleted: true },
+    );
+    expect(item?.deletedAt).not.toBeNull();
+    expect(item?.onOrder).toBe(true);
+  });
+
+  it("numa capa que o usuário não tem ou num id inválido, devolve previous null", async () => {
+    const pub = await repos.publications.create(publication());
+    const id = pub._id.toHexString();
+    await services.collection.add(owner, id);
+
+    expect(
+      await services.collection.setOnOrder(
+        owner,
+        id,
+        `${pub.source.sku}V`,
+        true,
+      ),
+    ).toEqual({ previous: null });
+    expect(
+      await services.collection.setOnOrder(
+        owner,
+        "nao-e-id",
+        pub.source.sku,
+        true,
+      ),
+    ).toEqual({ previous: null });
+    expect(await repos.collectionItems.count({ onOrder: true })).toBe(0);
+  });
+
+  it("não mexe no item de outro usuário", async () => {
+    const pub = await repos.publications.create(publication());
+    const id = pub._id.toHexString();
+    const other = (
+      await repos.users.create({
+        email: "outra@example.com",
+        status: "active",
+        role: "member",
+        googleId: "g-outra",
+        name: "Outra",
+        avatarUrl: null,
+        lastAttemptAt: null,
+      })
+    )._id;
+    await services.collection.add(other, id, null, true);
+
+    const change = await services.collection.setOnOrder(
+      owner,
+      id,
+      pub.source.sku,
+      false,
+    );
+
+    expect(change).toEqual({ previous: null });
+    expect(await repos.collectionItems.count({ onOrder: true })).toBe(1);
+  });
+
+  it("pedir o estado que o item já tem não muda nada e devolve o mesmo", async () => {
+    const pub = await repos.publications.create(publication());
+    const id = pub._id.toHexString();
+    await services.collection.add(owner, id);
+
+    const change = await services.collection.setOnOrder(
+      owner,
+      id,
+      pub.source.sku,
+      false,
+    );
+
+    expect(change).toEqual({ previous: false });
+    expect((await mainItem(pub))?.onOrder).toBe(false);
+  });
+
+  it("um item gravado antes do campo existir conta como Tenho: previous false", async () => {
+    const pub = await repos.publications.create(publication());
+    const id = pub._id.toHexString();
+    await services.collection.add(owner, id);
+    await db
+      .collection("collection_items")
+      .updateMany({}, { $unset: { onOrder: "" } });
+
+    const change = await services.collection.setOnOrder(
+      owner,
+      id,
+      pub.source.sku,
+      true,
+    );
+
+    expect(change).toEqual({ previous: false });
+    const detail = await services.catalog.getPublication(id, owner);
+    expect(detail?.onOrderCovers).toEqual([pub.source.sku]);
+  });
+});
+
 describe("add, com o item tirado antes", () => {
   it("restaura o mesmo documento, com addedAt novo", async () => {
     const times = [new Date("2026-01-01"), new Date("2026-02-01")];

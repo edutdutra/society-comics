@@ -82,6 +82,42 @@ test('"Tenho" numa pré-venda a põe a caminho: o cartão mostra o caminhão, e 
   ).toBeVisible();
 });
 
+test('"Chegou" em "Minha coleção" tira o selo "A caminho", e "Desfazer" o devolve', async ({
+  page,
+}) => {
+  await page.goto("/");
+  await clickAndWait(
+    page,
+    card(page, "Publicações encontradas", "Liga Estelar 01").getByRole(
+      "button",
+      { name: "Tenho" },
+    ),
+  );
+  await page.goto("/minha-colecao");
+  const mine = card(page, "Itens da sua coleção", "Liga Estelar 01");
+  const badge = mine.getByText("A caminho", { exact: true });
+  await expect(badge).toBeVisible();
+
+  await clickAndWait(page, mine.getByRole("button", { name: "Chegou" }));
+
+  await expect(page.getByText("Marcada como chegou")).toBeVisible();
+  await expect(badge).toHaveCount(0);
+  await expect(
+    mine.getByRole("button", { name: "Tenho" }).locator("svg.lucide-truck"),
+  ).toHaveCount(0);
+  // o item continua no mesmo lugar, agora como "Tenho"
+  await expect(mine.getByRole("button", { name: "Tenho" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  await clickAndWait(page, page.getByRole("button", { name: "Desfazer" }));
+
+  await expect(badge).toBeVisible();
+  await page.reload();
+  await expect(badge).toBeVisible();
+});
+
 test('"Minha coleção" vazia mostra o aviso, com o link para "Publicações"', async ({
   page,
 }) => {
