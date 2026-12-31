@@ -1,5 +1,8 @@
 import type { Db, Filter, ObjectId } from "mongodb";
-import { PersonalItemRepository } from "@/server/repositories/personal-item-repository";
+import {
+  type CoverRef,
+  PersonalItemRepository,
+} from "@/server/repositories/personal-item-repository";
 import {
   type CollectionItem,
   CollectionItemSchema,
@@ -12,6 +15,26 @@ export class CollectionItemRepository extends PersonalItemRepository<CollectionI
 
   constructor(db: Db) {
     super(db, CollectionItemRepository.COLLECTION, CollectionItemSchema);
+  }
+
+  /**
+   * Põe o item ativo da capa no estado dado e devolve o estado de antes
+   * (`false` para um item gravado antes do campo existir), numa escrita só:
+   * duas trocas ao mesmo tempo não leem o mesmo anterior. `null`, sem mudar
+   * nada, se a capa não está ativa.
+   */
+  async setOnOrder(
+    cover: CoverRef<CollectionItem>,
+    onOrder: boolean,
+  ): Promise<boolean | null> {
+    const before = await this.collection.findOneAndUpdate(
+      { ...cover, deletedAt: null } as Filter<CollectionItem>,
+      { $set: { onOrder, updatedAt: new Date() } },
+      { returnDocument: "before" },
+    );
+    if (!before) return null;
+    // o schema dá `false` ao item gravado antes do campo
+    return this.schema.parse(before).onOrder;
   }
 
   /**

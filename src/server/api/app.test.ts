@@ -160,6 +160,7 @@ describe("escritas pessoais pedem estar logado", () => {
     ["POST", "/api/collection", { publicationId: "x" }],
     ["POST", "/api/collection/undo", { added: [], removed: [] }],
     ["DELETE", "/api/collection/x", undefined],
+    ["PUT", "/api/collection/x/y/state", { onOrder: false }],
     ["POST", "/api/wishlist", { publicationId: "x" }],
     ["POST", "/api/wishlist/undo", { added: [], removed: [] }],
     ["DELETE", "/api/wishlist/x/y", undefined],

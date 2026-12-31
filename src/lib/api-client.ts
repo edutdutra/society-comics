@@ -40,6 +40,20 @@ export class ApiClient {
     return ApiClient.request(path, init, schema);
   }
 
+  /** `PUT`, com `body` em JSON. */
+  static async put<S extends z.ZodType>(
+    path: string,
+    schema: S,
+    body: unknown,
+  ): Promise<z.output<S>> {
+    const init: RequestInit = {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    };
+    return ApiClient.request(path, init, schema);
+  }
+
   static async delete<S extends z.ZodType>(
     path: string,
     schema: S,

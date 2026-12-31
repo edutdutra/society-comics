@@ -83,6 +83,44 @@ test('o "Tenho" ao lado do título marca a capa principal, e a variante vira out
   await expect(myCard(page)).toHaveCount(2);
 });
 
+test("na página da Publication, cada capa que tenho troca entre Tenho e A caminho", async ({
+  page,
+}) => {
+  await openPublication(page);
+  const ownMain = page.getByRole("button", { name: "Tenho", exact: true });
+  const variants = page.getByRole("region", { name: "Capas variantes" });
+  await clickAndWait(page, ownMain);
+  await clickAndWait(
+    page,
+    variants.getByRole("button", { name: "Tenho a capa variante 1" }),
+  );
+
+  // a capa principal chegou: a troca a põe a caminho, com o caminhão no "Tenho"
+  await clickAndWait(
+    page,
+    page.getByRole("button", { name: "A caminho", exact: true }),
+  );
+
+  await expect(page.getByText("Marcada como a caminho")).toBeVisible();
+  await expect(ownMain.locator("svg.lucide-truck")).toBeVisible();
+  await page.reload();
+  await expect(ownMain.locator("svg.lucide-truck")).toBeVisible();
+
+  // "Chegou" a devolve a "Tenho", sem mexer na variante
+  await clickAndWait(
+    page,
+    page.getByRole("button", { name: "Chegou", exact: true }),
+  );
+
+  await expect(ownMain.locator("svg.lucide-truck")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "A caminho", exact: true }),
+  ).toBeVisible();
+  await expect(
+    variants.getByRole("button", { name: "Capa variante 1 a caminho" }),
+  ).toBeVisible();
+});
+
 /** O cartão da Publication na Lista de desejos. */
 function wishCard(page: Page) {
   return page

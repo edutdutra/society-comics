@@ -161,6 +161,20 @@
     "hint": {
       "off": "Adicionar à coleção",
       "on": "Tirar da coleção"
+    },
+    "state": {
+      "arrive": {
+        "label": "Chegou",
+        "variant": "Chegou a capa variante {number}",
+        "hint": "Marcar que chegou"
+      },
+      "order": {
+        "label": "A caminho",
+        "variant": "Capa variante {number} a caminho",
+        "hint": "Marcar como comprada, a caminho"
+      },
+      "arrived": "Marcada como chegou",
+      "onOrder": "Marcada como a caminho"
     }
   },
   "Wishlist": {
