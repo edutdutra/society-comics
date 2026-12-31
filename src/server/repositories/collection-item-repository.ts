@@ -1,4 +1,4 @@
-import type { Db } from "mongodb";
+import type { Db, Filter, ObjectId } from "mongodb";
 import { PersonalItemRepository } from "@/server/repositories/personal-item-repository";
 import {
   type CollectionItem,
@@ -12,5 +12,18 @@ export class CollectionItemRepository extends PersonalItemRepository<CollectionI
 
   constructor(db: Db) {
     super(db, CollectionItemRepository.COLLECTION, CollectionItemSchema);
+  }
+
+  /**
+   * Das Publications dadas, os ids (hex) das que têm alguma capa do usuário
+   * que já chegou: um item sem `onOrder` (gravado antes do campo) conta
+   * como chegado.
+   */
+  arrivedPublicationIdsAmong(
+    userId: ObjectId,
+    publicationIds: ObjectId[],
+  ): Promise<Set<string>> {
+    const arrived: Filter<CollectionItem> = { onOrder: { $ne: true } };
+    return this.publicationIdsAmong(userId, publicationIds, arrived);
   }
 }

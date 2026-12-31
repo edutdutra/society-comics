@@ -30,7 +30,9 @@ export class CollectionService extends PersonalListService<CollectionDeps> {
    * Marca a capa da Publication (o SKU da principal ou de uma Variant; com
    * `null`, a principal) como do usuário: cada capa é um item. Uma capa que
    * não é da Publication dá `cover_not_found`. Marcar de novo não muda
-   * nada; uma capa tirada volta com `addedAt` novo. Tira os desejos que a
+   * nada; uma capa tirada volta com `addedAt` novo. Com `onOrder`, ou numa
+   * Publication em pré-venda, que ainda não pode ter chegado, o item entra
+   * a caminho (On Order). Tira os desejos que a
    * capa atende, o dela e o "qualquer capa" da Publication, e os devolve
    * em `removedWishes`; o desejo por outra capa continua.
    */
@@ -38,6 +40,7 @@ export class CollectionService extends PersonalListService<CollectionDeps> {
     userId: ObjectId,
     publicationId: string,
     coverSku: string | null = null,
+    onOrder = false,
   ): Promise<CollectionChange> {
     const publication = await this.findPublication(publicationId);
     const cover = coverSku ?? publication.source.sku;
@@ -45,6 +48,7 @@ export class CollectionService extends PersonalListService<CollectionDeps> {
     const { item, marked } = await this.deps.collectionItems.mark(
       { userId, publicationId: publication._id, coverSku: cover },
       this.now(),
+      { onOrder: onOrder || publication.isPreSale },
     );
     const added = [];
     if (marked) added.push(item._id.toHexString());

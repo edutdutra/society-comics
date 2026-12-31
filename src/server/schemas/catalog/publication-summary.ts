@@ -30,6 +30,11 @@ export const PublicationSummarySchema = z.object({
   coverSku: z.string().nullable(),
   /** Se quem vê tem alguma capa da Publication na Collection. */
   owned: z.boolean(),
+  /**
+   * Se as capas que quem vê tem estão todas a caminho (On Order). Em
+   * "Minha coleção", o estado da capa do cartão.
+   */
+  onOrder: z.boolean(),
   /** Se quem vê quer alguma capa da Publication (ou qualquer uma) na Wishlist. */
   wanted: z.boolean(),
 });
@@ -53,9 +58,19 @@ export const PublicationSummaryFromDocumentSchema = PublicationSchema.pick({
 })
   .extend({
     matchedIssue: PublicationIssueFromRefSchema.optional(),
-    /** O item da lista pessoal; na Wishlist, `coverSku` nulo é "qualquer capa". */
-    listItem: z.object({ coverSku: z.string().nullable() }).optional(),
+    /**
+     * O item da lista pessoal; na Wishlist, `coverSku` nulo é "qualquer
+     * capa". Só o da Collection tem `onOrder` (e nem todo: os gravados
+     * antes do campo não o têm, e já chegaram).
+     */
+    listItem: z
+      .object({
+        coverSku: z.string().nullable(),
+        onOrder: z.boolean().optional(),
+      })
+      .optional(),
     owned: z.boolean(),
+    onOrder: z.boolean(),
     wanted: z.boolean(),
   })
   .transform((doc) => ({
@@ -72,6 +87,9 @@ export const PublicationSummaryFromDocumentSchema = PublicationSchema.pick({
     matchedIssue: doc.matchedIssue ?? null,
     coverSku: doc.listItem?.coverSku ?? null,
     owned: doc.owned,
+    // em "Minha coleção", o da capa do cartão; um item sem o campo já chegou,
+    // e aí a Publication também não está toda a caminho
+    onOrder: doc.listItem?.onOrder ?? doc.onOrder,
     wanted: doc.wanted,
   }))
   .pipe(PublicationSummarySchema);

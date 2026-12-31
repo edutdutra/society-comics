@@ -75,6 +75,10 @@ export async function PublicationDetails({ params }: PublicationDetailsProps) {
                   owned={publication.ownedCovers.includes(
                     publication.mainCoverSku,
                   )}
+                  onOrder={publication.onOrderCovers.includes(
+                    publication.mainCoverSku,
+                  )}
+                  preSale={publication.isPreSale}
                   coverSku={publication.mainCoverSku}
                   labeled
                 />
@@ -94,6 +98,8 @@ export async function PublicationDetails({ params }: PublicationDetailsProps) {
             title={publication.title}
             variants={publication.variants}
             ownedCovers={publication.ownedCovers}
+            onOrderCovers={publication.onOrderCovers}
+            preSale={publication.isPreSale}
             wantedCovers={publication.wantedCovers}
             signedIn={user !== null}
           />

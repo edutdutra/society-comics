@@ -148,6 +148,95 @@ describe("add", () => {
   });
 });
 
+describe("add, a caminho (On Order)", () => {
+  /** O `onOrder` de cada capa que o usuário tem da Publication, por SKU. */
+  async function onOrderOf(userId: ObjectId, publicationId: ObjectId) {
+    const items = await repos.collectionItems.find({ userId, publicationId });
+    return Object.fromEntries(
+      items.map((item) => [item.coverSku, item.onOrder]),
+    );
+  }
+
+  it("sem pedir, marca Tenho", async () => {
+    const pub = await repos.publications.create(publication());
+
+    await services.collection.add(owner, pub._id.toHexString());
+
+    expect(await onOrderOf(owner, pub._id)).toEqual({
+      [pub.source.sku]: false,
+    });
+  });
+
+  it("pedindo, marca a caminho", async () => {
+    const pub = await repos.publications.create(publication());
+
+    await services.collection.add(owner, pub._id.toHexString(), null, true);
+
+    expect(await onOrderOf(owner, pub._id)).toEqual({ [pub.source.sku]: true });
+  });
+
+  it("numa pré-venda, marca a caminho mesmo sem pedir", async () => {
+    const pub = await repos.publications.create(
+      publication({ isPreSale: true }),
+    );
+
+    await services.collection.add(owner, pub._id.toHexString());
+
+    expect(await onOrderOf(owner, pub._id)).toEqual({ [pub.source.sku]: true });
+  });
+
+  it("um item já ativo não muda de estado", async () => {
+    const pub = await repos.publications.create(publication());
+    const id = pub._id.toHexString();
+    await services.collection.add(owner, id);
+
+    const change = await services.collection.add(owner, id, null, true);
+
+    expect(change.added).toEqual([]);
+    expect(await onOrderOf(owner, pub._id)).toEqual({
+      [pub.source.sku]: false,
+    });
+  });
+
+  it("um item tirado volta com o estado da nova marcação", async () => {
+    const pub = await repos.publications.create(publication());
+    const id = pub._id.toHexString();
+    await services.collection.add(owner, id);
+    await services.collection.remove(owner, id);
+
+    await services.collection.add(owner, id, null, true);
+
+    expect(await onOrderOf(owner, pub._id)).toEqual({ [pub.source.sku]: true });
+  });
+
+  it("marcar a caminho uma capa desejada tira o desejo", async () => {
+    const pub = await repos.publications.create(publication());
+    const id = pub._id.toHexString();
+    await services.wishlist.add(owner, id, null);
+
+    const change = await services.collection.add(owner, id, null, true);
+
+    expect(change.removedWishes).toHaveLength(1);
+    expect(await repos.wishlistItems.count({ userId: owner })).toBe(0);
+  });
+
+  it("um item gravado antes do campo existir conta como Tenho e volta a funcionar no desfazer", async () => {
+    const pub = await repos.publications.create(publication());
+    const id = pub._id.toHexString();
+    await services.collection.add(owner, id);
+    await db
+      .collection("collection_items")
+      .updateMany({}, { $unset: { onOrder: "" } });
+    const removed = await services.collection.remove(owner, id);
+
+    await services.collection.undo(owner, removed);
+
+    const detail = await services.catalog.getPublication(id, owner);
+    expect(detail?.ownedCovers).toEqual([pub.source.sku]);
+    expect(detail?.onOrderCovers).toEqual([]);
+  });
+});
+
 describe("add, com o item tirado antes", () => {
   it("restaura o mesmo documento, com addedAt novo", async () => {
     const times = [new Date("2026-01-01"), new Date("2026-02-01")];

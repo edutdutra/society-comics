@@ -48,21 +48,23 @@ export abstract class PersonalItemRepository<
   }
 
   /**
-   * Marca a capa: cria o item ou restaura o apagado, com o `addedAt` dado.
-   * `marked` é falso se ele já estava ativo.
+   * Marca a capa: cria o item ou restaura o apagado, com o `addedAt` e os
+   * outros campos dados (na Collection, o `onOrder`). `marked` é falso se
+   * ele já estava ativo, e aí nada muda.
    */
   async mark(
     cover: CoverRef<T>,
     addedAt: Date,
+    fields: DocumentChanges<T> = {},
   ): Promise<{ item: T; marked: boolean }> {
     const filter = cover as Filter<T>;
     const existing = await this.findOne(filter, { withDeleted: true });
     if (existing && existing.deletedAt === null) {
       return { item: existing, marked: false };
     }
-    if (existing) return this.restoreMarked(existing._id, addedAt);
+    if (existing) return this.restoreMarked(existing._id, addedAt, fields);
     try {
-      const doc = { ...cover, addedAt } as NewDocument<T>;
+      const doc = { ...cover, ...fields, addedAt } as NewDocument<T>;
       return { item: await this.create(doc), marked: true };
     } catch (error) {
       if (!BaseRepository.isDuplicateKey(error)) throw error;
@@ -80,9 +82,10 @@ export abstract class PersonalItemRepository<
   private async restoreMarked(
     id: ObjectId,
     addedAt: Date,
+    fields: DocumentChanges<T>,
   ): Promise<{ item: T; marked: boolean }> {
     try {
-      const changes = { addedAt } as DocumentChanges<T>;
+      const changes = { ...fields, addedAt } as DocumentChanges<T>;
       return { item: await this.restore(id, changes), marked: true };
     } catch (error) {
       if (!(error instanceof NotFoundError)) throw error;
@@ -144,13 +147,18 @@ export abstract class PersonalItemRepository<
     return (await this.distinct("publicationId", filter)) as ObjectId[];
   }
 
-  /** Das Publications dadas, os ids (hex) das que estão na lista do usuário. */
+  /**
+   * Das Publications dadas, os ids (hex) das que estão na lista do usuário;
+   * com `items`, só contam os itens que passam nele.
+   */
   async publicationIdsAmong(
     userId: ObjectId,
     publicationIds: ObjectId[],
+    items: Filter<T> = {},
   ): Promise<Set<string>> {
     if (publicationIds.length === 0) return new Set();
     const filter = {
+      ...items,
       userId,
       publicationId: { $in: publicationIds },
     } as Filter<T>;

@@ -17,6 +17,12 @@ export const CollectionItemSchema = BaseDocumentSchema.extend({
   coverSku: z.string().min(1),
   /** Quando entrou, ou quando foi marcado de novo: a ordem "adicionadas por último". */
   addedAt: z.date(),
+  /**
+   * Se a capa foi comprada e ainda não chegou (On Order, "A caminho"). Um
+   * item gravado antes do campo existir não o tem e conta como `false`:
+   * toda consulta separa os a caminho por `onOrder: true`.
+   */
+  onOrder: z.boolean().default(false),
 });
 
 export type CollectionItem = z.infer<typeof CollectionItemSchema>;
