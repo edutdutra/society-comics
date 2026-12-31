@@ -66,6 +66,7 @@
         "owned": "Tenho",
         "notOwned": "Não tenho"
       },
+      "onOrder": "A caminho",
       "preSale": "Pré-venda",
       "pending": "Pendentes"
     },

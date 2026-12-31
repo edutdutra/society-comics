@@ -158,7 +158,7 @@ export class CatalogService {
     // o que depende das listas de quem vê: filtra (ou multiplica) as linhas
     const personal = [
       ...CatalogService.ownedFilter(query.owned, viewer),
-      ...CatalogService.listItems(query.scope, viewer),
+      ...CatalogService.listItems(query, viewer),
     ];
     const order = CatalogService.orderOf(query, ranking.length > 0);
 
@@ -349,21 +349,25 @@ export class CatalogService {
   /**
    * Numa lista pessoal, junta a cada Publication os itens ativos de quem vê
    * e faz uma linha por item: as sem item saem, e duas capas da mesma
-   * Publication são duas linhas (ADR 0006). O `$lookup` usa o prefixo
-   * `(userId, publicationId)` do índice único da lista. No Catalog, nada.
+   * Publication são duas linhas (ADR 0006). Com `onOrder`, só os itens a
+   * caminho: um item gravado antes do campo existir não tem `true` e fica
+   * de fora. O `$lookup` usa o prefixo `(userId, publicationId)` do índice
+   * único da lista. No Catalog, nada.
    */
   private static listItems(
-    scope: CatalogScope,
+    { scope, onOrder }: Pick<CatalogQuery, "scope" | "onOrder">,
     userId: ObjectId | null,
   ): Document[] {
     if (scope === "catalog" || userId === null) return [];
+    const items: Document = { userId, deletedAt: null };
+    if (onOrder) items.onOrder = true;
     return [
       {
         $lookup: {
           from: CatalogService.LIST_COLLECTIONS[scope],
           localField: "_id",
           foreignField: "publicationId",
-          pipeline: [{ $match: { userId, deletedAt: null } }],
+          pipeline: [{ $match: items }],
           as: CatalogService.LIST_ITEM,
         },
       },
