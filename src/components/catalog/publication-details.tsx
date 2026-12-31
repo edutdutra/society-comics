@@ -121,6 +121,7 @@ export async function PublicationDetails({ params }: PublicationDetailsProps) {
           <CollectionNeighbors
             publicationId={publication.id}
             collection={publication.publisherCollection}
+            followed={publication.followed}
           />
         </Suspense>
       )}

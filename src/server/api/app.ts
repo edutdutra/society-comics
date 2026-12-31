@@ -16,6 +16,7 @@ import { createLogger } from "@/server/log";
 import { AddToCollectionSchema } from "@/server/schemas/collection/add-to-collection";
 import { CollectionChangeSchema } from "@/server/schemas/collection/collection-change";
 import { SetOnOrderSchema } from "@/server/schemas/collection/on-order-change";
+import { FollowCollectionSchema } from "@/server/schemas/follow/follow-collection";
 import type { CurrentUser } from "@/server/schemas/session/current-user";
 import { ReturnPathSchema } from "@/server/schemas/session/return-path";
 import { SignOutResultSchema } from "@/server/schemas/session/sign-out";
@@ -328,6 +329,20 @@ export function createApi(deps: ApiDeps) {
         const { wishlist } = await deps.getServices();
         const { publicationId, coverSku } = c.req.param();
         return c.json(await wishlist.remove(userId, publicationId, coverSku));
+      })
+      // Followed Collection: acompanha uma coleção da editora, desejando os números escolhidos
+      .post("/followed-collections", async (c) => {
+        const userId = userIdOf(c);
+        const body = await c.req.json().catch(() => null);
+        const { code, scope } = validate(FollowCollectionSchema, body);
+        const { follows } = await deps.getServices();
+        return c.json(await follows.follow(userId, code, scope));
+      })
+      // Followed Collection: deixa de acompanhar; os desejos ficam
+      .delete("/followed-collections/:code", async (c) => {
+        const userId = userIdOf(c);
+        const { follows } = await deps.getServices();
+        return c.json(await follows.unfollow(userId, c.req.param("code")));
       })
   );
 }

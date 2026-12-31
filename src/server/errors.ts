@@ -23,6 +23,8 @@ export const ERROR_CODES = [
   "cover_not_found",
   // Wishlist
   "wish_cover_owned",
+  // Followed Collection
+  "publisher_collection_not_found",
   // infraestrutura
   "database_unavailable",
   // importação

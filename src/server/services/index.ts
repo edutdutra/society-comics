@@ -3,6 +3,7 @@ import { closeDb, getDb } from "@/server/db/client";
 import { createRepositories } from "@/server/repositories";
 import { CatalogService } from "@/server/services/catalog/catalog-service";
 import { CollectionService } from "@/server/services/collection/collection-service";
+import { FollowService } from "@/server/services/follow/follow-service";
 import { BackfillService } from "@/server/services/importer/backfill-service";
 import type {
   ImporterDeps,
@@ -28,6 +29,8 @@ export type Services = {
   collection: CollectionService;
   /** A Wishlist de cada User. */
   wishlist: WishlistService;
+  /** As coleções da editora que cada User acompanha. */
+  follows: FollowService;
 };
 
 type ImporterClass = new (deps: ImporterDeps) => ImporterService;
@@ -45,6 +48,7 @@ export async function createServices(db: Db): Promise<Services> {
     sessions,
     collectionItems,
     wishlistItems,
+    followedCollections,
   } = await createRepositories(db);
   const importerDeps: ImporterDeps = { series, issues, publications };
   const importers = IMPORTERS.map((Importer) => new Importer(importerDeps));
@@ -61,6 +65,7 @@ export async function createServices(db: Db): Promise<Services> {
       publications,
       collectionItems,
       wishlistItems,
+      followedCollections,
     }),
     backfill: new BackfillService({ publications, importers }),
     users: new UserService({ users, sessions }),
@@ -72,6 +77,13 @@ export async function createServices(db: Db): Promise<Services> {
       wishlist,
     }),
     wishlist,
+    follows: new FollowService({
+      followedCollections,
+      publications,
+      collectionItems,
+      wishlistItems,
+      wishlist,
+    }),
   };
 }
 
