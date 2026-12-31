@@ -10,8 +10,9 @@
  * - `POST /catalogo/vazio`: esvazia o Catalog.
  * - `POST /pessoal/vazio`: esvazia a Collection e a Wishlist e apaga os
  *   Users e as sessões.
- * - `POST /sessao?papel=member|admin`: cria um User ativo e uma sessão para
- *   ele, sem passar pelo Google, e devolve o token (`{ token }`).
+ * - `POST /sessao?papel=member|admin&foto=sim`: cria um User ativo e uma
+ *   sessão para ele, sem passar pelo Google, e devolve o token
+ *   (`{ token }`). Com `foto=sim`, a conta tem foto (uma capa de teste).
  */
 import { createServer } from "node:http";
 import { type Db, MongoClient, ObjectId } from "mongodb";
@@ -75,7 +76,11 @@ async function clearPersonalData(db: Db) {
 }
 
 /** Um User ativo com o papel dado e uma sessão aberta para ele: o token. */
-async function createSession(db: Db, role: string): Promise<string> {
+async function createSession(
+  db: Db,
+  role: string,
+  withPhoto: boolean,
+): Promise<string> {
   const { users } = await createRepositories(db);
   const id = new ObjectId();
   const user = await users.create({
@@ -84,12 +89,18 @@ async function createSession(db: Db, role: string): Promise<string> {
     role: UserRoleSchema.parse(role),
     googleId: `google-${id.toHexString()}`,
     name: "Pessoa de Teste",
-    avatarUrl: null,
+    avatarUrl: avatarUrl(withPhoto),
     lastAttemptAt: null,
   });
   const { sessions } = await createServices(db);
   const { token } = await sessions.create(user._id);
   return token;
+}
+
+/** A foto da conta de teste: uma capa servida aqui, ou nenhuma. */
+function avatarUrl(withPhoto: boolean): string | null {
+  if (!withPhoto) return null;
+  return `http://localhost:${SUPPORT_PORT}/capas/foto.svg`;
 }
 
 /** Um retângulo com o nome: basta para ver que a capa carregou. */
@@ -130,6 +141,7 @@ async function main() {
         const token = await createSession(
           db,
           url.searchParams.get("papel") ?? "member",
+          url.searchParams.get("foto") === "sim",
         );
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({ token }));

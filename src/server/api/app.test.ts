@@ -368,3 +368,30 @@ describe("entrar com Google", () => {
     expect(response.headers.get("location")).toBe(expected);
   });
 });
+
+describe("sair", () => {
+  it("encerra a sessão: o cookie é apagado e não vale mais", async () => {
+    const { cookies } = await sessionOf();
+
+    const response = await request("/api/auth/sair", {
+      method: "POST",
+      cookies,
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true });
+    expect(setCookies(response)[SessionCookie.NAME]).toContain("Max-Age=0");
+    const after = await request("/api/collection/x", {
+      method: "DELETE",
+      cookies,
+    });
+    expect(after.status).toBe(401);
+  });
+
+  it("sem sessão, responde ok sem erro", async () => {
+    const response = await request("/api/auth/sair", { method: "POST" });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true });
+  });
+});

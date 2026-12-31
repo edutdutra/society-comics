@@ -15,6 +15,11 @@
       "wishlist": "Lista de desejos"
     }
   },
+  "UserMenu": {
+    "account": "Sua conta",
+    "signOut": "Sair",
+    "signedOut": "Você saiu da sua conta."
+  },
   "Catalog": {
     "title": "Publicações",
     "total": "<strong>{count, number}</strong> {count, plural, one {publicação} other {publicações}}",

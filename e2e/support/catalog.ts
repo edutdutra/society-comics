@@ -29,8 +29,11 @@ export async function useEmptyCatalog() {
 export async function signIn(
   context: BrowserContext,
   role: "member" | "admin" = "member",
+  { withPhoto = false }: { withPhoto?: boolean } = {},
 ) {
-  const response = await fetch(`${SUPPORT}/sessao?papel=${role}`, {
+  const query = new URLSearchParams({ papel: role });
+  if (withPhoto) query.set("foto", "sim");
+  const response = await fetch(`${SUPPORT}/sessao?${query}`, {
     method: "POST",
   });
   const { token } = (await response.json()) as { token: string };
