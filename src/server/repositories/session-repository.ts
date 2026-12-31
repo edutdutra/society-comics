@@ -1,4 +1,4 @@
-import type { Db } from "mongodb";
+import type { Db, ObjectId } from "mongodb";
 import { BaseRepository } from "@/server/repositories/base-repository";
 import { type Session, SessionSchema } from "@/server/schemas/models/session";
 
@@ -19,5 +19,14 @@ export class SessionRepository extends BaseRepository<Session> {
   /** A sessão ativa (não encerrada) do hash do token, vencida ou não. */
   findByTokenHash(tokenHash: string): Promise<Session | null> {
     return this.findOne({ tokenHash });
+  }
+
+  /** Encerra (soft delete) todas as sessões abertas do User. */
+  async endAllOf(userId: ObjectId): Promise<void> {
+    const now = new Date();
+    await this.collection.updateMany(
+      { userId, deletedAt: null },
+      { $set: { deletedAt: now, updatedAt: now } },
+    );
   }
 }

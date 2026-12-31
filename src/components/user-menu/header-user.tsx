@@ -10,5 +10,11 @@ import { Session } from "@/lib/session";
 export async function HeaderUser() {
   const user = await Session.currentUser();
   if (!user) return <SignInLink />;
-  return <UserMenu name={user.name} avatarUrl={user.avatarUrl} />;
+  return (
+    <UserMenu
+      name={user.name}
+      avatarUrl={user.avatarUrl}
+      isAdmin={user.role === "admin"}
+    />
+  );
 }

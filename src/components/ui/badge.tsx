@@ -13,6 +13,7 @@ const badgeVariants = cva(
         presale: "bg-presale text-presale-foreground",
         pending: "bg-pending text-pending-foreground",
         neutral: "bg-card text-card-foreground",
+        muted: "bg-muted text-muted-foreground",
       },
     },
     defaultVariants: {

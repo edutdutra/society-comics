@@ -18,8 +18,30 @@
   },
   "UserMenu": {
     "account": "Sua conta",
+    "people": "Pessoas",
     "signOut": "Sair",
     "signedOut": "Você saiu da sua conta."
+  },
+  "People": {
+    "title": "Pessoas",
+    "invite": {
+      "title": "Convidar",
+      "label": "E-mail",
+      "placeholder": "nome@gmail.com",
+      "hint": "Tem que ser o e-mail da conta Google da pessoa.",
+      "submit": "Convidar",
+      "submitting": "Convidando…",
+      "done": "Convite feito: {email} já pode entrar com a conta Google."
+    },
+    "list": {
+      "title": "Quem tem acesso",
+      "you": "(você)",
+      "invited": "Convidado",
+      "admin": "Administrador",
+      "revoke": "Remover acesso",
+      "revokeLabel": "Remover o acesso de {person}",
+      "revoked": "{person} não tem mais acesso ao app."
+    }
   },
   "Catalog": {
     "title": "Publicações",
@@ -204,6 +226,8 @@
     "unauthenticated": "Sua sessão terminou. Entre de novo.",
     "forbidden": "Você não pode fazer isso.",
     "user_not_found": "Esta pessoa não tem mais acesso ao app.",
+    "user_self_change": "Você não pode mudar o próprio acesso.",
+    "last_admin": "O app precisa de pelo menos um administrador que já entrou.",
     "publication_not_found": "Esta publicação não existe mais.",
     "cover_not_found": "Esta capa não existe mais nesta publicação.",
     "wish_cover_owned": "Você já tem esta capa.",

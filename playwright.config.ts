@@ -21,7 +21,11 @@ export default defineConfig({
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
       dependencies: ["setup"],
-      testIgnore: [/empty-catalog\.spec\.ts/, /personal\/.*\.spec\.ts/],
+      testIgnore: [
+        /empty-catalog\.spec\.ts/,
+        /personal\/.*\.spec\.ts/,
+        /people\/.*\.spec\.ts/,
+      ],
     },
     // Collection e Wishlist: mudam os dados pessoais, então rodam em série,
     // depois dos demais, e cada teste começa com as listas vazias
@@ -33,11 +37,21 @@ export default defineConfig({
       fullyParallel: false,
       workers: 1,
     },
+    // "Pessoas": convida e remove Users, então roda em série, depois das
+    // listas pessoais, com um Admin
+    {
+      name: "pessoas",
+      use: { ...devices["Desktop Chrome"] },
+      dependencies: ["pessoal"],
+      testMatch: /people\/.*\.spec\.ts/,
+      fullyParallel: false,
+      workers: 1,
+    },
     // esvazia o Catalog: roda sozinho, depois dos demais
     {
       name: "catalogo vazio",
       use: { ...devices["Desktop Chrome"] },
-      dependencies: ["pessoal"],
+      dependencies: ["pessoas"],
       testMatch: /empty-catalog\.spec\.ts/,
     },
   ],

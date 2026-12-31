@@ -437,3 +437,71 @@ describe("Completar pela loja é só do Admin", () => {
     });
   });
 });
+
+describe("Pessoas é só do Admin", () => {
+  it.each<[string, string, unknown]>([
+    ["POST", "/api/users", { email: "bia@example.com" }],
+    ["DELETE", "/api/users/6b0000000000000000000000", undefined],
+  ])("%s %s dá 401 sem sessão e 403 com um member", async (method, path, body) => {
+    const visitor = await request(path, { method, body });
+    const { cookies } = await sessionOf({ role: "member" });
+    const member = await request(path, { method, body, cookies });
+
+    expect(visitor.status).toBe(401);
+    expect(member.status).toBe(403);
+    expect(await member.json()).toMatchObject({ error: { code: "forbidden" } });
+  });
+
+  it("o Admin convida e remove o acesso", async () => {
+    const { cookies } = await sessionOf({
+      role: "admin",
+      email: "ana@example.com",
+    });
+
+    const invited = await request("/api/users", {
+      method: "POST",
+      body: { email: "Bia@Example.com" },
+      cookies,
+    });
+    expect(invited.status).toBe(200);
+    const { id } = (await invited.json()) as { id: string };
+
+    const removed = await request(`/api/users/${id}`, {
+      method: "DELETE",
+      cookies,
+    });
+    expect(removed.status).toBe(200);
+    expect(await removed.json()).toEqual({ ok: true });
+    const { users } = await services.users.people();
+    expect(users.map(({ email }) => email)).toEqual(["ana@example.com"]);
+  });
+
+  it("um e-mail inválido dá 400 validation_failed", async () => {
+    const { cookies } = await sessionOf({ role: "admin" });
+
+    const response = await request("/api/users", {
+      method: "POST",
+      body: { email: "não é e-mail" },
+      cookies,
+    });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      error: { code: "validation_failed" },
+    });
+  });
+
+  it("o Admin não remove o próprio acesso", async () => {
+    const { user: ana, cookies } = await sessionOf({ role: "admin" });
+
+    const response = await request(`/api/users/${ana._id.toHexString()}`, {
+      method: "DELETE",
+      cookies,
+    });
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      error: { code: "user_self_change" },
+    });
+  });
+});

@@ -73,7 +73,7 @@ lucide-react, traço 2px, 16–20px ao lado de texto. Ícone sozinho num botão 
 
 ## Componentes
 
-Só os que as páginas de Publicações, de Minha coleção, da Lista de desejos e da Publicação usam. "Minha coleção" e "Lista de desejos" têm a mesma estrutura de "Publicações" (filtros, total, grade, paginação e esqueleto).
+Só os que as páginas de Publicações, de Minha coleção, da Lista de desejos, da Publicação, de Entrar e de Pessoas usam. "Minha coleção" e "Lista de desejos" têm a mesma estrutura de "Publicações" (filtros, total, grade, paginação e esqueleto).
 
 ### Cabeçalho
 
@@ -143,6 +143,8 @@ Raio 8px, padding 3px × 8px, texto 11px/600.
 | Pendente | `pending` | `pending-foreground` |
 | "3 capas" (só com mais de uma) | `primary` | `primary-foreground` |
 | "nº 12" (no canto oposto aos outros) | `card` | `card-foreground` |
+| Administrador (em "Pessoas") | `primary` | `primary-foreground` |
+| Convidado (em "Pessoas") | `muted` | `muted-foreground` |
 
 ### Paginação
 
@@ -188,8 +190,15 @@ Raio 8px, padding 3px × 8px, texto 11px/600.
 
 - **Botão:** o avatar e o nome em 14px/500, com 44px de altura e raio 12px. No hover e com o menu aberto, fica com o fundo `brand-soft` e o texto `brand-soft-foreground`, como o link da página atual. No celular, só o avatar, e o nome fica para os leitores de tela.
 - **Menu:** abre com o ponteiro em cima do botão (e fecha 150ms depois que ele sai) ou com um toque. Fica 6px embaixo do botão, com a mesma largura dele (no mínimo 144px), num cartão `popover` com borda `border`, raio 12px, `shadow-card` e padding de 4px. Cada item tem 36px de altura (44px nas telas de toque), raio 8px, texto 14px e um ícone de 16px à esquerda; o item em foco ou sob o ponteiro fica `brand-soft`, com texto `brand-soft-foreground`. Fecha pelo Esc ou tocando fora.
-- Itens: "Sair" (ícone `LogOut`).
+- Itens: "Pessoas" (ícone `UsersRound`, só para o Admin, leva a `/pessoas`) e "Sair" (ícone `LogOut`).
 - Componente: `DropdownMenu` (Base UI, em `src/components/ui/dropdown-menu.tsx`).
+
+### Pessoas
+
+- A página `/pessoas`, só do Admin, com o título "Pessoas" e duas seções (título de seção, 18px/600).
+- **Convidar:** o rótulo "E-mail" (14px/500), o campo e o botão `primary` "Convidar" (ícone `UserPlus`) lado a lado, até 576px de largura; no celular, o botão desce, na largura do campo. Abaixo, em 12px `muted-foreground`, a dica "Tem que ser o e-mail da conta Google da pessoa.". Enquanto envia, o botão diz "Convidando…"; depois, o campo se esvazia e o toast confirma.
+- **Quem tem acesso:** um cartão `card` com raio 16px e `shadow-card`, uma linha por pessoa, separadas por borda `border`, com padding de 16px. Cada linha: o avatar de 40px; o nome (14px/600), ou o e-mail de quem ainda não entrou, com "(você)" em `muted-foreground` na própria linha e os selos "Convidado" e "Administrador"; o e-mail embaixo, em 12px `muted-foreground`, quando há nome. Nomes e e-mails longos são cortados com reticências.
+- **Remover acesso:** o botão `destructive` (fundo `destructive` a 10%, texto `destructive`, ícone `UserMinus`) à direita de cada linha, menos na própria; no celular, numa linha só dele, na largura do cartão. Remove sem pedir confirmação, e o toast diz "{pessoa} não tem mais acesso ao app.".
 
 ### Toast
 

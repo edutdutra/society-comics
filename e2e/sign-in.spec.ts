@@ -124,3 +124,9 @@ test("o cabeçalho do Visitor tem Entrar, com a página atual em voltar, e só P
     page.getByRole("link", { name: "Entrar com Google" }),
   ).toHaveAttribute("href", "/api/auth/google?voltar=%2F%3Fbusca%3Dliga");
 });
+
+test("o Visitor que abre Pessoas vai a /entrar", async ({ page }) => {
+  await page.goto("/pessoas");
+
+  await expect(page).toHaveURL("/entrar?voltar=%2Fpessoas");
+});
