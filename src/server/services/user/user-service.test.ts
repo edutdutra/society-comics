@@ -567,3 +567,171 @@ describe("people", () => {
     });
   });
 });
+
+describe("pedidos de acesso", () => {
+  /** Um pedido, como o `signIn` de quem não tem acesso o deixa. */
+  async function request(name: string, at: string) {
+    return repos.users.create(
+      user(`${name.toLowerCase()}@example.com`, {
+        status: "requested",
+        googleId: `g-${name.toLowerCase()}`,
+        name,
+        avatarUrl: `https://example.com/${name.toLowerCase()}.png`,
+        lastAttemptAt: new Date(at),
+      }),
+    );
+  }
+
+  it("people() traz os pedidos, da tentativa mais recente para a mais antiga", async () => {
+    await request("Bia", "2026-12-01T10:00:00Z");
+    await request("Caio", "2026-12-03T10:00:00Z");
+    await repos.users.create(user("ativo@example.com", { googleId: "g-a" }));
+
+    const { requests, users } = await services.users.people();
+
+    expect(requests).toEqual([
+      {
+        id: expect.any(String),
+        email: "caio@example.com",
+        name: "Caio",
+        avatarUrl: "https://example.com/caio.png",
+        lastAttemptAt: new Date("2026-12-03T10:00:00Z"),
+      },
+      expect.objectContaining({ email: "bia@example.com" }),
+    ]);
+    expect(users.map(({ email }) => email)).toEqual(["ativo@example.com"]);
+  });
+
+  it("approve torna o pedido active, já com googleId, nome e foto, e a pessoa entra como User", async () => {
+    const bia = await request("Bia", "2026-12-01T10:00:00Z");
+
+    expect(await services.users.approve(bia._id.toHexString())).toEqual({
+      ok: true,
+    });
+
+    const { requests, users } = await services.users.people();
+    expect(requests).toEqual([]);
+    expect(users).toEqual([
+      {
+        id: bia._id.toHexString(),
+        email: "bia@example.com",
+        name: "Bia",
+        avatarUrl: "https://example.com/bia.png",
+        status: "active",
+        role: "member",
+      },
+    ]);
+    const signIn = await services.users.signIn(
+      identity({
+        googleId: "g-bia",
+        email: "bia@example.com",
+        name: "Bia",
+        avatarUrl: "https://example.com/bia.png",
+      }),
+    );
+    expect(signIn).toEqual({
+      result: "granted",
+      userId: bia._id.toHexString(),
+    });
+  });
+
+  it("approve de quem era Admin e teve o acesso removido devolve o acesso como member", async () => {
+    const old = await request("Bia", "2026-12-01T10:00:00Z");
+    await repos.users.update(old._id, { role: "admin" });
+
+    await services.users.approve(old._id.toHexString());
+
+    const { users } = await services.users.people();
+    expect(users[0]?.role).toBe("member");
+  });
+
+  it("dismiss tira o pedido de people(), e um novo signIn daquela pessoa o restaura", async () => {
+    const bia = await request("Bia", "2026-12-01T10:00:00Z");
+
+    expect(await services.users.dismiss(bia._id.toHexString())).toEqual({
+      ok: true,
+    });
+    expect((await services.users.people()).requests).toEqual([]);
+
+    await services.users.signIn(
+      identity({ googleId: "g-bia", email: "bia@example.com", name: "Bia" }),
+    );
+
+    const { requests } = await services.users.people();
+    expect(requests.map(({ id }) => id)).toEqual([bia._id.toHexString()]);
+  });
+
+  it.each([
+    "approve",
+    "dismiss",
+  ] as const)("%s dá access_request_not_found para id inexistente, inválido, apagado ou que não é pedido", async (action) => {
+    const gone = await request("Bia", "2026-12-01T10:00:00Z");
+    await services.users.dismiss(gone._id.toHexString());
+    const active = await repos.users.create(
+      user("ativo@example.com", { googleId: "g-a" }),
+    );
+    const invited = await repos.users.create(
+      user("convite@example.com", { status: "invited" }),
+    );
+
+    for (const id of [
+      "65a000000000000000000000",
+      "nao-e-id",
+      gone._id.toHexString(),
+      active._id.toHexString(),
+      invited._id.toHexString(),
+    ]) {
+      await expect(services.users[action](id)).rejects.toMatchObject({
+        code: "access_request_not_found",
+        status: 404,
+      });
+    }
+    expect((await services.users.people()).users).toHaveLength(2);
+  });
+
+  it("aprovar e dispensar o mesmo pedido ao mesmo tempo: só um vale, e o outro dá access_request_not_found", async () => {
+    for (const name of ["Bia", "Caio", "Duda", "Edu", "Fabi"]) {
+      const asked = await request(name, "2026-12-01T10:00:00Z");
+      const id = asked._id.toHexString();
+
+      const [approved, dismissed] = await Promise.allSettled([
+        services.users.approve(id),
+        services.users.dismiss(id),
+      ]);
+
+      const failed = [approved, dismissed].filter(
+        (result) => result.status === "rejected",
+      );
+      expect(failed).toEqual([
+        {
+          status: "rejected",
+          reason: expect.objectContaining({ code: "access_request_not_found" }),
+        },
+      ]);
+      const doc = await repos.users.findById(asked._id, { withDeleted: true });
+      if (approved.status === "fulfilled") {
+        expect(doc).toMatchObject({ status: "active", deletedAt: null });
+      } else {
+        expect(doc).toMatchObject({ status: "requested" });
+        expect(doc?.deletedAt).toBeInstanceOf(Date);
+      }
+    }
+  });
+
+  it("uma nova tentativa de entrar ao mesmo tempo da aprovação não desfaz a aprovação", async () => {
+    for (const name of ["Bia", "Caio", "Duda", "Edu", "Fabi"]) {
+      const login = name.toLowerCase();
+      const asked = await request(name, "2026-12-01T10:00:00Z");
+
+      await Promise.all([
+        services.users.signIn(
+          identity({ googleId: `g-${login}`, email: `${login}@example.com` }),
+        ),
+        services.users.approve(asked._id.toHexString()),
+      ]);
+
+      const doc = await repos.users.findById(asked._id);
+      expect(doc?.status).toBe("active");
+    }
+  });
+});

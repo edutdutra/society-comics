@@ -24,6 +24,16 @@
   },
   "People": {
     "title": "Pessoas",
+    "requests": {
+      "title": "Pedidos de acesso",
+      "lastAttempt": "Tentou entrar em {date}",
+      "approve": "Aprovar",
+      "approveLabel": "Aprovar o acesso de {person}",
+      "approved": "{person} agora tem acesso ao app.",
+      "dismiss": "Dispensar",
+      "dismissLabel": "Dispensar o pedido de {person}",
+      "dismissed": "Pedido de {person} dispensado."
+    },
     "invite": {
       "title": "Convidar",
       "label": "E-mail",
@@ -248,6 +258,7 @@
     "unauthenticated": "Sua sessão terminou. Entre de novo.",
     "forbidden": "Você não pode fazer isso.",
     "user_not_found": "Esta pessoa não tem mais acesso ao app.",
+    "access_request_not_found": "Este pedido de acesso não existe mais.",
     "user_self_change": "Você não pode mudar o próprio acesso.",
     "last_admin": "O app precisa de pelo menos um administrador que já entrou.",
     "publication_not_found": "Esta publicação não existe mais.",

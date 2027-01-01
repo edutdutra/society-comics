@@ -16,6 +16,12 @@ export async function clearPersonalData() {
   await fetch(`${SUPPORT}/pessoal/vazio`, { method: "POST" });
 }
 
+/** Um pedido de acesso de quem entrou com Google sem convite. */
+export async function createAccessRequest(name: string, email: string) {
+  const query = new URLSearchParams({ nome: name, email });
+  await fetch(`${SUPPORT}/pedido?${query}`, { method: "POST" });
+}
+
 /** Esvazia o Catalog. */
 export async function useEmptyCatalog() {
   await fetch(`${SUPPORT}/catalogo/vazio`, { method: "POST" });

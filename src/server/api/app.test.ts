@@ -474,6 +474,12 @@ describe("Pessoas é só do Admin", () => {
   it.each<[string, string, unknown]>([
     ["POST", "/api/users", { email: "bia@example.com" }],
     ["DELETE", "/api/users/6b0000000000000000000000", undefined],
+    [
+      "POST",
+      "/api/access-requests/6b0000000000000000000000/approve",
+      undefined,
+    ],
+    ["DELETE", "/api/access-requests/6b0000000000000000000000", undefined],
   ])("%s %s dá 401 sem sessão e 403 com um member", async (method, path, body) => {
     const visitor = await request(path, { method, body });
     const { cookies } = await sessionOf({ role: "member" });
@@ -506,6 +512,50 @@ describe("Pessoas é só do Admin", () => {
     expect(await removed.json()).toEqual({ ok: true });
     const { users } = await services.users.people();
     expect(users.map(({ email }) => email)).toEqual(["ana@example.com"]);
+  });
+
+  it("o Admin aprova um pedido de acesso e dispensa outro", async () => {
+    const { cookies } = await sessionOf({
+      role: "admin",
+      email: "ana@example.com",
+    });
+    const pedido = (name: string) =>
+      user({
+        email: `${name}@example.com`,
+        googleId: `g-${name}`,
+        name,
+        status: "requested",
+        lastAttemptAt: new Date(),
+      });
+    const bia = await pedido("bia");
+    const caio = await pedido("caio");
+
+    const approved = await request(
+      `/api/access-requests/${bia._id.toHexString()}/approve`,
+      { method: "POST", cookies },
+    );
+    const dismissed = await request(
+      `/api/access-requests/${caio._id.toHexString()}`,
+      { method: "DELETE", cookies },
+    );
+    const again = await request(
+      `/api/access-requests/${caio._id.toHexString()}`,
+      { method: "DELETE", cookies },
+    );
+
+    expect(approved.status).toBe(200);
+    expect(await approved.json()).toEqual({ ok: true });
+    expect(dismissed.status).toBe(200);
+    expect(again.status).toBe(404);
+    expect(await again.json()).toMatchObject({
+      error: { code: "access_request_not_found" },
+    });
+    const { requests, users } = await services.users.people();
+    expect(requests).toEqual([]);
+    expect(users.map(({ email }) => email).sort()).toEqual([
+      "ana@example.com",
+      "bia@example.com",
+    ]);
   });
 
   it("um e-mail inválido dá 400 validation_failed", async () => {
