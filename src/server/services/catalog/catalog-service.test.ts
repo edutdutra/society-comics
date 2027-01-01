@@ -755,8 +755,8 @@ describe("filterOptions", () => {
 
     expect(await catalog.filterOptions()).toEqual({
       publisherCollections: [
-        { code: "SAGA", name: "A Saga" },
-        { code: "ABS", name: "Absolute" },
+        { code: "SAGA", name: "A Saga", numbered: true },
+        { code: "ABS", name: "Absolute", numbered: false },
       ],
     });
   });
@@ -775,7 +775,32 @@ describe("filterOptions", () => {
 
     // o primeiro nome em ordem alfabética
     expect(publisherCollections).toEqual([
-      { code: "SAGA", name: "A Saga Nova" },
+      { code: "SAGA", name: "A Saga Nova", numbered: true },
+    ]);
+  });
+
+  it("numbered diz se alguma Publication da coleção tem número inteiro", async () => {
+    await seed(
+      publication({
+        publisherCollection: { code: "MIX", name: "Mista", number: null },
+      }),
+      publication({
+        publisherCollection: { code: "MIX", name: "Mista", number: "3" },
+      }),
+      publication({
+        publisherCollection: {
+          code: "ESP",
+          name: "Especiais",
+          number: "Especial",
+        },
+      }),
+    );
+
+    const { publisherCollections } = await catalog.filterOptions();
+
+    expect(publisherCollections).toEqual([
+      { code: "ESP", name: "Especiais", numbered: false },
+      { code: "MIX", name: "Mista", numbered: true },
     ]);
   });
 
@@ -876,6 +901,7 @@ describe("getPublication", () => {
       onOrderCovers: [],
       wantedCovers: [],
       wantsAnyCover: false,
+      followed: false,
     });
   });
 
@@ -1213,6 +1239,25 @@ describe("onOrder: se as capas que quem vê tem estão a caminho", () => {
       [pub.source.sku, "TSTVAR3"].sort(),
     );
     expect(detail?.onOrderCovers).toEqual([pub.source.sku]);
+  });
+
+  it("na página, followed diz se quem vê acompanha a coleção da editora da Publication", async () => {
+    const [saga, outra, single] = await seedEach(
+      publication({
+        publisherCollection: { code: "SAGA", name: "A Saga", number: "1" },
+      }),
+      publication({
+        publisherCollection: { code: "OUTRA", name: "Outra", number: "1" },
+      }),
+      publication(),
+    );
+    await services.follows.follow(viewer, "SAGA", "all");
+
+    expect((await catalog.getPublication(hex(saga)))?.followed).toBe(true);
+    expect((await catalog.getPublication(hex(outra)))?.followed).toBe(false);
+    expect((await catalog.getPublication(hex(single)))?.followed).toBe(false);
+    const visitor = await services.catalog.getPublication(hex(saga), null);
+    expect(visitor?.followed).toBe(false);
   });
 
   it('um item a caminho conta como "Tenho" no filtro', async () => {
@@ -1669,7 +1714,7 @@ describe("escopo collection: Minha coleção", () => {
     await mark(saga, saga.source.sku);
 
     expect(await catalog.filterOptions("collection")).toEqual({
-      publisherCollections: [{ code: "SAGA", name: "A Saga" }],
+      publisherCollections: [{ code: "SAGA", name: "A Saga", numbered: true }],
     });
     expect(
       (await catalog.filterOptions()).publisherCollections.map((c) => c.code),
@@ -1839,7 +1884,7 @@ describe("escopo wishlist: Lista de desejos", () => {
     await services.collection.add(viewer, outra._id.toHexString());
 
     expect(await catalog.filterOptions("wishlist")).toEqual({
-      publisherCollections: [{ code: "SAGA", name: "A Saga" }],
+      publisherCollections: [{ code: "SAGA", name: "A Saga", numbered: true }],
     });
   });
 });

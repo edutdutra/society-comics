@@ -61,6 +61,8 @@ export const PublicationDetailSchema = z.object({
   wantedCovers: z.array(z.string()),
   /** Se quem vê quer qualquer capa da Publication. */
   wantsAnyCover: z.boolean(),
+  /** Se quem vê acompanha a Publisher Collection da Publication. */
+  followed: z.boolean(),
 });
 
 /**
@@ -85,11 +87,15 @@ export const PublicationDetailFromDocumentSchema = PublicationSchema.pick({
     missingFields: PublicationSchema.shape.missingFields.default([]),
     source: PublicationSourceSchema.pick({ name: true, sku: true }),
     originalContent: OriginalContentSchema.pick({ unparsed: true }),
-    /** Não são do documento: o service junta as capas que quem vê tem e quer. */
+    /**
+     * Não são do documento: o service junta as capas que quem vê tem e
+     * quer, e se ele acompanha a coleção.
+     */
     ownedCovers: z.array(z.string()),
     onOrderCovers: z.array(z.string()),
     wantedCovers: z.array(z.string()),
     wantsAnyCover: z.boolean(),
+    followed: z.boolean(),
   })
   .transform((doc) => ({
     id: doc._id.toHexString(),
@@ -118,6 +124,7 @@ export const PublicationDetailFromDocumentSchema = PublicationSchema.pick({
     onOrderCovers: doc.onOrderCovers,
     wantedCovers: doc.wantedCovers,
     wantsAnyCover: doc.wantsAnyCover,
+    followed: doc.followed,
   }))
   .pipe(PublicationDetailSchema);
 

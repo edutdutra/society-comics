@@ -3,6 +3,7 @@ import { RegexUtils } from "@/lib/regex-utils";
 import { TextUtils } from "@/lib/text-utils";
 import { UnauthorizedError, validate } from "@/server/errors";
 import { CollectionItemRepository } from "@/server/repositories/collection-item-repository";
+import type { FollowedCollectionRepository } from "@/server/repositories/followed-collection-repository";
 import type { IssueRepository } from "@/server/repositories/issue-repository";
 import type { PublicationRepository } from "@/server/repositories/publication-repository";
 import type { SeriesRepository } from "@/server/repositories/series-repository";
@@ -60,6 +61,7 @@ export type CatalogDeps = {
   publications: PublicationRepository;
   collectionItems: CollectionItemRepository;
   wishlistItems: WishlistItemRepository;
+  followedCollections: FollowedCollectionRepository;
 };
 
 /**
@@ -205,8 +207,9 @@ export class CatalogService {
   }
 
   /**
-   * A Publication para a página dela, com as capas que quem vê tem e quer,
-   * ou `null` se o id é inválido, não existe ou foi apagada.
+   * A Publication para a página dela, com as capas que quem vê tem e quer
+   * e se ele acompanha a coleção da editora dela, ou `null` se o id é
+   * inválido, não existe ou foi apagada.
    */
   async getPublication(
     id: string,
@@ -215,13 +218,16 @@ export class CatalogService {
     if (!RegexUtils.OBJECT_ID_HEX.test(id)) return null;
     const doc = await this.deps.publications.findById(new ObjectId(id));
     if (!doc) return null;
-    const { collectionItems, wishlistItems } = this.deps;
+    const { collectionItems, wishlistItems, followedCollections } = this.deps;
     let owned: CollectionItem[] = [];
     let wishes: WishlistItem[] = [];
+    let followed = false;
+    const code = doc.publisherCollection?.code;
     if (userId !== null) {
-      [owned, wishes] = await Promise.all([
+      [owned, wishes, followed] = await Promise.all([
         collectionItems.activeOf(userId, doc._id),
         wishlistItems.activeOf(userId, doc._id),
+        code !== undefined && followedCollections.isFollowing(userId, code),
       ]);
     }
     const wantedCovers: string[] = [];
@@ -240,6 +246,7 @@ export class CatalogService {
       onOrderCovers,
       wantedCovers,
       wantsAnyCover: wishes.some((wish) => wish.coverSku === null),
+      followed,
     });
   }
 

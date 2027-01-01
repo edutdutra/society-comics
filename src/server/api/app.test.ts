@@ -164,6 +164,8 @@ describe("escritas pessoais pedem estar logado", () => {
     ["POST", "/api/wishlist", { publicationId: "x" }],
     ["POST", "/api/wishlist/undo", { added: [], removed: [] }],
     ["DELETE", "/api/wishlist/x/y", undefined],
+    ["POST", "/api/followed-collections", { code: "SAGA", scope: "all" }],
+    ["DELETE", "/api/followed-collections/SAGA", undefined],
   ])("sem cookie, %s %s dá 401 unauthenticated", async (method, path, body) => {
     const response = await request(path, { method, body });
 

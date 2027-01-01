@@ -64,14 +64,18 @@ async function resetCatalog(db: Db, catalog: CatalogFixtures) {
 }
 
 /**
- * Apaga de vez os itens da Collection e da Wishlist, os Users e as
- * sessões, para cada teste começar do zero.
+ * Apaga de vez os itens da Collection e da Wishlist, as coleções
+ * acompanhadas, os Users e as sessões, para cada teste começar do zero.
  */
 async function clearPersonalData(db: Db) {
   await Promise.all(
-    ["collection_items", "wishlist_items", "users", "sessions"].map((name) =>
-      db.collection(name).deleteMany({}),
-    ),
+    [
+      "collection_items",
+      "wishlist_items",
+      "followed_collections",
+      "users",
+      "sessions",
+    ].map((name) => db.collection(name).deleteMany({})),
   );
 }
 
