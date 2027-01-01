@@ -16,6 +16,7 @@ export const ERROR_CODES = [
   "unauthenticated",
   "forbidden",
   "user_not_found",
+  "access_request_not_found",
   "user_self_change",
   "last_admin",
   // Catalog

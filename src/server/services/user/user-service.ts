@@ -4,6 +4,10 @@ import type { SessionRepository } from "@/server/repositories/session-repository
 import type { UserRepository } from "@/server/repositories/user-repository";
 import type { User, UserStatus } from "@/server/schemas/models/user";
 import {
+  type AccessRequestResult,
+  AccessRequestResultSchema,
+} from "@/server/schemas/user/access-request";
+import {
   type GrantAdminInput,
   GrantAdminInputSchema,
   type GrantAdminOutcome,
@@ -17,6 +21,7 @@ import {
   InviteResultSchema,
 } from "@/server/schemas/user/invite";
 import {
+  AccessRequestFromDocumentSchema,
   type People,
   PeopleSchema,
   PersonFromDocumentSchema,
@@ -92,7 +97,7 @@ export class UserService {
         // aqui: lê de novo
         if (!(error instanceof NotFoundError)) throw error;
       }
-      // outra entrada criou o mesmo pedido ao mesmo tempo: segue com ele
+      // outra escrita criou o mesmo pedido ou mudou o achado: lê de novo
       if (attempt >= UserService.MAX_WRITE_ATTEMPTS) {
         throw new Error(`Sign-in for ${identity.email} kept colliding`);
       }
@@ -101,7 +106,8 @@ export class UserService {
 
   /**
    * Grava a entrada no documento achado (ou num pedido novo). Devolve
-   * `null` se outra entrada criou o mesmo pedido ao mesmo tempo.
+   * `null` se outra escrita chegou antes (criou o mesmo pedido, ou mudou o
+   * status do achado), para ler de novo.
    */
   private async saveSignIn(
     profile: Pick<User, "googleId" | "email" | "name" | "avatarUrl">,
@@ -126,7 +132,10 @@ export class UserService {
     } as const;
     let saved: User | null;
     if (found?.deletedAt) saved = await users.restore(found._id, request);
-    else if (found) saved = await users.update(found._id, request);
+    // só se ninguém mudou o status depois da leitura: uma aprovação ou um
+    // convite nesse meio-tempo não volta a ser pedido
+    else if (found)
+      saved = await users.updateIfStatus(found._id, found.status, request);
     else
       saved = await users.createUnlessDuplicate({ ...request, role: "member" });
     if (!saved) return null;
@@ -150,14 +159,22 @@ export class UserService {
   }
 
   /**
-   * Quem tem acesso, para a página "Pessoas": os convidados e os ativos,
-   * em ordem de nome, com os sem nome (quem ainda não entrou) no fim, por
+   * A página "Pessoas": os pedidos de acesso, da tentativa mais recente
+   * para a mais antiga, e quem tem acesso (os convidados e os ativos), em
+   * ordem de nome, com os sem nome (quem ainda não entrou) no fim, por
    * e-mail.
    */
   async people(): Promise<People> {
-    const found = await this.deps.users.find({
-      status: { $in: ["invited", "active"] },
-    });
+    const [found, requested] = await Promise.all([
+      this.deps.users.find({ status: { $in: ["invited", "active"] } }),
+      this.deps.users.find(
+        { status: "requested" },
+        { sort: { lastAttemptAt: -1, _id: -1 } },
+      ),
+    ]);
+    const requests = requested.map((doc) =>
+      AccessRequestFromDocumentSchema.parse(doc),
+    );
     const users = found
       .map((doc) => PersonFromDocumentSchema.parse(doc))
       .sort(
@@ -165,7 +182,59 @@ export class UserService {
           UserService.compareNames(a.name, b.name) ||
           a.email.localeCompare(b.email, "pt-BR"),
       );
-    return PeopleSchema.parse({ users });
+    return PeopleSchema.parse({ requests, users });
+  }
+
+  /**
+   * Aprova um Access Request: a pessoa passa a ter acesso como `member`
+   * (mesmo quem era Admin antes de ter o acesso removido), já `active`,
+   * com a conta Google, o nome e a foto do pedido, e entra como User na
+   * próxima vez. Um id que não é de um pedido não apagado dá
+   * `access_request_not_found`.
+   */
+  async approve(id: string): Promise<AccessRequestResult> {
+    const request = await this.requestById(id);
+    // outra escrita (aprovar, dispensar) pode ter chegado depois da leitura
+    const approved = await this.deps.users.updateIfStatus(
+      request._id,
+      "requested",
+      { status: UserService.grantedStatus(request), role: "member" },
+    );
+    if (!approved) throw UserService.requestNotFound(id);
+    return AccessRequestResultSchema.parse({ ok: true });
+  }
+
+  /**
+   * Dispensa um Access Request (soft delete): ele sai da lista, e uma nova
+   * tentativa de entrar o restaura. Um id que não é de um pedido não
+   * apagado dá `access_request_not_found`.
+   */
+  async dismiss(id: string): Promise<AccessRequestResult> {
+    const request = await this.requestById(id);
+    const dismissed = await this.deps.users.softDeleteIfStatus(
+      request._id,
+      "requested",
+    );
+    if (!dismissed) throw UserService.requestNotFound(id);
+    return AccessRequestResultSchema.parse({ ok: true });
+  }
+
+  /** O Access Request não apagado do id, ou `access_request_not_found`. */
+  private async requestById(id: string): Promise<User> {
+    let found: User | null = null;
+    if (ObjectId.isValid(id)) {
+      found = await this.deps.users.findById(new ObjectId(id));
+    }
+    if (found?.status !== "requested") throw UserService.requestNotFound(id);
+    return found;
+  }
+
+  private static requestNotFound(id: string): NotFoundError {
+    return new NotFoundError(
+      "access_request_not_found",
+      `Access request ${id} not found`,
+      { context: { userId: id } },
+    );
   }
 
   /** Nomes em ordem alfabética, com os ausentes no fim. */

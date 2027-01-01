@@ -252,6 +252,18 @@ export function createApi(deps: ApiDeps) {
         const { users } = await deps.getServices();
         return c.json(await users.revoke(adminId, c.req.param("id")));
       })
+      // Pessoas (só Admin): aprova um pedido de acesso
+      .post("/access-requests/:id/approve", async (c) => {
+        adminIdOf(c);
+        const { users } = await deps.getServices();
+        return c.json(await users.approve(c.req.param("id")));
+      })
+      // Pessoas (só Admin): dispensa um pedido de acesso
+      .delete("/access-requests/:id", async (c) => {
+        adminIdOf(c);
+        const { users } = await deps.getServices();
+        return c.json(await users.dismiss(c.req.param("id")));
+      })
       // Collection: marca uma capa da Publication (sem ela, a principal) como de quem usa; com `onOrder`, a caminho
       .post("/collection", async (c) => {
         const userId = userIdOf(c);

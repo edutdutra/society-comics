@@ -101,6 +101,21 @@ async function createSession(
   return token;
 }
 
+/**
+ * Um Access Request, como o deixa quem entra com Google sem convite: a
+ * mesma entrada do app (`UserService.signIn`).
+ */
+async function createAccessRequest(db: Db, name: string, email: string) {
+  const { users } = await createServices(db);
+  await users.signIn({
+    googleId: `google-${email}`,
+    email,
+    emailVerified: true,
+    name,
+    avatarUrl: null,
+  });
+}
+
 /** A foto da conta de teste: uma capa servida aqui, ou nenhuma. */
 function avatarUrl(withPhoto: boolean): string | null {
   if (!withPhoto) return null;
@@ -149,6 +164,15 @@ async function main() {
         );
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({ token }));
+        return;
+      }
+      if (req.method === "POST" && url.pathname === "/pedido") {
+        await createAccessRequest(
+          db,
+          url.searchParams.get("nome") ?? "Pessoa Pedindo",
+          url.searchParams.get("email") ?? "pedido@example.com",
+        );
+        res.writeHead(204).end();
         return;
       }
       if (req.method === "POST" && url.pathname === "/pessoal/vazio") {
