@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SuggestFollowSchema } from "@/server/schemas/follow/follow-collection";
 import { ItemIdsSchema } from "@/server/schemas/personal-items/item-ids";
 
 /**
@@ -12,6 +13,8 @@ export const CollectionChangeSchema = z.object({
   removed: ItemIdsSchema,
   /** Os desejos que saíram por causa da escrita. */
   removedWishes: ItemIdsSchema,
+  /** A coleção que a marcação sugere acompanhar; o desfazer a ignora. */
+  suggestFollow: SuggestFollowSchema.optional(),
 });
 
 export type CollectionChange = z.output<typeof CollectionChangeSchema>;

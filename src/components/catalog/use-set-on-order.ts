@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { useOptimisticToggle } from "@/components/catalog/use-optimistic-toggle";
+import { useFollowSuggestion } from "@/components/follow-suggestion/use-follow-suggestion";
 import { useApiErrorToast } from "@/components/use-api-error-toast";
 import { ApiClient, type ApiError } from "@/lib/api-client";
 import {
@@ -17,6 +18,7 @@ import {
  * o "Desfazer", que repete a troca com o estado anterior. Quando nada
  * mudou (a capa saiu da coleção em outro aparelho, ou já estava no estado
  * pedido), não há toast: a página só se atualiza e mostra o estado atual.
+ * Se a resposta sugere acompanhar a coleção, um segundo toast pergunta.
  */
 export function useSetOnOrder(
   publicationId: string,
@@ -27,6 +29,7 @@ export function useSetOnOrder(
   const tActions = useTranslations("Actions");
   const showError = useApiErrorToast();
   const router = useRouter();
+  const suggestFollow = useFollowSuggestion();
   const path = `/collection/${publicationId}/${encodeURIComponent(coverSku)}/state`;
   const write = (next: boolean) =>
     ApiClient.put(path, OnOrderChangeSchema, { onOrder: next });
@@ -45,7 +48,7 @@ export function useSetOnOrder(
   return useOptimisticToggle({
     value: onOrder,
     mutationFn: write,
-    onSuccess: ({ previous }, next) => {
+    onSuccess: ({ previous, suggestFollow: suggested }, next) => {
       if (previous === null || previous === next) return;
       let message = t("onOrder");
       if (!next) message = t("arrived");
@@ -55,6 +58,7 @@ export function useSetOnOrder(
           onClick: () => undo.mutate(previous),
         },
       });
+      if (suggested) suggestFollow(suggested);
     },
   });
 }

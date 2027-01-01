@@ -1,6 +1,7 @@
 import { useTranslations } from "next-intl";
 import { useOptimisticToggle } from "@/components/catalog/use-optimistic-toggle";
 import { useUndoToast } from "@/components/catalog/use-undo-toast";
+import { useFollowSuggestion } from "@/components/follow-suggestion/use-follow-suggestion";
 import { ApiClient } from "@/lib/api-client";
 import { CollectionChangeSchema } from "@/server/schemas/collection/collection-change";
 
@@ -13,7 +14,8 @@ import { CollectionChangeSchema } from "@/server/schemas/collection/collection-c
  * confirmação: o toast "Removida da sua coleção" traz o "Desfazer". Marcar
  * uma capa que atende um desejo é o "comprei": o toast "Movida para sua
  * coleção" traz o "Desfazer", que tira o item e devolve o desejo. Com
- * `onOrder` (o Modo compra), marcar põe a capa a caminho.
+ * `onOrder` (o Modo compra), marcar põe a capa a caminho. Se a resposta
+ * sugere acompanhar a coleção, um segundo toast pergunta.
  */
 export function useToggleOwned(
   publicationId: string,
@@ -23,6 +25,7 @@ export function useToggleOwned(
 ) {
   const t = useTranslations("Collection");
   const offerUndo = useUndoToast("/collection/undo", CollectionChangeSchema);
+  const suggestFollow = useFollowSuggestion();
 
   return useOptimisticToggle({
     value: owned,
@@ -47,6 +50,7 @@ export function useToggleOwned(
         if (onOrder) message = t("movedOnOrder");
         offerUndo(message, change);
       }
+      if (own && change.suggestFollow) suggestFollow(change.suggestFollow);
     },
   });
 }

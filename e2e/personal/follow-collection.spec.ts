@@ -176,3 +176,43 @@ test('"Próxima compra" vale também para uma coleção que não se acompanha', 
       .getByRole("link"),
   ).toHaveText(["Crônicas de Vidro 03"]);
 });
+
+test('"Tenho" no segundo número de uma coleção sugere acompanhá-la, e "Acompanhar" abre a escolha', async ({
+  page,
+}) => {
+  await page.goto(CRONICAS);
+  for (const title of ["Crônicas de Vidro 01", "Crônicas de Vidro 02"]) {
+    await clickAndWait(
+      page,
+      card(page, "Publicações encontradas", title).getByRole("button", {
+        name: "Tenho",
+      }),
+      "/api/collection",
+    );
+  }
+
+  await expect(page.getByText("Acompanhar Crônicas de Vidro?")).toBeVisible();
+  await page.getByRole("button", { name: "Acompanhar", exact: true }).click();
+
+  const choice = page.getByRole("dialog", {
+    name: "Acompanhar Crônicas de Vidro",
+  });
+  await expect(
+    choice.getByRole("button", { name: /Todas que faltam/ }),
+  ).toBeVisible();
+  await clickAndWait(
+    page,
+    choice.getByRole("button", { name: /Só as próximas/ }),
+    "/api/followed-collections",
+  );
+
+  await expect(choice).toHaveCount(0);
+  await expect(
+    page.getByText(
+      "Acompanhando Crônicas de Vidro: 23 números entraram na Lista de desejos",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Deixar de acompanhar" }),
+  ).toBeVisible();
+});

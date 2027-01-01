@@ -402,6 +402,7 @@ describe("add, com o item tirado antes", () => {
       collectionItems: repos.collectionItems,
       wishlistItems: repos.wishlistItems,
       wishlist: services.wishlist,
+      followedCollections: repos.followedCollections,
       now: () => times.shift() ?? new Date(),
     });
     const pub = await repos.publications.create(publication());
@@ -710,5 +711,128 @@ describe("undo", () => {
     expect(change).toEqual({ added: [], removed: [], removedWishes: [] });
     expect(await ownedCovers(other, pub._id)).toEqual([]);
     expect(await ownedCovers(owner, pub._id)).toEqual([pub.source.sku]);
+  });
+});
+
+describe("sugestão de acompanhar (suggestFollow)", () => {
+  const SAGA = { code: "SAGA", name: "A Saga Inventada" };
+
+  /** Publications da Saga, com os números dados (`null`: sem número). */
+  async function saga(...numbers: (string | null)[]) {
+    const created = [];
+    for (const number of numbers) {
+      created.push(
+        await repos.publications.create(
+          publication({ publisherCollection: { ...SAGA, number } }),
+        ),
+      );
+    }
+    return created;
+  }
+
+  const hex = (pub: { _id: ObjectId } | undefined) =>
+    pub?._id.toHexString() ?? "";
+
+  it("add sugere ao marcar a segunda Publication da coleção, por qualquer capa", async () => {
+    const [n1, n2] = await saga("1", "2");
+
+    const first = await services.collection.add(owner, hex(n1));
+    const second = await services.collection.add(
+      owner,
+      hex(n2),
+      n2?.variants[0]?.sku,
+      true,
+    );
+
+    expect(first.suggestFollow).toBeUndefined();
+    expect(second.suggestFollow).toEqual(SAGA);
+  });
+
+  it("duas capas da mesma Publication não contam como duas Publications", async () => {
+    const [n1] = await saga("1", "2");
+    await services.collection.add(owner, hex(n1));
+
+    const change = await services.collection.add(
+      owner,
+      hex(n1),
+      n1?.variants[0]?.sku,
+    );
+
+    expect(change.suggestFollow).toBeUndefined();
+  });
+
+  it("add não sugere numa coleção acompanhada", async () => {
+    const [n1, n2] = await saga("1", "2");
+    await services.collection.add(owner, hex(n1));
+    await services.follows.follow(owner, "SAGA", "next");
+
+    const change = await services.collection.add(owner, hex(n2));
+
+    expect(change.suggestFollow).toBeUndefined();
+  });
+
+  it("add não sugere numa coleção sem número", async () => {
+    const [a, b] = await saga(null, null);
+    await services.collection.add(owner, hex(a));
+
+    const change = await services.collection.add(owner, hex(b));
+
+    expect(change.suggestFollow).toBeUndefined();
+  });
+
+  it("add não sugere numa Publication sem coleção", async () => {
+    const single = await repos.publications.create(publication());
+    const other = await repos.publications.create(publication());
+    await services.collection.add(owner, hex(single));
+
+    expect(
+      (await services.collection.add(owner, hex(other))).suggestFollow,
+    ).toBeUndefined();
+  });
+
+  it("setOnOrder sugere ao marcar a chegada ou a caminho, e não com previous null", async () => {
+    const [n1, n2, n3] = await saga("1", "2", "3");
+    await services.collection.add(owner, hex(n1));
+    await services.collection.add(owner, hex(n2), null, true);
+    const sku2 = n2?.source.sku ?? "";
+
+    const arrived = await services.collection.setOnOrder(
+      owner,
+      hex(n2),
+      sku2,
+      false,
+    );
+    const onOrder = await services.collection.setOnOrder(
+      owner,
+      hex(n2),
+      sku2,
+      true,
+    );
+    const gone = await services.collection.setOnOrder(
+      owner,
+      hex(n3),
+      n3?.source.sku ?? "",
+      false,
+    );
+
+    expect(arrived).toEqual({ previous: true, suggestFollow: SAGA });
+    expect(onOrder).toEqual({ previous: false, suggestFollow: SAGA });
+    expect(gone).toEqual({ previous: null });
+  });
+
+  it("setOnOrder não sugere numa coleção acompanhada", async () => {
+    const [n1, n2] = await saga("1", "2");
+    await services.collection.add(owner, hex(n1));
+    await services.collection.add(owner, hex(n2), null, true);
+    await services.follows.follow(owner, "SAGA", "all");
+
+    const change = await services.collection.setOnOrder(
+      owner,
+      hex(n2),
+      n2?.source.sku ?? "",
+      false,
+    );
+
+    expect(change).toEqual({ previous: true });
   });
 });

@@ -12,6 +12,15 @@ export const FollowCollectionSchema = z.object({
   scope: FollowScopeSchema,
 });
 
+/**
+ * A Publisher Collection que uma escrita na Collection sugere acompanhar:
+ * quem marcou já tem pelo menos duas Publications dela e não a acompanha.
+ */
+export const SuggestFollowSchema = z.object({
+  code: z.string().min(1),
+  name: z.string().min(1),
+});
+
 /** O que acompanhar devolve: quantos desejos entraram na Wishlist. */
 export const FollowResultSchema = z.object({
   wishesAdded: z.number().int().nonnegative(),
@@ -21,5 +30,6 @@ export const FollowResultSchema = z.object({
 export const UnfollowResultSchema = z.object({ ok: z.literal(true) });
 
 export type FollowScope = z.output<typeof FollowScopeSchema>;
+export type SuggestFollow = z.output<typeof SuggestFollowSchema>;
 export type FollowResult = z.output<typeof FollowResultSchema>;
 export type UnfollowResult = z.output<typeof UnfollowResultSchema>;
