@@ -18,7 +18,7 @@ Também não consigo acompanhar as coleções da editora que eu sigo. Para saber
 
 **Coleção acompanhada.** Posso acompanhar uma coleção da editora. Ao acompanhar, escolho querer todos os números que me faltam ou só os próximos, depois do maior que tenho. Esses números entram na Lista de desejos como desejos comuns, e os que forem importados depois entram sozinhos.
 
-**Próxima compra.** Um filtro da Lista de desejos mostra, para cada coleção acompanhada, o desejo de menor número: o próximo a comprar.
+**Próxima compra.** Um filtro da Lista de desejos mostra, para cada coleção da editora da lista, acompanhada ou não, o desejo de menor número: o próximo a comprar.
 
 ## Histórias de usuário
 
@@ -62,15 +62,15 @@ Também não consigo acompanhar as coleções da editora que eu sigo. Para saber
 27. Como colecionador, quero que, ao marcar "Tenho", "A caminho" ou "Chegou" num número de uma coleção que não acompanho, da qual já tenho pelo menos dois números, o aviso sugira "Acompanhar {coleção}?".
 28. Como colecionador, quero que ignorar a sugestão seja só deixar o aviso sumir, sem nenhuma pergunta a mais.
 29. Como colecionador, quero ver, num filtro da Lista de desejos, quais coleções acompanho.
-30. Como colecionador, quero poder acompanhar uma coleção da editora em que nenhuma Publication tem número (só com "Todas que faltam", porque sem número não há "próximas"), mas sem que ela entre na próxima compra.
+30. Como colecionador, quero poder acompanhar uma coleção da editora em que nenhuma Publication tem número (só com "Todas que faltam", porque sem número não há "próximas"). Sem número, ela não entra na próxima compra.
 
 ### Próxima compra
 
-31. Como colecionador, quero um filtro "Próxima compra" na Lista de desejos, que mostra um cartão por coleção acompanhada, para saber o que comprar a seguir.
+31. Como colecionador, quero um filtro "Próxima compra" na Lista de desejos, que mostra um cartão por coleção da editora da lista, acompanhada ou não, para saber o que comprar a seguir. Os desejos sem coleção ou sem número ficam de fora.
 32. Como colecionador, quero que a próxima compra de cada coleção seja o desejo de menor número: um número que tirei da Lista de desejos, ou que não entrou por "Só as próximas", nunca aparece.
 33. Como colecionador, quero que uma pré-venda possa ser a próxima compra, porque dá para encomendá-la.
 34. Como colecionador, quero que uma coleção sem desejos pendentes não apareça na próxima compra.
-35. Como colecionador, quero, sem coleções acompanhadas, um aviso no filtro "Próxima compra" que explique como acompanhar uma coleção.
+35. ~~Como colecionador, quero, sem coleções acompanhadas, um aviso no filtro "Próxima compra" que explique como acompanhar uma coleção.~~ Saiu na implementação (#97): a próxima compra vale para todas as coleções da Lista de desejos, então não depende de acompanhar.
 
 ### Erros e bordas
 
@@ -97,4 +97,5 @@ Também não consigo acompanhar as coleções da editora que eu sigo. Para saber
 
 ## Questões em aberto
 
-- Nenhuma de produto. Como guardar o estado do item, o modo no aparelho, os números já recusados de uma coleção acompanhada e a entrada automática dos números importados depois ficam para a spec.
+- Se os desejos sem coleção ou sem número devem entrar na próxima compra. Por ora ficam de fora; anotado no ROADMAP, em "Fora do roadmap por enquanto".
+- Nenhuma outra de produto. Como guardar o estado do item, o modo no aparelho, os números já recusados de uma coleção acompanhada e a entrada automática dos números importados depois ficam para a spec.

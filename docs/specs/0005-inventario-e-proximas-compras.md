@@ -124,9 +124,9 @@ Fora do escopo deles, os dois dão `validation_failed`.
 - **`onOrder`:** nos itens de "Minha coleção" (uma linha por capa), só os com `onOrder: true`.
 - **`nextPurchase`:**
   - É calculada sobre a Lista de desejos inteira, sem a busca e os filtros.
-  - Para cada coleção acompanhada, a próxima compra é o desejo de menor `search.number`. Os desejos sem número e as coleções não acompanhadas ficam de fora.
+  - Para cada Publisher Collection com desejos, acompanhada ou não, a próxima compra é o desejo de menor `search.number`. Os desejos sem coleção ou sem número ficam de fora.
   - Depois, a busca, os filtros e a ordem valem sobre essas linhas, como nas outras listas. Buscar só escolhe quais coleções aparecem, sem mudar qual é a próxima compra de cada uma.
-  - Sem coleções acompanhadas, a lista vem vazia, e a tela mostra o aviso da história 35.
+  - Sem nenhum desejo numerado, a lista vem vazia, com o aviso de busca sem resultado. (A primeira versão valia só para as coleções acompanhadas, com um aviso próprio; mudou na #97.)
 
 `PublicationSummary` ganha `onOrder: boolean`: a pessoa tem capas da Publication e todas estão a caminho. Nos escopos pessoais, é o estado da capa daquela linha.
 
@@ -232,8 +232,8 @@ Todas exigem estar logado (`unauthenticated`, 401).
 - `onOrder` nos cartões: todas as capas a caminho dá `true`, e uma que chegou dá `false`.
 - `onOrderCovers` e `followed` na página.
 - A próxima compra:
-  - é o desejo de menor número de cada coleção acompanhada;
-  - ignora as não acompanhadas e os desejos sem número;
+  - é o desejo de menor número de cada coleção, acompanhada ou não;
+  - ignora os desejos sem coleção ou sem número;
   - pula um número tirado da Lista de desejos;
   - a busca escolhe as coleções sem mudar a resposta.
 - As acompanhadas vêm primeiro no filtro da Lista de desejos.

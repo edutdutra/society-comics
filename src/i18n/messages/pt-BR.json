@@ -58,7 +58,9 @@
       "legend": "Filtros",
       "publisherCollection": {
         "label": "Coleção da editora",
-        "all": "Todas as coleções"
+        "all": "Todas as coleções",
+        "followed": "Acompanhadas",
+        "others": "Outras coleções"
       },
       "owned": {
         "label": "Minha coleção",
@@ -67,6 +69,7 @@
         "notOwned": "Não tenho"
       },
       "onOrder": "A caminho",
+      "nextPurchase": "Próxima compra",
       "preSale": "Pré-venda",
       "pending": "Pendentes"
     },

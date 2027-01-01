@@ -61,6 +61,11 @@ export class FollowedCollectionRepository extends BaseRepository<FollowedCollect
     }
   }
 
+  /** Os códigos das coleções que o User acompanha. */
+  async codesFollowedBy(userId: ObjectId): Promise<string[]> {
+    return (await this.distinct("code", { userId })) as string[];
+  }
+
   /** Quem acompanha cada uma das coleções (um documento por User e coleção). */
   async followersOf(codes: string[]): Promise<FollowedCollection[]> {
     if (codes.length === 0) return [];

@@ -20,6 +20,7 @@ Status: `a fazer` → `em PRD` → `em andamento` → `feito`.
 ## Fora do roadmap por enquanto
 
 - Importar a base do Notion: avaliar depois de ver a exportação.
+- Próxima compra com as avulsas: hoje o filtro "Próxima compra" deixa de fora os desejos sem coleção da editora ou sem número (edições avulsas, especiais). Pensar se eles devem entrar, e como, sem o filtro virar a Lista de desejos inteira (decisão da #97).
 
 ## Notas para a spec do importador
 
