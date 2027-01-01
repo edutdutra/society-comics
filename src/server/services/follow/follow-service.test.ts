@@ -5,6 +5,8 @@ import { createRepositories, type Repositories } from "@/server/repositories";
 import type { NewPublication } from "@/server/repositories/publication-repository";
 import type { Publication } from "@/server/schemas/models/publication";
 import { createServices, type Services } from "@/server/services";
+import { FollowService } from "@/server/services/follow/follow-service";
+import type { WishlistService } from "@/server/services/wishlist/wishlist-service";
 
 let mongo: Awaited<ReturnType<typeof startTestMongo>>;
 let db: Db;
@@ -231,5 +233,57 @@ describe("isFollowing", () => {
 
     expect(await services.follows.isFollowing(owner, "SAGA")).toBe(true);
     expect(await services.follows.isFollowing(other, "SAGA")).toBe(false);
+  });
+});
+
+describe("falhas ao desejar", () => {
+  /** Um FollowService cuja Wishlist falha para o User dado. */
+  function failingFor(failing: ObjectId) {
+    const wishlist = {
+      add: (userId: ObjectId, publicationId: string) => {
+        if (userId.equals(failing)) throw new Error("banco fora do ar");
+        return services.wishlist.add(userId, publicationId);
+      },
+    } as WishlistService;
+    return new FollowService({ ...repos, wishlist });
+  }
+
+  it("se um desejo falha, a coleção não fica acompanhada, e acompanhar de novo termina o trabalho", async () => {
+    await saga("1", "2");
+
+    await expect(
+      failingFor(owner).follow(owner, "SAGA", "all"),
+    ).rejects.toThrow("banco fora do ar");
+    expect(await services.follows.isFollowing(owner, "SAGA")).toBe(false);
+
+    expect(await services.follows.follow(owner, "SAGA", "all")).toEqual({
+      wishesAdded: 2,
+    });
+  });
+
+  it("numa Publication nova, a falha de um User não impede os desejos dos outros", async () => {
+    const other = (
+      await repos.users.create({
+        email: "outra@example.com",
+        status: "active",
+        role: "member",
+        googleId: "g-outra",
+        name: "Outra",
+        avatarUrl: null,
+        lastAttemptAt: null,
+      })
+    )._id;
+    await saga("1");
+    await services.follows.follow(owner, "SAGA", "all");
+    await services.follows.follow(other, "SAGA", "all");
+    const created = await saga("2");
+
+    await failingFor(owner).wishNewPublications(created);
+
+    expect(await wishedTitles(other)).toEqual([
+      "A Saga Inventada 1",
+      "A Saga Inventada 2",
+    ]);
+    expect(await wishedTitles(owner)).toEqual(["A Saga Inventada 1"]);
   });
 });

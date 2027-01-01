@@ -20,6 +20,8 @@ export class FollowedCollectionRepository extends BaseRepository<FollowedCollect
     await this.collection.createIndexes([
       // um único documento por User e coleção, apagados incluídos
       { key: { userId: 1, code: 1 }, unique: true },
+      // quem acompanha a coleção de uma Publication nova, no importador
+      { key: { code: 1 } },
     ]);
   }
 
@@ -57,6 +59,12 @@ export class FollowedCollectionRepository extends BaseRepository<FollowedCollect
       if (BaseRepository.isDuplicateKey(error)) return false;
       throw error;
     }
+  }
+
+  /** Quem acompanha cada uma das coleções (um documento por User e coleção). */
+  async followersOf(codes: string[]): Promise<FollowedCollection[]> {
+    if (codes.length === 0) return [];
+    return this.find({ code: { $in: codes } });
   }
 
   /** Deixa de acompanhar (soft delete). Não acompanhar já é o resultado: não dá erro. */

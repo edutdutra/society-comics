@@ -2,6 +2,7 @@ import { type Db, ObjectId } from "mongodb";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { startTestMongo } from "@/server/db/test-db";
 import { createRepositories, type Repositories } from "@/server/repositories";
+import { createServices, type Services } from "@/server/services";
 import { CatalogService } from "@/server/services/catalog/catalog-service";
 import { ImporterService } from "@/server/services/importer/importer-service";
 
@@ -63,6 +64,7 @@ let mongo: Awaited<ReturnType<typeof startTestMongo>>;
 let db: Db;
 let repos: Repositories;
 let importer: FakeImporterService;
+let services: Services;
 
 beforeAll(async () => {
   mongo = await startTestMongo();
@@ -76,7 +78,12 @@ afterAll(async () => {
 beforeEach(async () => {
   await db.dropDatabase();
   repos = await createRepositories(db);
-  importer = new FakeImporterService({ ...repos, now: () => NOW });
+  services = await createServices(db);
+  importer = new FakeImporterService({
+    ...repos,
+    follows: services.follows,
+    now: () => NOW,
+  });
 });
 
 async function importRecords(records: unknown[]) {
@@ -492,7 +499,11 @@ describe("ImporterService", () => {
 
     it("a capa principal que chega depois assume a Publication que só tinha a variante", async () => {
       let now = new Date("2026-12-01T12:00:00Z");
-      importer = new FakeImporterService({ ...repos, now: () => now });
+      importer = new FakeImporterService({
+        ...repos,
+        follows: services.follows,
+        now: () => now,
+      });
       await importRecords([
         variant("ABC001", "V", {
           title: "Batman Vol. 1",
@@ -1080,5 +1091,108 @@ describe("ImporterService", () => {
       expect(plan.toImport[0]?.pending).toBe(false);
       expect(await repos.series.find({})).toHaveLength(1);
     });
+  });
+});
+
+describe("desejos de quem acompanha a coleção da editora", () => {
+  /** Um User ativo novo. */
+  async function user(name: string) {
+    return repos.users.create({
+      email: `${name}@example.com`,
+      status: "active",
+      role: "member",
+      googleId: `g-${name}`,
+      name,
+      avatarUrl: null,
+      lastAttemptAt: null,
+    });
+  }
+
+  /** Um número de "A Saga Inventada" (código `SAGA`). */
+  function sagaRecord(number: string) {
+    return record({
+      sku: `SAGA00${number}`,
+      title: `A Saga Inventada ${number}`,
+      publisherCollection: { code: "SAGA", name: "A Saga Inventada", number },
+    });
+  }
+
+  /** Os SKUs das Publications que o User deseja, todos por qualquer capa. */
+  async function wishedSkus(userId: ObjectId) {
+    const wishes = await repos.wishlistItems.find({ userId });
+    expect(wishes.every((wish) => wish.coverSku === null)).toBe(true);
+    const pubs = await repos.publications.find({
+      _id: { $in: wishes.map((wish) => wish.publicationId) },
+    });
+    return pubs.map((pub) => pub.source.sku).sort();
+  }
+
+  it("uma Publication nova de uma coleção acompanhada entra na Lista de desejos de cada User que acompanha", async () => {
+    const [ana, bia] = [await user("ana"), await user("bia")];
+    await importRecords([sagaRecord("1")]);
+    await services.follows.follow(ana._id, "SAGA", "next");
+    await services.follows.follow(bia._id, "SAGA", "all");
+
+    await importRecords([sagaRecord("1"), sagaRecord("2")]);
+
+    expect(await wishedSkus(ana._id)).toEqual(["SAGA001", "SAGA002"]);
+    expect(await wishedSkus(bia._id)).toEqual(["SAGA001", "SAGA002"]);
+  });
+
+  it("quem deixou de acompanhar, ou nunca acompanhou, não ganha o desejo", async () => {
+    const [ana, bia] = [await user("ana"), await user("bia")];
+    await importRecords([sagaRecord("1")]);
+    await services.follows.follow(ana._id, "SAGA", "all");
+    await services.follows.unfollow(ana._id, "SAGA");
+
+    await importRecords([sagaRecord("2")]);
+
+    expect(await wishedSkus(ana._id)).toEqual(["SAGA001"]);
+    expect(await wishedSkus(bia._id)).toEqual([]);
+  });
+
+  it("uma Publication que já existia, ou sem coleção da editora, não gera desejos", async () => {
+    const ana = await user("ana");
+    await importRecords([sagaRecord("1")]);
+    await services.follows.follow(ana._id, "SAGA", "all");
+    const [first] = await repos.wishlistItems.find({ userId: ana._id });
+    if (first)
+      await services.wishlist.remove(
+        ana._id,
+        first.publicationId.toHexString(),
+      );
+
+    const report = await importRecords([
+      sagaRecord("1"),
+      record({ sku: "AVULSA1", title: "Avulsa" }),
+    ]);
+
+    expect(report.created.map(({ sku }) => sku)).toEqual(["AVULSA1"]);
+    // o desejo tirado não volta com a reimportação
+    expect(await wishedSkus(ana._id)).toEqual([]);
+  });
+
+  it("uma falha ao criar os desejos não muda o relatório da importação", async () => {
+    const failing = new FakeImporterService({
+      ...repos,
+      follows: {
+        wishNewPublications: async () => {
+          throw new Error("banco fora do ar");
+        },
+      },
+      now: () => NOW,
+    });
+    failing.records = [sagaRecord("1")];
+
+    const report = await failing.execute(await failing.plan(URL_));
+
+    expect(report).toMatchObject({
+      created: [{ sku: "SAGA001", title: "A Saga Inventada 1" }],
+      existing: [],
+      failures: [],
+    });
+    expect(
+      await repos.publications.findOne({ "source.sku": "SAGA001" }),
+    ).not.toBeNull();
   });
 });

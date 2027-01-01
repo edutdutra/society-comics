@@ -20,6 +20,7 @@ import {
 import type { IssueRef } from "@/server/schemas/models/issue";
 import type { Publication } from "@/server/schemas/models/publication";
 import type { Series, SeriesRef } from "@/server/schemas/models/series";
+import type { FollowService } from "@/server/services/follow/follow-service";
 import {
   type IssueCandidate,
   OriginalContentParser,
@@ -56,6 +57,8 @@ export type ImporterDeps = {
   series: SeriesRepository;
   issues: IssueRepository;
   publications: PublicationRepository;
+  /** Deseja as Publications novas para quem acompanha a coleção delas. */
+  follows: Pick<FollowService, "wishNewPublications">;
   /** Relógio injetável para os testes. */
   now?: () => Date;
 };
@@ -231,8 +234,26 @@ export abstract class ImporterService {
     };
   }
 
-  /** Grava o que o plano decidiu importar. Só fala com o banco. */
+  /**
+   * Grava o que o plano decidiu importar. Só fala com o banco. No fim, as
+   * Publications criadas entram na Wishlist de quem acompanha a coleção
+   * delas (ver `wishForFollowers`), mesmo se a gravação parar no meio: só
+   * as novas geram desejos, e uma reimportação não as veria como novas.
+   */
   async execute(plan: ImportPlan): Promise<ImportReport> {
+    const created: Publication[] = [];
+    try {
+      return await this.write(plan, created);
+    } finally {
+      await this.wishForFollowers(created);
+    }
+  }
+
+  /** A gravação de `execute`; cada Publication criada entra em `created`. */
+  private async write(
+    plan: ImportPlan,
+    created: Publication[],
+  ): Promise<ImportReport> {
     const report: ImportReport = {
       created: [],
       existing: [...plan.existing],
@@ -255,6 +276,7 @@ export abstract class ImporterService {
         const publication = await this.deps.publications.create(
           this.toPublication(planned, contents),
         );
+        created.push(publication);
         report.created.push(this.publicationRef(publication));
         this.addDetailsToReport(report, publication);
         report.variantsAdded.push(...variants);
@@ -314,6 +336,22 @@ export abstract class ImporterService {
     }
 
     return report;
+  }
+
+  /**
+   * Deseja as Publications criadas para quem acompanha a coleção delas.
+   * Uma falha é logada e não muda o relatório: as Publications já estão
+   * gravadas (spec 0005, "Importador").
+   */
+  private async wishForFollowers(created: Publication[]) {
+    try {
+      await this.deps.follows.wishNewPublications(created);
+    } catch (error) {
+      log.error(
+        `falha ao criar os desejos de quem acompanha as coleções de ${this.source}`,
+        error,
+      );
+    }
   }
 
   /**
