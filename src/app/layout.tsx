@@ -3,6 +3,7 @@ import { Inter, Space_Grotesk } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Suspense } from "react";
+import { FollowSuggestionProvider } from "@/components/follow-suggestion/follow-suggestion-provider";
 import { Header } from "@/components/header";
 import { Providers } from "@/components/providers";
 import { PurchaseModeBanner } from "@/components/purchase-mode/purchase-mode-banner";
@@ -39,11 +40,13 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           <Providers>
             {/* a leitura do cookie, sem esperar: só quem usa o modo espera */}
             <PurchaseModeProvider mode={PurchaseMode.isOn()}>
-              <Header />
-              <Suspense fallback={null}>
-                <PurchaseModeBanner />
-              </Suspense>
-              {children}
+              <FollowSuggestionProvider>
+                <Header />
+                <Suspense fallback={null}>
+                  <PurchaseModeBanner />
+                </Suspense>
+                {children}
+              </FollowSuggestionProvider>
             </PurchaseModeProvider>
           </Providers>
         </NextIntlClientProvider>

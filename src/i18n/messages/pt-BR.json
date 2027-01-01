@@ -273,7 +273,14 @@
       "hint": "Só os números depois do maior que você tem"
     },
     "followed": "Acompanhando {collection}: {count, plural, =0 {nenhum número novo na Lista de desejos} one {# número entrou na Lista de desejos} other {# números entraram na Lista de desejos}}",
-    "unfollowed": "Você deixou de acompanhar {collection}. Os desejos continuam na Lista de desejos."
+    "unfollowed": "Você deixou de acompanhar {collection}. Os desejos continuam na Lista de desejos.",
+    "suggestion": {
+      "question": "Acompanhar {collection}?",
+      "action": "Acompanhar",
+      "title": "Acompanhar {collection}",
+      "description": "Quais números entram na sua Lista de desejos?",
+      "close": "Fechar"
+    }
   },
   "PurchaseMode": {
     "title": "Modo compra",

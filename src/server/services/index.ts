@@ -82,6 +82,7 @@ export async function createServices(db: Db): Promise<Services> {
       collectionItems,
       wishlistItems,
       wishlist,
+      followedCollections,
     }),
     wishlist,
     follows,

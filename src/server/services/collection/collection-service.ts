@@ -1,6 +1,7 @@
 import { ObjectId } from "mongodb";
 import { RegexUtils } from "@/lib/regex-utils";
 import type { CollectionItemRepository } from "@/server/repositories/collection-item-repository";
+import type { FollowedCollectionRepository } from "@/server/repositories/followed-collection-repository";
 import { PersonalItemRepository } from "@/server/repositories/personal-item-repository";
 import type { WishlistItemRepository } from "@/server/repositories/wishlist-item-repository";
 import {
@@ -11,6 +12,8 @@ import {
   type OnOrderChange,
   OnOrderChangeSchema,
 } from "@/server/schemas/collection/on-order-change";
+import type { SuggestFollow } from "@/server/schemas/follow/follow-collection";
+import type { Publication } from "@/server/schemas/models/publication";
 import {
   type PersonalListDeps,
   PersonalListService,
@@ -23,6 +26,8 @@ export type CollectionDeps = PersonalListDeps & {
   wishlistItems: WishlistItemRepository;
   /** Para o desfazer devolver esses desejos, com as regras da Wishlist. */
   wishlist: Pick<WishlistService, "restore">;
+  /** Para não sugerir acompanhar uma coleção que o User já acompanha. */
+  followedCollections: FollowedCollectionRepository;
 };
 
 /**
@@ -38,7 +43,9 @@ export class CollectionService extends PersonalListService<CollectionDeps> {
    * Publication em pré-venda, que ainda não pode ter chegado, o item entra
    * a caminho (On Order). Tira os desejos que a
    * capa atende, o dela e o "qualquer capa" da Publication, e os devolve
-   * em `removedWishes`; o desejo por outra capa continua.
+   * em `removedWishes`; o desejo por outra capa continua. Uma capa marcada
+   * agora pode trazer a sugestão de acompanhar a coleção (ver
+   * `suggestFollow`).
    */
   async add(
     userId: ObjectId,
@@ -55,13 +62,44 @@ export class CollectionService extends PersonalListService<CollectionDeps> {
       { onOrder: onOrder || publication.isPreSale },
     );
     const added = [];
-    if (marked) added.push(item._id.toHexString());
+    let suggestFollow: SuggestFollow | undefined;
+    if (marked) {
+      added.push(item._id.toHexString());
+      suggestFollow = await this.suggestFollow(userId, publication);
+    }
     const removedWishes = await this.removeFulfilledWishes(item);
     return CollectionChangeSchema.parse({
       added,
       removed: [],
       removedWishes,
+      suggestFollow,
     });
+  }
+
+  /**
+   * A coleção da editora que a marcação sugere acompanhar: só quando a
+   * Publication tem número nela, o User não a acompanha e tem itens ativos
+   * de pelo menos duas Publications dela (contando a recém-marcada).
+   */
+  private async suggestFollow(
+    userId: ObjectId,
+    publication: Publication,
+  ): Promise<SuggestFollow | undefined> {
+    const collection = publication.publisherCollection;
+    if (!collection || publication.search.number === null) return undefined;
+    const { code, name } = collection;
+    const { followedCollections, publications, collectionItems } = this.deps;
+    if (await followedCollections.isFollowing(userId, code)) return undefined;
+    const members = await publications.find(
+      { "publisherCollection.code": code },
+      { projection: { _id: 1 } },
+    );
+    const owned = await collectionItems.publicationIdsAmong(
+      userId,
+      members.map((pub) => pub._id),
+    );
+    if (owned.size < 2) return undefined;
+    return { code, name };
   }
 
   /** Tira os desejos ativos que a capa atende: o dela e o "qualquer capa". */
@@ -118,7 +156,9 @@ export class CollectionService extends PersonalListService<CollectionDeps> {
    * "Tenho" (`false`, o "Chegou"). Não mexe no `addedAt`: a ordem
    * "adicionadas por último" continua a mesma. Devolve o estado anterior, e
    * repetir a troca com ele a desfaz. Uma capa que não está ativa (saiu em
-   * outro aparelho) não muda e devolve `previous: null`.
+   * outro aparelho) não muda e devolve `previous: null`. Uma troca que
+   * mudou o estado pode trazer a sugestão de acompanhar a coleção (ver
+   * `suggestFollow`).
    */
   async setOnOrder(
     userId: ObjectId,
@@ -126,15 +166,24 @@ export class CollectionService extends PersonalListService<CollectionDeps> {
     coverSku: string,
     onOrder: boolean,
   ): Promise<OnOrderChange> {
-    const { collectionItems } = this.deps;
+    const { collectionItems, publications } = this.deps;
     let previous: boolean | null = null;
+    let suggestFollow: SuggestFollow | undefined;
     if (RegexUtils.OBJECT_ID_HEX.test(publicationId)) {
+      const id = new ObjectId(publicationId);
       previous = await collectionItems.setOnOrder(
-        { userId, publicationId: new ObjectId(publicationId), coverSku },
+        { userId, publicationId: id, coverSku },
         onOrder,
       );
+      // só sugere quando a troca mudou o estado
+      if (previous !== null && previous !== onOrder) {
+        const publication = await publications.findById(id);
+        if (publication) {
+          suggestFollow = await this.suggestFollow(userId, publication);
+        }
+      }
     }
-    return OnOrderChangeSchema.parse({ previous });
+    return OnOrderChangeSchema.parse({ previous, suggestFollow });
   }
 
   /**

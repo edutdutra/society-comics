@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SuggestFollowSchema } from "@/server/schemas/follow/follow-collection";
 
 /**
  * O corpo de `PUT /api/collection/:publicationId/:coverSku/state`: o estado
@@ -15,6 +16,8 @@ export const SetOnOrderSchema = z.object({
  */
 export const OnOrderChangeSchema = z.object({
   previous: z.boolean().nullable(),
+  /** A coleção que a troca sugere acompanhar. */
+  suggestFollow: SuggestFollowSchema.optional(),
 });
 
 export type OnOrderChange = z.output<typeof OnOrderChangeSchema>;
