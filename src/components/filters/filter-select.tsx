@@ -6,6 +6,8 @@ import type { ComponentProps } from "react";
 export type FilterOption = {
   value: string;
   label: string;
+  /** O grupo da opção na lista (`<optgroup>`); as de um grupo vêm juntas. */
+  group?: string;
 };
 
 type FilterSelectProps = ComponentProps<"select"> & {
@@ -79,12 +81,33 @@ export function FilterSelect({
         className="absolute -inset-px cursor-pointer appearance-none opacity-0"
       >
         <option value="">{emptyOption}</option>
-        {options.map((item) => (
-          <option key={item.value} value={item.value}>
-            {item.label}
-          </option>
-        ))}
+        {groupsOf(options).map(({ group, items }) => {
+          const rendered = items.map((item) => (
+            <option key={item.value} value={item.value}>
+              {item.label}
+            </option>
+          ));
+          if (group === undefined) return rendered;
+          return (
+            <optgroup key={group} label={group}>
+              {rendered}
+            </optgroup>
+          );
+        })}
       </select>
     </div>
   );
+}
+
+/** As opções em grupos, na ordem em que cada grupo aparece; as sem grupo formam um grupo sem nome. */
+function groupsOf(
+  options: FilterOption[],
+): { group: string | undefined; items: FilterOption[] }[] {
+  const groups = new Map<string | undefined, FilterOption[]>();
+  for (const option of options) {
+    const items = groups.get(option.group);
+    if (items) items.push(option);
+    else groups.set(option.group, [option]);
+  }
+  return [...groups].map(([group, items]) => ({ group, items }));
 }

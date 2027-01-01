@@ -161,6 +161,7 @@ export class CatalogService {
     const personal = [
       ...CatalogService.ownedFilter(query.owned, viewer),
       ...CatalogService.listItems(query, viewer),
+      ...(await this.nextPurchaseFilter(query.nextPurchase, viewer)),
     ];
     const order = CatalogService.orderOf(query, ranking.length > 0);
 
@@ -187,7 +188,9 @@ export class CatalogService {
 
   /**
    * Os valores que os filtros oferecem: só os que existem nas Publications
-   * não apagadas e, numa lista pessoal, só nas da lista de quem vê.
+   * não apagadas e, numa lista pessoal, só nas da lista de quem vê. Cada
+   * coleção diz se quem vê a acompanha; na Lista de desejos, as
+   * acompanhadas vêm primeiro.
    */
   async filterOptions(
     scope: CatalogScope,
@@ -199,11 +202,21 @@ export class CatalogService {
       const ids = await this.listItemsOf(scope).publicationIdsOf(viewer);
       filter = { _id: { $in: ids } };
     }
-    const publisherCollections = await this.deps.publications.distinct(
-      "publisherCollection",
-      filter,
-    );
-    return FilterOptionsFromValuesSchema.parse({ publisherCollections });
+    const [publisherCollections, followed] = await Promise.all([
+      this.deps.publications.distinct("publisherCollection", filter),
+      this.followedCodes(userId),
+    ]);
+    return FilterOptionsFromValuesSchema.parse({
+      publisherCollections,
+      followed,
+      followedFirst: scope === "wishlist",
+    });
+  }
+
+  /** Os códigos das coleções que quem vê acompanha; do Visitor, nenhum. */
+  private async followedCodes(userId: ObjectId | null): Promise<string[]> {
+    if (userId === null) return [];
+    return this.deps.followedCollections.codesFollowedBy(userId);
   }
 
   /**
@@ -380,6 +393,52 @@ export class CatalogService {
       },
       { $unwind: `$${CatalogService.LIST_ITEM}` },
     ];
+  }
+
+  /**
+   * "Próxima compra": guarda só os desejos que são a próxima compra de uma
+   * coleção acompanhada (ver `nextPurchaseItemIds`). Eles são escolhidos
+   * sobre a Lista de desejos inteira, antes da busca e dos filtros, que só
+   * decidem quais deles aparecem. Sem `nextPurchase`, nada.
+   */
+  private async nextPurchaseFilter(
+    nextPurchase: true | undefined,
+    userId: ObjectId | null,
+  ): Promise<Document[]> {
+    if (!nextPurchase || userId === null) return [];
+    const ids = await this.nextPurchaseItemIds(userId);
+    const field = `${CatalogService.LIST_ITEM}._id`;
+    return [{ $match: { [field]: { $in: ids } } }];
+  }
+
+  /**
+   * Os desejos que são a próxima compra: de cada coleção acompanhada, o de
+   * menor `search.number`, um só por coleção (o item desempata, quando a
+   * mesma Publication é desejada por duas capas). Os sem número ficam de
+   * fora. Usa o índice `(publisherCollection.code, search.number)` e o
+   * prefixo `(userId, publicationId)` do índice único da Wishlist.
+   */
+  private async nextPurchaseItemIds(userId: ObjectId): Promise<ObjectId[]> {
+    const codes = await this.followedCodes(userId);
+    if (codes.length === 0) return [];
+    const item = CatalogService.LIST_ITEM;
+    const found = await this.deps.publications.aggregate<{ itemId: ObjectId }>([
+      {
+        $match: {
+          "publisherCollection.code": { $in: codes },
+          "search.number": { $ne: null },
+        },
+      },
+      ...CatalogService.listItems({ scope: "wishlist" }, userId),
+      { $sort: { "search.number": 1, [`${item}._id`]: 1 } },
+      {
+        $group: {
+          _id: "$publisherCollection.code",
+          itemId: { $first: `$${item}._id` },
+        },
+      },
+    ]);
+    return found.map(({ itemId }) => itemId);
   }
 
   /**

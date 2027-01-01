@@ -58,7 +58,9 @@
       "legend": "Filtros",
       "publisherCollection": {
         "label": "Coleção da editora",
-        "all": "Todas as coleções"
+        "all": "Todas as coleções",
+        "followed": "Acompanhadas",
+        "others": "Outras coleções"
       },
       "owned": {
         "label": "Minha coleção",
@@ -67,6 +69,7 @@
         "notOwned": "Não tenho"
       },
       "onOrder": "A caminho",
+      "nextPurchase": "Próxima compra",
       "preSale": "Pré-venda",
       "pending": "Pendentes"
     },
@@ -85,6 +88,11 @@
       "title": "Nenhuma publicação encontrada",
       "description": "Confira a grafia ou tente outras palavras.",
       "action": "Limpar busca e filtros"
+    },
+    "noFollowed": {
+      "title": "Você ainda não acompanha nenhuma coleção",
+      "description": "Acompanhe uma coleção da editora em “Publicações” ou na página de uma publicação, e o próximo número que você quer dela aparece aqui.",
+      "action": "Ver publicações"
     },
     "beyondEnd": {
       "title": "Esta página não existe",

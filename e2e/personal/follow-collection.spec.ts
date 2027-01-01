@@ -114,3 +114,64 @@ test('o Visitor não vê "Acompanhar coleção"', async ({ page, context }) => {
     page.getByRole("button", { name: "Acompanhar coleção" }),
   ).toHaveCount(0);
 });
+
+test('"Próxima compra" mostra o menor número desejado de cada coleção acompanhada', async ({
+  page,
+}) => {
+  await page.goto(CRONICAS);
+  await clickAndWait(
+    page,
+    card(page, "Publicações encontradas", "Crônicas de Vidro 01").getByRole(
+      "button",
+      { name: "Tenho" },
+    ),
+    "/api/collection",
+  );
+  await page.getByRole("button", { name: "Acompanhar coleção" }).click();
+  await clickAndWait(
+    page,
+    page.getByRole("menuitem", { name: /Todas que faltam/ }),
+    "/api/followed-collections",
+  );
+  await expect(
+    page.getByRole("button", { name: "Deixar de acompanhar" }),
+  ).toBeVisible();
+
+  await page.goto("/lista-de-desejos");
+  await page.getByRole("checkbox", { name: "Próxima compra" }).check();
+
+  await expect(page).toHaveURL("/lista-de-desejos?proxima-compra=sim");
+  await expect(
+    page
+      .getByRole("list", { name: "Itens da sua lista de desejos" })
+      .getByRole("listitem")
+      .getByRole("link"),
+  ).toHaveText(["Crônicas de Vidro 02"]);
+  // no filtro da coleção, a acompanhada fica no grupo "Acompanhadas"
+  await expect(
+    page.locator('optgroup[label="Acompanhadas"] option'),
+  ).toHaveText(["Crônicas de Vidro"]);
+});
+
+test('sem coleção acompanhada, "Próxima compra" explica como acompanhar uma', async ({
+  page,
+}) => {
+  await page.goto(CRONICAS);
+  await clickAndWait(
+    page,
+    card(page, "Publicações encontradas", "Crônicas de Vidro 01").getByRole(
+      "button",
+      { name: "Quero" },
+    ),
+    "/api/wishlist",
+  );
+
+  await page.goto("/lista-de-desejos?proxima-compra=sim");
+
+  await expect(
+    page.getByText("Você ainda não acompanha nenhuma coleção"),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Ver publicações" }),
+  ).toHaveAttribute("href", "/");
+});

@@ -755,8 +755,8 @@ describe("filterOptions", () => {
 
     expect(await catalog.filterOptions()).toEqual({
       publisherCollections: [
-        { code: "SAGA", name: "A Saga", numbered: true },
-        { code: "ABS", name: "Absolute", numbered: false },
+        { code: "SAGA", name: "A Saga", numbered: true, followed: false },
+        { code: "ABS", name: "Absolute", numbered: false, followed: false },
       ],
     });
   });
@@ -775,7 +775,7 @@ describe("filterOptions", () => {
 
     // o primeiro nome em ordem alfabética
     expect(publisherCollections).toEqual([
-      { code: "SAGA", name: "A Saga Nova", numbered: true },
+      { code: "SAGA", name: "A Saga Nova", numbered: true, followed: false },
     ]);
   });
 
@@ -799,8 +799,8 @@ describe("filterOptions", () => {
     const { publisherCollections } = await catalog.filterOptions();
 
     expect(publisherCollections).toEqual([
-      { code: "ESP", name: "Especiais", numbered: false },
-      { code: "MIX", name: "Mista", numbered: true },
+      { code: "ESP", name: "Especiais", numbered: false, followed: false },
+      { code: "MIX", name: "Mista", numbered: true, followed: false },
     ]);
   });
 
@@ -1714,7 +1714,9 @@ describe("escopo collection: Minha coleção", () => {
     await mark(saga, saga.source.sku);
 
     expect(await catalog.filterOptions("collection")).toEqual({
-      publisherCollections: [{ code: "SAGA", name: "A Saga", numbered: true }],
+      publisherCollections: [
+        { code: "SAGA", name: "A Saga", numbered: true, followed: false },
+      ],
     });
     expect(
       (await catalog.filterOptions()).publisherCollections.map((c) => c.code),
@@ -1884,7 +1886,150 @@ describe("escopo wishlist: Lista de desejos", () => {
     await services.collection.add(viewer, outra._id.toHexString());
 
     expect(await catalog.filterOptions("wishlist")).toEqual({
-      publisherCollections: [{ code: "SAGA", name: "A Saga", numbered: true }],
+      publisherCollections: [
+        { code: "SAGA", name: "A Saga", numbered: true, followed: false },
+      ],
     });
+  });
+});
+
+describe('filtro nextPurchase: "Próxima compra" na Lista de desejos', () => {
+  const hex = (doc: { _id: ObjectId } | undefined) => {
+    if (!doc) throw new Error("Publication not seeded");
+    return doc._id.toHexString();
+  };
+  const next = (filters: Partial<CatalogQueryInput> = {}) =>
+    catalog.searchPublications({
+      scope: "wishlist",
+      sort: "title",
+      page: 1,
+      nextPurchase: true,
+      ...filters,
+    });
+  const titlesOf = (page: Awaited<ReturnType<typeof next>>) =>
+    page.items.map(({ title }) => title);
+
+  /** Uma Publication da coleção dada, com o título "{nome} {número}". */
+  const member = (
+    code: string,
+    name: string,
+    number: string | null,
+    overrides: Partial<NewPublication> = {},
+  ) =>
+    publication({
+      title: `${name} ${number ?? "Especial"}`,
+      publisherCollection: { code, name, number },
+      ...overrides,
+    });
+
+  it("é o desejo de menor número de cada coleção acompanhada, e uma pré-venda pode ser", async () => {
+    await seed(
+      member("SAGA", "Saga", "1"),
+      member("SAGA", "Saga", "2"),
+      member("SAGA", "Saga", "3"),
+      member("LIGA", "Liga", "7", { isPreSale: true }),
+      member("LIGA", "Liga", "8"),
+    );
+    const [saga1] = await repos.publications.find({ title: "Saga 1" });
+    await services.collection.add(viewer, hex(saga1));
+    await services.follows.follow(viewer, "SAGA", "all");
+    await services.follows.follow(viewer, "LIGA", "all");
+
+    const page = await next();
+
+    expect(titlesOf(page)).toEqual(["Liga 7", "Saga 2"]);
+    expect(page.total).toBe(2);
+  });
+
+  it("deixa de fora as coleções não acompanhadas e os desejos sem número, e pula um número tirado da Lista de desejos", async () => {
+    const [, saga2, , outra1] = await seedEach(
+      member("SAGA", "Saga", null),
+      member("SAGA", "Saga", "2"),
+      member("SAGA", "Saga", "3"),
+      member("OUTRA", "Outra", "1"),
+    );
+    await services.follows.follow(viewer, "SAGA", "all");
+    await services.wishlist.add(viewer, hex(outra1));
+    await services.wishlist.remove(viewer, hex(saga2));
+
+    expect(titlesOf(await next())).toEqual(["Saga 3"]);
+  });
+
+  it("a busca e os filtros escolhem as coleções sem mudar a próxima compra de cada uma", async () => {
+    await seed(
+      member("SAGA", "Saga", "1"),
+      member("SAGA", "Saga", "2", { isPreSale: true }),
+      member("LIGA", "Liga", "1"),
+    );
+    await services.follows.follow(viewer, "SAGA", "all");
+    await services.follows.follow(viewer, "LIGA", "all");
+
+    // "2" casa com o número da Saga 2, mas a próxima compra da Saga é o 1
+    expect(titlesOf(await next({ text: "saga" }))).toEqual(["Saga 1"]);
+    expect(titlesOf(await next({ text: "saga 2" }))).toEqual([]);
+    expect(titlesOf(await next({ preSale: true }))).toEqual([]);
+    expect(titlesOf(await next({ publisherCollection: "LIGA" }))).toEqual([
+      "Liga 1",
+    ]);
+  });
+
+  it("uma Publication desejada por duas capas dá um cartão só", async () => {
+    const [saga1] = await seedEach(
+      member("SAGA", "Saga", "1", {
+        variants: [
+          { sku: "TSTNXV1", coverUrl: null },
+          { sku: "TSTNXV2", coverUrl: null },
+        ],
+      }),
+    );
+    await services.wishlist.add(viewer, hex(saga1), "TSTNXV1");
+    await services.wishlist.add(viewer, hex(saga1), "TSTNXV2");
+    await services.follows.follow(viewer, "SAGA", "all");
+
+    const page = await next();
+
+    expect(titlesOf(page)).toEqual(["Saga 1"]);
+    expect(page.total).toBe(1);
+  });
+
+  it("sem coleções acompanhadas, vem vazia", async () => {
+    const [saga1] = await seedEach(member("SAGA", "Saga", "1"));
+    await services.wishlist.add(viewer, hex(saga1));
+
+    expect(await next()).toMatchObject({ items: [], total: 0 });
+  });
+
+  it.each<CatalogScope>([
+    "catalog",
+    "collection",
+  ])("fora do escopo wishlist dá validation_failed: %s", async (scope) => {
+    await expect(next({ scope, sort: "title" })).rejects.toMatchObject({
+      code: "validation_failed",
+    });
+  });
+
+  it("no filtro da Lista de desejos, as coleções acompanhadas vêm primeiro, com followed", async () => {
+    const [abs, saga, zeta] = await seedEach(
+      member("ABS", "Absolute", "1"),
+      member("SAGA", "Saga", "1"),
+      member("ZETA", "Zeta", "1"),
+    );
+    for (const pub of [abs, saga, zeta]) {
+      await services.wishlist.add(viewer, hex(pub));
+    }
+    await services.follows.follow(viewer, "ZETA", "all");
+    await services.follows.follow(viewer, "SAGA", "all");
+
+    expect(
+      (await catalog.filterOptions("wishlist")).publisherCollections,
+    ).toEqual([
+      { code: "SAGA", name: "Saga", numbered: true, followed: true },
+      { code: "ZETA", name: "Zeta", numbered: true, followed: true },
+      { code: "ABS", name: "Absolute", numbered: true, followed: false },
+    ]);
+    const visitor = await services.catalog.filterOptions("catalog", null);
+    expect(
+      visitor.publisherCollections.map(({ followed }) => followed),
+    ).toEqual([false, false, false]);
   });
 });

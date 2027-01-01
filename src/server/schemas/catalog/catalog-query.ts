@@ -43,6 +43,11 @@ export const CatalogQuerySchema = z
     owned: z.boolean().optional(),
     /** "A caminho": só os itens comprados que ainda não chegaram. Só em "Minha coleção". */
     onOrder: z.literal(true).optional(),
+    /**
+     * "Próxima compra": de cada coleção acompanhada, só o desejo de menor
+     * número. Só na Lista de desejos.
+     */
+    nextPurchase: z.literal(true).optional(),
     sort: CatalogSortSchema,
     page: CatalogPageSchema,
   })
@@ -57,6 +62,13 @@ export const CatalogQuerySchema = z
   .refine(
     (query) => query.onOrder === undefined || query.scope === "collection",
     { path: ["onOrder"], message: "onOrder only filters the collection" },
+  )
+  .refine(
+    (query) => query.nextPurchase === undefined || query.scope === "wishlist",
+    {
+      path: ["nextPurchase"],
+      message: "nextPurchase only filters the wishlist",
+    },
   );
 
 export type CatalogSort = z.output<typeof CatalogSortSchema>;

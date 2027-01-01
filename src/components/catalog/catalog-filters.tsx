@@ -30,6 +30,7 @@ type FilterFields = {
   [LIST_PARAMS.pending]: boolean;
   [LIST_PARAMS.owned]: string;
   [LIST_PARAMS.onOrder]: boolean;
+  [LIST_PARAMS.nextPurchase]: boolean;
   [LIST_PARAMS.sort]: string;
 };
 
@@ -48,8 +49,10 @@ type CatalogFiltersProps = {
  * Os filtros e a ordem da lista. Partem do endereço e, a cada mudança,
  * navegam para ele com só os campos preenchidos, mantendo a busca e
  * voltando à primeira página. Um filtro sem valores na lista não aparece,
- * "Tenho / Não tenho" só existe em "Publicações", para o User, e "A
- * caminho", só em "Minha coleção". Para o User, a chave do Modo compra
+ * "Tenho / Não tenho" só existe em "Publicações", para o User, "A
+ * caminho", só em "Minha coleção", e "Próxima compra", só na "Lista de
+ * desejos", onde as coleções acompanhadas vêm primeiro, num grupo
+ * próprio. Para o User, a chave do Modo compra
  * fecha a linha, à direita: não é um filtro, e não entra no endereço.
  */
 export function CatalogFilters({
@@ -87,10 +90,19 @@ export function CatalogFilters({
     return () => subscription.unsubscribe();
   }, [watch, searchParams, router, path]);
 
-  const collections = options.publisherCollections.map(({ code, name }) => ({
-    value: code,
-    label: name,
-  }));
+  // os grupos só na Lista de desejos, e só com alguma acompanhada
+  const grouped =
+    scope === "wishlist" &&
+    options.publisherCollections.some(({ followed }) => followed);
+  const collections = options.publisherCollections.map(
+    ({ code, name, followed }) => {
+      let group: string | undefined;
+      if (grouped && followed)
+        group = t("filters.publisherCollection.followed");
+      if (grouped && !followed) group = t("filters.publisherCollection.others");
+      return { value: code, label: name, group };
+    },
+  );
   const ownedOptions = (Object.keys(OWNED_OPTIONS) as OwnedParam[]).map(
     (owned) => ({
       value: owned,
@@ -127,6 +139,12 @@ export function CatalogFilters({
             <FilterToggle
               {...register(LIST_PARAMS.onOrder)}
               label={t("filters.onOrder")}
+            />
+          )}
+          {scope === "wishlist" && (
+            <FilterToggle
+              {...register(LIST_PARAMS.nextPurchase)}
+              label={t("filters.nextPurchase")}
             />
           )}
           <FilterToggle
@@ -166,6 +184,7 @@ function fieldsFrom(params: URLSearchParams): FilterFields {
     [LIST_PARAMS.pending]: checked(LIST_PARAMS.pending),
     [LIST_PARAMS.owned]: text(LIST_PARAMS.owned),
     [LIST_PARAMS.onOrder]: checked(LIST_PARAMS.onOrder),
+    [LIST_PARAMS.nextPurchase]: checked(LIST_PARAMS.nextPurchase),
     [LIST_PARAMS.sort]: text(LIST_PARAMS.sort),
   };
 }

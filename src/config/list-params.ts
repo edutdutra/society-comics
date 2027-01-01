@@ -21,6 +21,7 @@ export const LIST_PARAMS = {
   pending: "pendentes",
   owned: "tenho",
   onOrder: "a-caminho",
+  nextPurchase: "proxima-compra",
   sort: "ordem",
   page: "pagina",
 } as const;
@@ -39,12 +40,13 @@ export type OwnedParam = keyof typeof OWNED_OPTIONS;
 
 /**
  * O valor de cada caixa marcada dos filtros no endereço: `1`, e `sim` no
- * "A caminho" (spec 0005).
+ * "A caminho" e na "Próxima compra" (spec 0005).
  */
 export const CHECKED_VALUES = {
   [LIST_PARAMS.preSale]: UrlParamSchemas.CHECKED_VALUE,
   [LIST_PARAMS.pending]: UrlParamSchemas.CHECKED_VALUE,
   [LIST_PARAMS.onOrder]: "sim",
+  [LIST_PARAMS.nextPurchase]: "sim",
 } as const;
 
 export type CheckedParam = keyof typeof CHECKED_VALUES;
@@ -62,8 +64,9 @@ const checked = (param: CheckedParam) =>
 
 /**
  * Do endereço para a busca de uma lista. `ordem` aceita só as ordens da
- * lista, e sem ela vale a primeira; `tenho` só vale em "Publicações", e
- * `a-caminho`, só em "Minha coleção"; um valor inválido é ignorado.
+ * lista, e sem ela vale a primeira; `tenho` só vale em "Publicações",
+ * `a-caminho`, só em "Minha coleção", e `proxima-compra`, só na "Lista de
+ * desejos"; um valor inválido é ignorado.
  */
 const listQuerySchema = (scope: CatalogScope) => {
   const { sorts } = LIST_SCOPES[scope];
@@ -83,6 +86,7 @@ const listQuerySchema = (scope: CatalogScope) => {
       [LIST_PARAMS.preSale]: checked(LIST_PARAMS.preSale),
       [LIST_PARAMS.pending]: checked(LIST_PARAMS.pending),
       [LIST_PARAMS.onOrder]: checked(LIST_PARAMS.onOrder),
+      [LIST_PARAMS.nextPurchase]: checked(LIST_PARAMS.nextPurchase),
       [LIST_PARAMS.owned]: ignoreInvalid(
         z.enum(OWNED_PARAMS).transform((owned) => OWNED_OPTIONS[owned].owned),
       ),
@@ -99,6 +103,9 @@ const listQuerySchema = (scope: CatalogScope) => {
       // só um item da Collection está a caminho
       let onOrder: true | undefined;
       if (scope === "collection") onOrder = params[LIST_PARAMS.onOrder];
+      // a próxima compra sai dos desejos
+      let nextPurchase: true | undefined;
+      if (scope === "wishlist") nextPurchase = params[LIST_PARAMS.nextPurchase];
       return {
         scope,
         text: params[LIST_PARAMS.text],
@@ -107,6 +114,7 @@ const listQuerySchema = (scope: CatalogScope) => {
         pending: params[LIST_PARAMS.pending],
         owned,
         onOrder,
+        nextPurchase,
         sort: params[LIST_PARAMS.sort],
         page: params[LIST_PARAMS.page],
       };
