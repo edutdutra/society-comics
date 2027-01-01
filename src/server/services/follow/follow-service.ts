@@ -120,13 +120,6 @@ export class FollowService {
     return UnfollowResultSchema.parse({ ok: true });
   }
 
-  /** Se o User acompanha alguma coleção. */
-  async followsAny(userId: ObjectId): Promise<boolean> {
-    return (
-      (await this.deps.followedCollections.codesFollowedBy(userId)).length > 0
-    );
-  }
-
   /** Se o User acompanha a coleção. */
   isFollowing(userId: ObjectId, code: string): Promise<boolean> {
     return this.deps.followedCollections.isFollowing(userId, code);

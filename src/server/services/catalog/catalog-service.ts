@@ -397,7 +397,7 @@ export class CatalogService {
 
   /**
    * "Próxima compra": guarda só os desejos que são a próxima compra de uma
-   * coleção acompanhada (ver `nextPurchaseItemIds`). Eles são escolhidos
+   * Publisher Collection (ver `nextPurchaseItemIds`). Eles são escolhidos
    * sobre a Lista de desejos inteira, antes da busca e dos filtros, que só
    * decidem quais deles aparecem. Sem `nextPurchase`, nada.
    */
@@ -412,20 +412,21 @@ export class CatalogService {
   }
 
   /**
-   * Os desejos que são a próxima compra: de cada coleção acompanhada, o de
-   * menor `search.number`, um só por coleção (o item desempata, quando a
-   * mesma Publication é desejada por duas capas). Os sem número ficam de
-   * fora. Usa o índice `(publisherCollection.code, search.number)` e o
-   * prefixo `(userId, publicationId)` do índice único da Wishlist.
+   * Os desejos que são a próxima compra: de cada Publisher Collection com
+   * desejos, acompanhada ou não, o de menor `search.number`, um só por
+   * coleção (o item desempata, quando a mesma Publication é desejada por
+   * duas capas). Os sem coleção ou sem número ficam de fora. Parte dos
+   * desejos de quem vê, pelo prefixo `userId` do índice único da Wishlist.
    */
   private async nextPurchaseItemIds(userId: ObjectId): Promise<ObjectId[]> {
-    const codes = await this.followedCodes(userId);
-    if (codes.length === 0) return [];
+    const wished = await this.deps.wishlistItems.publicationIdsOf(userId);
+    if (wished.length === 0) return [];
     const item = CatalogService.LIST_ITEM;
     const found = await this.deps.publications.aggregate<{ itemId: ObjectId }>([
       {
         $match: {
-          "publisherCollection.code": { $in: codes },
+          _id: { $in: wished },
+          "publisherCollection.code": { $exists: true },
           "search.number": { $ne: null },
         },
       },

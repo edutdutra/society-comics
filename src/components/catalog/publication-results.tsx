@@ -6,7 +6,6 @@ import { CatalogFilters } from "@/components/catalog/catalog-filters";
 import { EmptyCatalogNotice } from "@/components/catalog/empty-catalog-notice";
 import { EmptyListNotice } from "@/components/catalog/empty-list-notice";
 import { FollowCollectionButton } from "@/components/catalog/follow-collection-button";
-import { NoFollowedNotice } from "@/components/catalog/no-followed-notice";
 import { NoResultsNotice } from "@/components/catalog/no-results-notice";
 import { PublicationGrid } from "@/components/catalog/publication-grid";
 import { PublicationTotal } from "@/components/catalog/publication-total";
@@ -74,11 +73,6 @@ export async function PublicationResults({
     if (scope === "catalog") return <EmptyCatalogNotice />;
     return <EmptyListNotice scope={scope} />;
   }
-  // a "Próxima compra" vazia por falta de coleção acompanhada explica como acompanhar uma
-  let noneFollowed = false;
-  if (query.nextPurchase && result.total === 0 && userId !== null) {
-    noneFollowed = !(await follows.followsAny(userId));
-  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -100,8 +94,7 @@ export async function PublicationResults({
       >
         {found && <PublicationTotal count={result.total} scope={scope} />}
       </CatalogFilters>
-      {noneFollowed && <NoFollowedNotice />}
-      {result.total === 0 && !noneFollowed && <NoResultsNotice href={path} />}
+      {result.total === 0 && <NoResultsNotice href={path} />}
       {result.total > 0 && !found && (
         <BeyondEndNotice href={hrefFor(1)} totalPages={result.totalPages} />
       )}

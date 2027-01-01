@@ -215,19 +215,6 @@ describe("unfollow", () => {
   });
 });
 
-describe("followsAny", () => {
-  it("vale quando o User acompanha alguma coleção, e não depois de deixar", async () => {
-    await saga("1");
-    expect(await services.follows.followsAny(owner)).toBe(false);
-
-    await services.follows.follow(owner, "SAGA", "all");
-    expect(await services.follows.followsAny(owner)).toBe(true);
-
-    await services.follows.unfollow(owner, "SAGA");
-    expect(await services.follows.followsAny(owner)).toBe(false);
-  });
-});
-
 describe("isFollowing", () => {
   it("vale só para quem acompanha", async () => {
     await saga("1");

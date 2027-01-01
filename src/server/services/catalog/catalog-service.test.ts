@@ -1922,7 +1922,7 @@ describe('filtro nextPurchase: "Próxima compra" na Lista de desejos', () => {
       ...overrides,
     });
 
-  it("é o desejo de menor número de cada coleção acompanhada, e uma pré-venda pode ser", async () => {
+  it("é o desejo de menor número de cada coleção, acompanhada ou não, e uma pré-venda pode ser", async () => {
     await seed(
       member("SAGA", "Saga", "1"),
       member("SAGA", "Saga", "2"),
@@ -1933,7 +1933,10 @@ describe('filtro nextPurchase: "Próxima compra" na Lista de desejos', () => {
     const [saga1] = await repos.publications.find({ title: "Saga 1" });
     await services.collection.add(viewer, hex(saga1));
     await services.follows.follow(viewer, "SAGA", "all");
-    await services.follows.follow(viewer, "LIGA", "all");
+    // a Liga não é acompanhada: os desejos dela são marcados um a um
+    for (const pub of await repos.publications.find({ title: /^Liga/ })) {
+      await services.wishlist.add(viewer, hex(pub));
+    }
 
     const page = await next();
 
@@ -1941,18 +1944,20 @@ describe('filtro nextPurchase: "Próxima compra" na Lista de desejos', () => {
     expect(page.total).toBe(2);
   });
 
-  it("deixa de fora as coleções não acompanhadas e os desejos sem número, e pula um número tirado da Lista de desejos", async () => {
-    const [, saga2, , outra1] = await seedEach(
+  it("deixa de fora os desejos sem coleção ou sem número, e pula um número tirado da Lista de desejos", async () => {
+    const [, saga2, , outra1, avulsa] = await seedEach(
       member("SAGA", "Saga", null),
       member("SAGA", "Saga", "2"),
       member("SAGA", "Saga", "3"),
       member("OUTRA", "Outra", "1"),
+      publication({ title: "Avulsa" }),
     );
     await services.follows.follow(viewer, "SAGA", "all");
     await services.wishlist.add(viewer, hex(outra1));
+    await services.wishlist.add(viewer, hex(avulsa));
     await services.wishlist.remove(viewer, hex(saga2));
 
-    expect(titlesOf(await next())).toEqual(["Saga 3"]);
+    expect(titlesOf(await next())).toEqual(["Outra 1", "Saga 3"]);
   });
 
   it("a busca e os filtros escolhem as coleções sem mudar a próxima compra de cada uma", async () => {
@@ -1992,9 +1997,13 @@ describe('filtro nextPurchase: "Próxima compra" na Lista de desejos', () => {
     expect(page.total).toBe(1);
   });
 
-  it("sem coleções acompanhadas, vem vazia", async () => {
-    const [saga1] = await seedEach(member("SAGA", "Saga", "1"));
-    await services.wishlist.add(viewer, hex(saga1));
+  it("só com desejos sem coleção ou sem número, vem vazia", async () => {
+    const [especial, avulsa] = await seedEach(
+      member("SAGA", "Saga", null),
+      publication({ title: "Avulsa" }),
+    );
+    await services.wishlist.add(viewer, hex(especial));
+    await services.wishlist.add(viewer, hex(avulsa));
 
     expect(await next()).toMatchObject({ items: [], total: 0 });
   });
