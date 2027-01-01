@@ -50,13 +50,20 @@ export async function createServices(db: Db): Promise<Services> {
     wishlistItems,
     followedCollections,
   } = await createRepositories(db);
-  const importerDeps: ImporterDeps = { series, issues, publications };
-  const importers = IMPORTERS.map((Importer) => new Importer(importerDeps));
   const wishlist = new WishlistService({
     publications,
     wishlistItems,
     collectionItems,
   });
+  const follows = new FollowService({
+    followedCollections,
+    publications,
+    collectionItems,
+    wishlistItems,
+    wishlist,
+  });
+  const importerDeps: ImporterDeps = { series, issues, publications, follows };
+  const importers = IMPORTERS.map((Importer) => new Importer(importerDeps));
   return {
     importers,
     catalog: new CatalogService({
@@ -77,13 +84,7 @@ export async function createServices(db: Db): Promise<Services> {
       wishlist,
     }),
     wishlist,
-    follows: new FollowService({
-      followedCollections,
-      publications,
-      collectionItems,
-      wishlistItems,
-      wishlist,
-    }),
+    follows,
   };
 }
 

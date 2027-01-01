@@ -18,6 +18,9 @@ import { PaniniImporterService } from "@/server/services/importer/panini-importe
 // as pausas de cortesia com a Panini não valem para o cliente falso
 vi.mock("node:timers/promises", () => ({ setTimeout: async () => {} }));
 
+/** As importações destes testes não acompanham coleções. */
+const NO_FOLLOWS = { wishNewPublications: async () => {} };
+
 const parse = (url: string) => PaniniImporterService.parseUrl(new URL(url));
 
 const NO_FILTERS = { attributes: {} };
@@ -905,7 +908,11 @@ describe("PaniniImporterService: atributos que a Panini não entrega", () => {
   /** O registro que o plano da importação traz para o produto da Panini falsa. */
   async function planned(panini: FakePanini) {
     const importer = new PaniniImporterService(
-      { ...repos, now: () => new Date("2026-12-24T12:00:00Z") },
+      {
+        ...repos,
+        follows: NO_FOLLOWS,
+        now: () => new Date("2026-12-24T12:00:00Z"),
+      },
       panini.client,
       panini.pages,
     );

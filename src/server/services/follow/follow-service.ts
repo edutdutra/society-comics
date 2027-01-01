@@ -1,5 +1,6 @@
 import type { ObjectId } from "mongodb";
 import { AppError, NotFoundError, ValidationError } from "@/server/errors";
+import { createLogger } from "@/server/log";
 import type { CollectionItemRepository } from "@/server/repositories/collection-item-repository";
 import type { FollowedCollectionRepository } from "@/server/repositories/followed-collection-repository";
 import type { PublicationRepository } from "@/server/repositories/publication-repository";
@@ -13,6 +14,8 @@ import {
 } from "@/server/schemas/follow/follow-collection";
 import type { Publication } from "@/server/schemas/models/publication";
 import type { WishlistService } from "@/server/services/wishlist/wishlist-service";
+
+const log = createLogger("follows");
 
 export type FollowDeps = {
   followedCollections: FollowedCollectionRepository;
@@ -56,19 +59,21 @@ export class FollowService {
    * Uma coleção que nenhuma Publication do Catalog tem dá
    * `publisher_collection_not_found`; `"next"` numa coleção sem nenhum
    * número, `validation_failed`. Acompanhar de novo o que já acompanha não
-   * muda nada. Os desejos entram antes de a coleção ficar acompanhada: se
-   * algo falha no meio, acompanhar de novo termina o trabalho.
+   * muda nada.
+   *
+   * A coleção fica acompanhada antes de os desejos entrarem, e as
+   * Publications dela são lidas de novo depois disso: uma importada no meio
+   * do caminho entra pelo importador ou por aqui. Se um desejo falha, a
+   * coleção deixa de ser acompanhada, e acompanhar de novo termina o
+   * trabalho.
    */
   async follow(
     userId: ObjectId,
     code: string,
     scope: FollowScope,
   ): Promise<FollowResult> {
-    const { followedCollections, publications } = this.deps;
-    const members: CollectionMember[] = await publications.find(
-      { "publisherCollection.code": code },
-      { projection: { _id: 1, publisherCollection: 1, search: 1 } },
-    );
+    const { followedCollections } = this.deps;
+    const members = await this.membersOf(code);
     const name = members[0]?.publisherCollection?.name;
     if (!name) {
       throw new NotFoundError(
@@ -84,16 +89,29 @@ export class FollowService {
         { scope: "a collection without numbers only accepts all" },
       );
     }
-    if (await followedCollections.isFollowing(userId, code)) {
+    if (!(await followedCollections.follow(userId, code, name, this.now()))) {
       return FollowResultSchema.parse({ wishesAdded: 0 });
     }
 
     let wishesAdded = 0;
-    for (const pub of await this.missing(userId, members, scope)) {
-      wishesAdded += await this.wish(userId, pub);
+    try {
+      const current = await this.membersOf(code);
+      for (const pub of await this.missing(userId, current, scope)) {
+        wishesAdded += await this.wish(userId, pub._id);
+      }
+    } catch (error) {
+      await followedCollections.unfollow(userId, code);
+      throw error;
     }
-    await followedCollections.follow(userId, code, name, this.now());
     return FollowResultSchema.parse({ wishesAdded });
+  }
+
+  /** As Publications do Catalog na coleção, só com o que `follow` lê. */
+  private membersOf(code: string): Promise<CollectionMember[]> {
+    return this.deps.publications.find(
+      { "publisherCollection.code": code },
+      { projection: { _id: 1, publisherCollection: 1, search: 1 } },
+    );
   }
 
   /** Deixa de acompanhar a coleção. Os desejos ficam; não acompanhar já é o resultado. */
@@ -105,6 +123,41 @@ export class FollowService {
   /** Se o User acompanha a coleção. */
   isFollowing(userId: ObjectId, code: string): Promise<boolean> {
     return this.deps.followedCollections.isFollowing(userId, code);
+  }
+
+  /**
+   * Deseja cada Publication nova, por qualquer capa, para cada User que
+   * acompanha a coleção da editora dela: é o importador que chama, logo
+   * depois de criá-las. As sem coleção não geram desejos. Uma Publication
+   * nova não está na Collection de ninguém, então as regras da Wishlist
+   * deixam; um desejo que deixou de fazer sentido (ver `wish`) não entra.
+   * Um desejo que falha é logado e não impede os dos outros Users.
+   * Só as novas geram desejos: um desejo tirado nunca volta sozinho.
+   */
+  async wishNewPublications(
+    publications: Pick<Publication, "_id" | "publisherCollection">[],
+  ): Promise<void> {
+    const byCode = new Map<string, CollectionMember["_id"][]>();
+    for (const pub of publications) {
+      const code = pub.publisherCollection?.code;
+      if (!code) continue;
+      byCode.set(code, [...(byCode.get(code) ?? []), pub._id]);
+    }
+    const follows = await this.deps.followedCollections.followersOf([
+      ...byCode.keys(),
+    ]);
+    for (const { userId, code } of follows) {
+      for (const publicationId of byCode.get(code) ?? []) {
+        try {
+          await this.wish(userId, publicationId);
+        } catch (error) {
+          log.error(
+            `falha ao desejar ${publicationId} para ${userId}, que acompanha ${code}`,
+            error,
+          );
+        }
+      }
+    }
   }
 
   /**
@@ -146,11 +199,14 @@ export class FollowService {
    * desejos entraram. Um desejo que deixou de fazer sentido desde a
    * leitura (ver `SKIPPED_WISH_ERRORS`) não entra, sem erro.
    */
-  private async wish(userId: ObjectId, pub: CollectionMember): Promise<number> {
+  private async wish(
+    userId: ObjectId,
+    publicationId: ObjectId,
+  ): Promise<number> {
     try {
       const change = await this.deps.wishlist.add(
         userId,
-        pub._id.toHexString(),
+        publicationId.toHexString(),
       );
       return change.added.length;
     } catch (error) {

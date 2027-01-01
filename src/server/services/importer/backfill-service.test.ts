@@ -27,6 +27,9 @@ class FakeImporterService extends ImporterService {
   }
 }
 
+/** As importações destes testes não acompanham coleções. */
+const NO_FOLLOWS = { wishNewPublications: async () => {} };
+
 let mongo: Awaited<ReturnType<typeof startTestMongo>>;
 let db: Db;
 let repos: Repositories;
@@ -45,7 +48,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await db.dropDatabase();
   repos = await createRepositories(db);
-  importer = new FakeImporterService({ ...repos });
+  importer = new FakeImporterService({ ...repos, follows: NO_FOLLOWS });
   backfill = new BackfillService({
     publications: repos.publications,
     importers: [importer],
